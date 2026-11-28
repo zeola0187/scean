@@ -1093,14 +1093,19 @@ function createReader(actions) {
   const margin = h('aside', {class: 'margin', 'aria-label': '此刻'});
   const el = h('div', {class: 'reader'}, bar, h('div', {class: 'reader-grid'}, h('main', {class: 'flow-col'}, flow, pendingInput, preview, pending, composer.el), margin));
   const keys = {}; const changed = (k, v) => { const j = JSON.stringify(v); if (keys[k] === j) return false; keys[k] = j; return true; };
-  let lastSaved=false,lastPreview=null,lastScope=null,hiddenAnchor=null,workPanel=null,feedFlow=null,feedMargin=null;
+  let lastSaved=false,lastPreview=null,lastScope=null,lastHead=null,lastOperation=null,hiddenAnchor=null,workPanel=null,feedFlow=null,feedMargin=null;
   const scopeOf=s=>JSON.stringify([s.runId,s.run?.snapshot?.hash,s.run?.lifecycleRevision??0]);
-  const previewIdentity=s=>s.op?.savedBody&&s.op?.savedBodyHash&&!s.op.adopted&&['turn','stageResume','settlementResume'].includes(s.op.kind)?{scope:scopeOf(s),requestId:s.op.requestId,attemptId:s.op.previewAttempt,hash:s.op.savedBodyHash}:null;
-  const committed=(identity,s)=>{const t=s.run?.lastTurn;return identity&&identity.scope===scopeOf(s)&&t?.requestId===identity.requestId&&t.bodyHash===identity.hash&&(!identity.attemptId||t.attemptId===identity.attemptId)?t:null;};
+  const operationIdentity=s=>!s.op?.adopted&&s.op?.requestId&&['turn','stageResume','settlementResume'].includes(s.op.kind)?{scope:scopeOf(s),requestId:s.op.requestId,attemptId:s.op.previewAttempt}:null;
+  const previewIdentity=s=>s.op?.savedBody&&s.op.savedBodyHash&&operationIdentity(s)?{...operationIdentity(s),hash:s.op.savedBodyHash}:null;
+  const committed=(identity,s)=>{const t=s.run?.lastTurn;return identity&&identity.scope===scopeOf(s)&&t?.requestId===identity.requestId&&(!identity.hash||t.bodyHash===identity.hash)&&(!identity.attemptId||t.attemptId===identity.attemptId)?t:null;};
   const findCommit=id=>[...flow.querySelectorAll('.turn[data-commit]')].find(n=>n.dataset.commit===id)?.querySelector('.prose');
+  // Resolve only the input belonging to this body; never a preceding turn's input.
+  const turnStart=prose=>{const input=prose?.closest('.turn')?.querySelector('.you')??(preview.contains(prose)?pendingInput.querySelector('.you'):null);return input?.querySelector('p')?.textContent.trim()?input:prose;};
+  const latestBody=()=>preview.querySelector('.prose')??[...flow.querySelectorAll('.turn .prose')].at(-1)??null;
+  const restore=(mark,s)=>{const prose=target(mark,s);return restoreBodyPosition(mark?.position,prose,turnStart(prose));};
   function capture(){
     for(const prose of [...flow.querySelectorAll('.turn .prose'),preview.querySelector('.prose')].filter(Boolean)){
-      const position=captureBodyPosition(prose);if(!position)continue;
+      const position=captureBodyPosition(prose,turnStart(prose));if(!position)continue;
       const commit=prose.closest('.turn')?.dataset.commit;
       return {position,scope:lastScope,commit,identity:commit?null:lastPreview};
     }return null;
@@ -1109,15 +1114,16 @@ function createReader(actions) {
     const turn=committed(mark.identity,s);if(turn)return findCommit(turn.commitId);
     return mark.identity&&JSON.stringify(mark.identity)===JSON.stringify(previewIdentity(s))?preview.querySelector('.prose'):null;
   }
-  const visible=()=>{if(document.visibilityState==='hidden')hiddenAnchor=capture();else{const s=store.get();restoreBodyPosition(hiddenAnchor?.position,target(hiddenAnchor,s));hiddenAnchor=null;}};
+  const visible=()=>{if(document.visibilityState==='hidden')hiddenAnchor=capture();else{const s=store.get();restore(hiddenAnchor,s);hiddenAnchor=null;}};
   const interacted=()=>{hiddenAnchor=null;};
   document.addEventListener('visibilitychange',visible);
   for(const type of ['pointerdown','wheel','keydown','touchstart'])window.addEventListener(type,interacted,{passive:true,capture:true});
   function update(s) {
     if (!s.run) { replace(flow, h('p', {class: 'loading'}, '正在打開這場演出…')); composer.update(s); return; }
-    const stick=nearBottom(),mark=document.visibilityState==='visible'?capture():hiddenAnchor;
+    const inputBox=pendingInput.querySelector('.you')?.getBoundingClientRect();
+    const stick=nearBottom()||!!(inputBox&&inputBox.bottom>Math.max(12,bar.getBoundingClientRect().bottom+12)&&inputBox.top<innerHeight),mark=document.visibilityState==='visible'?capture():hiddenAnchor;
     if(lastScope!==scopeOf(s))hiddenAnchor=null;
-    const identity=previewIdentity(s),promoted=committed(identity,s);
+    const identity=previewIdentity(s),promoted=committed(identity,s),direct=committed(operationIdentity(s)??lastOperation,s);
     if (changed('bar', [s.run.version, s.run.storyClockLabel, s.op?.phase])) replace(bar, renderBar(s, actions));
     const flowChanged = changed('flow', [s.run.version, s.turns.length, s.turns[0]?.commitId, s.highlight, s.confirm, !!s.op, s.op?.kind === 'regenerate' && s.op.phase, s.notice, s.history?.hasMore]);
     if (flowChanged) replace(flow, renderFlow(s, actions));
@@ -1143,11 +1149,12 @@ function createReader(actions) {
     if (feedChanged || marginChanged) { feedMargin?.remove(); feedMargin = renderFeed(s, actions, 'feed-margin'); if (feedMargin) margin.prepend(feedMargin); }
     composer.update(s);
     if(document.visibilityState==='visible'){
-      if(stick&&savedBody&&!lastSaved&&identity&&!s.sheet)jumpToBody(preview.querySelector('.prose'));else restoreBodyPosition(mark?.position,target(mark,s));
+      const firstPreview=savedBody&&!lastSaved&&identity,firstDirect=direct&&!lastSaved&&direct.commitId!==lastHead&&lastScope===scopeOf(s);
+      if(stick&&!s.sheet&&(firstPreview||firstDirect)){const prose=firstPreview?preview.querySelector('.prose'):findCommit(direct.commitId);jumpToBody(turnStart(prose));}else restore(mark,s);
     }
     // Ownership survives reload -> op-clear rendering in separate frames.
     if(hiddenAnchor&&!hiddenAnchor.commit){const t=committed(hiddenAnchor.identity,s);if(t)hiddenAnchor={...hiddenAnchor,commit:t.commitId,identity:null};}
-    lastSaved=!!savedBody;lastPreview=savedBody?identity:null;lastScope=scopeOf(s);
+    lastSaved=!!savedBody;lastPreview=savedBody?identity:null;lastScope=scopeOf(s);lastHead=s.run.head??s.run.lastTurn?.commitId??null;lastOperation=operationIdentity(s);
   }
   // 記下: selecting text inside one committed section offers to pin it to 我已知的設定.
   const pin = h('button', {class: 'pin-note', type: 'button', hidden: true}, '記下'); el.append(pin);
@@ -1167,7 +1174,7 @@ function createReader(actions) {
   pin.addEventListener('click', () => { if (!pinned) return; const note = pinned; pin.hidden = true; pinned = null; document.getSelection()?.removeAllRanges(); void actions.addNote(note); });
   const scrollEnd = () => window.scrollTo({top: document.documentElement.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   const ticker = setInterval(() => { const t = pending.querySelector('.elapsed'); if (t) t.textContent = `${Math.max(0, Math.round((Date.now() - Number(t.dataset.start)) / 1000))} 秒`; }, 1000);
-  return {el,update,scrollEnd,latestBody(){return preview.querySelector('.prose')??[...flow.querySelectorAll('.turn .prose')].at(-1)??null;},dispose(){hiddenAnchor=null;clearInterval(ticker);composer.dispose();document.removeEventListener('selectionchange',onSelection);document.removeEventListener('visibilitychange',visible);for(const type of ['pointerdown','wheel','keydown','touchstart'])window.removeEventListener(type,interacted,{capture:true});}};
+  return {el,update,scrollEnd,latestBody(){return turnStart(latestBody());},dispose(){hiddenAnchor=null;clearInterval(ticker);composer.dispose();document.removeEventListener('selectionchange',onSelection);document.removeEventListener('visibilitychange',visible);for(const type of ['pointerdown','wheel','keydown','touchstart'])window.removeEventListener(type,interacted,{capture:true});}};
 }
 
 
@@ -1308,7 +1315,7 @@ function createComposer(actions) {
   const ideasBtn = h('button', {class: 'tool', type: 'button', 'aria-expanded': 'false'}, '想法'), waitBtn = h('button', {class: 'tool', type: 'button', 'aria-expanded': 'false'}, '時間…');
   const attached = h('span', {class: 'attached', hidden: true}), hint = h('span', {class: 'composer-hint'}, 'Ctrl + Enter 送出');
   const tray = h('div', {class: 'tray', hidden: true}), blocked = h('p', {class: 'composer-blocked', hidden: true});
-  const latestBtn=h('button',{class:'tool latest-body',type:'button','aria-label':'回到最新正文開頭',title:'回到最新正文開頭',onclick:()=>actions.latestBody()},'正文開頭 ↑');
+  const latestBtn=h('button',{class:'tool latest-body',type:'button','aria-label':'回到最新回合開頭（含你的輸入）',title:'回到最新正文開頭',onclick:()=>actions.latestBody()},'正文開頭 ↑');
   const form = h('form', {class: 'composer'}, tray, blocked, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, waitBtn, latestBtn, ideasBtn, attached, hint));
   const compass=mountCompass({document,composerElement:form,actionsElement:form.querySelector('.composer-tools'),triggerClass:'tool',topSelector:'.stage-bar',
     request:(action,payload,signal)=>call(action,payload,{signal,timeout:action==='compassGenerate'?180000:15000}),

@@ -11,8 +11,9 @@ export function markBodyOffsets(nodes, body) {
 function readingTop(){return Math.max(12,(document.querySelector('.reader-bar')?.getBoundingClientRect().bottom??0)+12);}
 function textNodes(element){const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT),nodes=[];let node;while(node=walker.nextNode())if(node.length)nodes.push(node);return nodes;}
 function characterRect(node,offset){const range=document.createRange();range.setStart(node,Math.min(offset,node.length-1));range.setEnd(node,Math.min(offset+1,node.length));return range.getBoundingClientRect();}
-export function captureBodyPosition(prose){
+export function captureBodyPosition(prose,turnStart=prose){
   if(!prose)return null;const box=prose.getBoundingClientRect(),top=readingTop();
+  if(turnStart&&turnStart!==prose){const start=turnStart.getBoundingClientRect();if(start.bottom>top&&start.top<innerHeight-20)return {start:true,turnStart:true,y:start.top};}
   if(box.bottom<=top||box.top>=innerHeight-20)return null;
   if(box.top>=top-2)return {offset:0,y:box.top,start:true};
   for(const region of prose.querySelectorAll('[data-body-start]')){
@@ -26,10 +27,10 @@ export function captureBodyPosition(prose){
   }
   return null;
 }
-export function restoreBodyPosition(anchor,prose){
+export function restoreBodyPosition(anchor,prose,turnStart=prose){
   if(!anchor||!prose||document.visibilityState!=='visible')return false;
   let y;
-  if(anchor.start)y=prose.getBoundingClientRect().top;
+  if(anchor.start)y=(anchor.turnStart?turnStart:prose)?.getBoundingClientRect().top;
   else for(const region of prose.querySelectorAll('[data-body-start]')){
     const start=Number(region.dataset.bodyStart),end=Number(region.dataset.bodyEnd);if(anchor.offset<start||anchor.offset>=end)continue;
     let at=anchor.offset-start;for(const node of textNodes(region)){if(at<node.length){y=characterRect(node,at).top;break;}at-=node.length;}break;

@@ -18,6 +18,21 @@ try{for(const width of [1100,390]){
  await apply({...initial(),op:pending()});await align(preview,1400);const read=await point(preview);
  // Distinct frames: reload publishes new turn while the operation/preview still exists, then op clears.
  await apply({...initial(),run:{...run,version:2,lastTurn:t2,head:t2.commitId,turnCount:2},turns:[t1,t2],op:pending()});await assertPoint(read,fresh);await apply({op:null});await assertPoint(read,fresh);
+ // The input card is the start anchor through separate promotion/op-clear frames.
+ const topOf=async selector=>frame.locator(selector).evaluate(n=>n.getBoundingClientRect().top);
+ const inputStart='.pending-input .you',committedStart='.turn[data-commit="synthetic-new"] .you';
+ await apply({...initial(),op:pending()});await frame.locator('button.latest-body').click();const inputY=await topOf(inputStart);
+ assert(Math.abs(inputY-(await frame.locator('.reader-bar').evaluate(n=>n.getBoundingClientRect().bottom+12)))<3);
+ await apply({run:{...run,version:2,lastTurn:t2,head:t2.commitId},turns:[t1,t2],op:pending()});assert(Math.abs((await topOf(committedStart))-inputY)<3);
+ await apply({op:null});assert(Math.abs((await topOf(committedStart))-inputY)<3);
+ // With this round's input absent, use its body rather than an older input.
+ await apply({...initial(),op:{...pending(),input:null}});await frame.locator('button.latest-body').click();const proseY=await topOf(preview);
+ assert(Math.abs(proseY-(await frame.locator('.reader-bar').evaluate(n=>n.getBoundingClientRect().bottom+12)))<3);
+ await apply({run:{...run,version:2,lastTurn:{...t2,input:''},head:t2.commitId},turns:[t1,{...t2,input:''}],op:pending()});assert(Math.abs((await topOf(fresh))-proseY)<3);await apply({op:null});
+ // A direct committed body uses its own input, and never pulls an earlier reader.
+ const directOp={...pending(),savedBody:null,savedBodyHash:null};await apply({...initial(),op:directOp});await frame.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+ await apply({run:{...run,version:2,lastTurn:t2,head:t2.commitId},turns:[t1,t2],op:directOp});assert(Math.abs((await topOf(committedStart))-(await frame.locator('.reader-bar').evaluate(n=>n.getBoundingClientRect().bottom+12)))<3);
+ await apply({...initial(),op:directOp});await align(old,1000);const earlierDirect=await point(old);await apply({run:{...run,version:2,lastTurn:t2,head:t2.commitId},turns:[t1,t2],op:directOp});await assertPoint(earlierDirect,old);await apply({op:null});
  // The reader is on an older turn while the newest preview completes.
  await apply({...initial(),op:pending()});await align(old,1000);const earlier=await point(old);await apply({run:{...run,version:2,lastTurn:t2,head:t2.commitId},turns:[t1,t2],op:null});await assertPoint(earlier,old);
  // No preview, failure, and metadata-only updates retain an existing text anchor.
@@ -31,7 +46,7 @@ try{for(const width of [1100,390]){
  await apply({...initial(),op:pending()});await align(preview,1100);const background=await point(preview);await frame.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'));});await apply({run:{...run,version:2,lastTurn:t2},turns:[t1,t2],op:null});await frame.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'));});await assertPoint(background,fresh);
  // Removing the last turn does not scroll to a different turn as if it were the same body.
  await align(fresh,1200);await apply({run,turns:[t1],op:null});assert.equal((await frame.evaluate(()=>window.__scrollCalls)).length,0);
- results.push({width,splitFrames:true,earlierTurn:true,noPreview:true,worldMetadataOnly:true,failure:true,adopted:true,rewrite:true,mismatchedRequest:true,visibilitySimulated:true,rollbackNoForcedJump:true});await page.close();
+ results.push({width,splitFrames:true,inputStartSplitFrames:true,noOwnInputFallback:true,directOwnInput:true,directEarlierTurnProtected:true,earlierTurn:true,noPreview:true,worldMetadataOnly:true,failure:true,adopted:true,rewrite:true,mismatchedRequest:true,visibilitySimulated:true,rollbackNoForcedJump:true});await page.close();
 }}
 finally{await browser.close();await new Promise(r=>server.close(r));}
 assert(!calls.some(x=>/turn|operationSubmit|Generate/i.test(x)));console.log(JSON.stringify(results));
