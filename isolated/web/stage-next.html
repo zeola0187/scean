@@ -1309,7 +1309,7 @@ function createComposer(actions) {
   const attached = h('span', {class: 'attached', hidden: true}), hint = h('span', {class: 'composer-hint'}, 'Ctrl + Enter 送出');
   const tray = h('div', {class: 'tray', hidden: true}), blocked = h('p', {class: 'composer-blocked', hidden: true});
   const latestBtn=h('button',{class:'tool latest-body',type:'button','aria-label':'回到最新正文開頭',title:'回到最新正文開頭',onclick:()=>actions.latestBody()},'正文開頭 ↑');
-  const form = h('form', {class: 'composer'}, tray, blocked, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, ideasBtn, waitBtn, latestBtn, attached, hint));
+  const form = h('form', {class: 'composer'}, tray, blocked, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, waitBtn, latestBtn, ideasBtn, attached, hint));
   const compass=mountCompass({document,composerElement:form,actionsElement:form.querySelector('.composer-tools'),triggerClass:'tool',topSelector:'.stage-bar',
     request:(action,payload,signal)=>call(action,payload,{signal,timeout:action==='compassGenerate'?180000:15000}),
     getContext:()=>{const s=store.get();return s.run?{...s.run,runId:s.runId,head:s.run.head??s.run.lastTurn?.commitId??null,disabled:!!s.op}:null;}});

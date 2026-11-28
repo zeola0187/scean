@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "status": "TESTED_SOURCE_UPDATE",
-  "version": "1.7.2-local.stagev2.recycle-reading.1.dsh022.3",
-  "baselineRuntimeVersion": "1.7.1-local.stagev2.perf.1.compass.1",
+  "status": "LOCAL_ONLY_SOURCE_UPDATE",
+  "version": "1.7.2-local.stagev2.recycle-reading.2.dsh022.3",
+  "baselineRuntimeVersion": "1.7.2-local.stagev2.recycle-reading.1.dsh022.3",
   "sourceRepository": "https://github.com/zeola0187/scean",
   "releaseCreated": false
 }

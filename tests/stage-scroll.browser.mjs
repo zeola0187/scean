@@ -51,7 +51,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try{
  browser=await chromium.launch({headless:true,executablePath:process.env.SCEAN_CHROME??'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--disable-crash-reporter','--disable-breakpad','--no-proxy-server']});
- for(const [width,height,down] of [[1100,820,0],[1100,820,1300],[390,780,0],[390,780,1300]]){
+ for(const [width,height,down] of [[1100,820,0],[1100,820,1300],[390,780,0],[390,780,1300],[320,780,0]]){
   const page=await browser.newPage({viewport:{width,height},isMobile:width===390,hasTouch:width===390,reducedMotion:'reduce'});
   await page.addInitScript(()=>{
    window.__scrollCalls=[];
@@ -86,7 +86,12 @@ try{
 
   assert(committed.distanceToBottom>2000);
   assert(down?preview.targetTop<0:preview.targetTop>=0);
-  assert.equal(await doc.locator('.composer-tools > button.tool').count(),4);
+  const tools=doc.locator('.composer-tools > button.tool');
+  assert.deepEqual((await tools.allTextContents()).map(t=>t.trim()),['羅盤','時間…','正文開頭 ↑','想法']);
+  const layout=await frame.evaluate(()=>{const bar=document.querySelector('.composer-tools');return {fits:bar.scrollWidth<=bar.clientWidth+1,pageFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,buttons:[...bar.querySelectorAll('button.tool')].map(n=>({label:n.textContent.trim(),left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right,top:n.getBoundingClientRect().top}))};});
+  assert(layout.fits&&layout.pageFits,JSON.stringify(layout));assert(layout.buttons.every(r=>r.left>=0&&r.right<=width+1));
+  await tools.nth(0).focus();for(const label of ['時間…','正文開頭 ↑','想法']){await page.keyboard.press('Tab');assert.equal(await frame.evaluate(()=>document.activeElement.textContent.trim()),label);}
+  console.log(JSON.stringify({width,domAndTabOrder:['羅盤','時間…','正文開頭 ↑','想法'],noHorizontalOverflow:true,layout:layout.buttons}));
   const turnsBefore=(await store.read(runId)).turns.length;await doc.locator('button.latest-body').click();assert.equal((await store.read(runId)).turns.length,turnsBefore);
   assert(Math.abs((await get('.turn.is-new .prose')).targetTop-(await frame.locator('.reader-bar').evaluate(n=>n.getBoundingClientRect().bottom+12)))<3);
   await page.screenshot({path:path.join(evidence,`stage-${width}-${down}.png`)});

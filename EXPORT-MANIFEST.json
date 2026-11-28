@@ -1330,7 +1330,7 @@
     {
       "path": "isolated/web/stage-next.html",
       "bytes": 196692,
-      "sha256": "acc907ecc5411fe8fef575718ed85521ca08e94bb960cebb827d4d6b0a6dbc9d"
+      "sha256": "47e2c4b44d00e02e8ca76f09c7d0d9a88ab84ac0878530fc932cb1a9c23b09f1"
     },
     {
       "path": "isolated/web/stage2.css",
@@ -1414,8 +1414,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 3896,
-      "sha256": "2b29db9d4d609f3a3df5a9963eeac1debd781b603a10fc3871d9eacfe1be6bd7"
+      "bytes": 3749,
+      "sha256": "da22d481ba001ba85be1793fc22b61137d96389123566b4270b7d60fc556784a"
     },
     {
       "path": "packages/scean/COPYRIGHT",
@@ -1929,8 +1929,8 @@
     },
     {
       "path": "packages/scean/package.json",
-      "bytes": 2117,
-      "sha256": "4640487ea48eb9e4b67461118f11451003ba5e9b0e715df7dec8c36c795e702c"
+      "bytes": 2042,
+      "sha256": "b24c680b1e57f0f1e85320fb49dbd427560b06f0f19154306829f5845353a801"
     },
     {
       "path": "packages/scean/plugin/README.md",
@@ -1965,7 +1965,7 @@
     {
       "path": "packages/scean/plugin/client.js",
       "bytes": 739991,
-      "sha256": "c693562eab2b7dde0cb8df8cff3c28a26defd3baa56d37f39d265e15be62efb2"
+      "sha256": "d7817b0168f8db38e9463d59619f4557390dd719d1a217bff3a55ab1a46bd340"
     },
     {
       "path": "packages/scean/plugin/cordis.patch.yml",
@@ -2084,8 +2084,8 @@
     },
     {
       "path": "packages/scean/release-source.json",
-      "bytes": 279,
-      "sha256": "3126cb705eea14d6962fdc5073f3ed36838415005a16fe6ed67979982c106f02"
+      "bytes": 293,
+      "sha256": "fb474cdd1a7836114adc3ee53aef8b65c0202e284d17d2d8e59c87f92e0329e2"
     },
     {
       "path": "packages/scean/runtime-skills/scene-materials/SKILL.md",
@@ -2880,7 +2880,7 @@
     {
       "path": "plugin/client.js",
       "bytes": 739991,
-      "sha256": "c693562eab2b7dde0cb8df8cff3c28a26defd3baa56d37f39d265e15be62efb2"
+      "sha256": "d7817b0168f8db38e9463d59619f4557390dd719d1a217bff3a55ab1a46bd340"
     },
     {
       "path": "plugin/cordis.patch.yml",
@@ -3234,8 +3234,8 @@
     },
     {
       "path": "release-source.json",
-      "bytes": 279,
-      "sha256": "3126cb705eea14d6962fdc5073f3ed36838415005a16fe6ed67979982c106f02"
+      "bytes": 293,
+      "sha256": "fb474cdd1a7836114adc3ee53aef8b65c0202e284d17d2d8e59c87f92e0329e2"
     },
     {
       "path": "runtime-skills/scene-materials/SKILL.md",
@@ -4784,8 +4784,8 @@
     },
     {
       "path": "sources/manifests/scean-package.json",
-      "bytes": 2117,
-      "sha256": "4640487ea48eb9e4b67461118f11451003ba5e9b0e715df7dec8c36c795e702c"
+      "bytes": 2042,
+      "sha256": "b24c680b1e57f0f1e85320fb49dbd427560b06f0f19154306829f5845353a801"
     },
     {
       "path": "tests/a-lifecycle.test.mjs",
@@ -5509,8 +5509,8 @@
     },
     {
       "path": "tests/stage-scroll.browser.mjs",
-      "bytes": 8919,
-      "sha256": "a0afde3e448518e1e8f2ad8e9420ce6be9080c492657a6527a29f69a4c8e072f"
+      "bytes": 9954,
+      "sha256": "abcfa57862697cc51557e5658fae2b23d047828d807c6f3caa7a95b1b9396f18"
     },
     {
       "path": "tests/stage2-prose.test.mjs",
