@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "LOCAL_ONLY_SOURCE_UPDATE",
+  "status": "SOURCE_SYNC_NO_RELEASE",
   "version": "1.7.2-local.stagev2.recycle-reading.3.dsh022.3",
   "baselineRuntimeVersion": "1.7.2-local.stagev2.recycle-reading.2.dsh022.3",
   "sourceRepository": "https://github.com/zeola0187/scean",

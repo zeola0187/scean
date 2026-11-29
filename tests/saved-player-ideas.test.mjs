@@ -1,0 +1,48 @@
+import {strict as a} from 'node:assert';
+import {mkdtemp,readFile,writeFile,readdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {runInNewContext} from 'node:vm';
+import {SceanHost} from '../plugin/host.mjs';
+import {IDEA_CATEGORIES} from '../core/player-ideas.mjs';
+const dir=await mkdtemp(join(tmpdir(),'scean-ideas-qa-'));
+const run={runId:'qa-run-ideas',version:2,head:'qa-commit',snapshot:{hash:'qa-hash'},turns:[{requestId:'qa-request',commitId:'qa-commit',body:'測試正文',turn:1}],receipts:{'qa-request':{commitId:'qa-commit'}}};
+let current=run,calls=0,failed=false,advance=false;
+const ideas=(index)=>IDEA_CATEGORIES.map((category,i)=>({category,text:'fixture-'+index+'-'+i}));
+const engine={store:{read:async()=>structuredClone(current)},model:{generate:async()=>{calls++;if(failed)throw Error('synthetic failure');if(advance)current={...current,version:3};return {text:JSON.stringify({ideas:ideas(calls)})};}}};
+const build=()=>{const host=new SceanHost({engine,root:dir,worldRoutineAutomatic:false});host.metadata.runs=[{runId:run.runId}];return host;};
+const auth={principal:'qa',allowGlobalSettings:true};
+const r=(host,extra={},authority=auth)=>host.request({action:'playerIdeas',runId:run.runId,expectedHead:current.head,expectedVersion:current.version,...extra},undefined,authority);
+const orig=build();a.equal((await r(orig,{savedOnly:true})).value,null);a.equal(calls,0);
+a.equal((await r(orig,{savedOnly:true},{})).ok,false);a.equal(calls,0);
+a.deepEqual((await r(orig)).value.ideas,ideas(1));a.equal(calls,1);
+const resumed=build();a.deepEqual((await r(resumed,{savedOnly:true})).value.ideas,ideas(1));a.equal(calls,1);
+failed=true;a.equal((await r(resumed)).ok,false);a.deepEqual((await r(resumed,{savedOnly:true})).value.ideas,ideas(1));failed=false;
+a.deepEqual((await r(resumed)).value.ideas,ideas(3));a.deepEqual((await r(build(),{savedOnly:true})).value.ideas,ideas(3));a.equal(calls,3);
+current={...run,version:9};a.deepEqual((await r(resumed,{savedOnly:true})).value.ideas,ideas(3));
+current={...run,version:9,head:'new-head'};a.equal((await r(resumed,{savedOnly:true})).value,null);a.equal((await r(resumed,{savedOnly:true,expectedHead:'qa-commit'})).ok,false);
+current={...run,recycle:{revision:1}};a.equal((await r(resumed,{savedOnly:true})).value,null);
+current=run;advance=true;a.equal((await r(resumed)).ok,false);advance=false;current=run;
+a.deepEqual((await r(build(),{savedOnly:true})).value.ideas,ideas(3));
+a.deepEqual(await readdir(join(dir,'player-ideas')),['qa-run-ideas.json']);
+a.equal(JSON.parse(await readFile(join(dir,'player-ideas','qa-run-ideas.json'),'utf8')).ideas.length,5);
+const client=await readFile(new URL('../plugin/client.js',import.meta.url),'utf8'),m=client.match(/(\}\)\(require\('react'\),)(\{"legacy":.*?\},function createNativeBridge\()/);
+const stage=JSON.parse(m[2].slice(0,-',function createNativeBridge('.length)).next;
+const start=stage.indexOf('  let ideaEpoch = 0;'),end=stage.indexOf("  waitBtn.addEventListener('click',",start),block=stage.slice(start,end);
+async function renderUi({readFailure=false}={}){
+ let fn,trayKind,events=[],selected=null;
+ const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat().filter(Boolean),textContent:children.filter(x=>typeof x==='string').join('')});
+ const tray=h('div',{}),api=[];
+ const store={get:()=>({runId:run.runId})};
+ const call=async(action,payload)=>{api.push([action,payload]);if(action==='runView')return run;if(readFailure&&payload.savedOnly)throw Error('network');if(!payload.savedOnly)throw Error('model must not run on reload');return (await r(build(),payload)).value;};
+ runInNewContext(block,{ideasBtn:{addEventListener:(_,x)=>fn=x},get trayKind(){return trayKind},open:()=>trayKind='ideas',close:()=>trayKind=null,replace:(el,...c)=>el.children=c,h,tray,store,call,friendly:e=>e.message,insert:text=>{selected=text;},crypto:globalThis.crypto});
+ await fn();
+ a.equal(api.filter(([x,p])=>x==='playerIdeas'&&!p.savedOnly).length,0);
+ if(readFailure){a.match(tray.children[0].textContent,/讀不到/);return;}
+ const options=tray.children[1].children[0].children;
+ a.equal(options.length,5);options[0].children[0].attrs.onclick();a.equal(selected,ideas(3)[0].text);
+}
+await renderUi();await renderUi({readFailure:true});
+await writeFile(join(dir,'player-ideas','qa-run-ideas.json'),'{bad');
+a.equal((await r(build(),{savedOnly:true})).value,null);a.equal(calls,4);
+console.log('PASS: authenticated RPC, disk save and reopen across new host, no lookup model call, failed regeneration preserves last batch, stale head/lifecycle, no story mutation, Stage v2 reload render and selection, transport error is not a model request, corrupt cache fallback.');

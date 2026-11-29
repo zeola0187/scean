@@ -1219,8 +1219,8 @@
     },
     {
       "path": "isolated/web/player-ideas-ui.mjs",
-      "bytes": 9377,
-      "sha256": "c64144f3fca07cb96aaeb5e4f4be23dab8aaaad6677ac73d6baa1476ae0f0a8d"
+      "bytes": 10210,
+      "sha256": "719e688d69c22beeef2552b3af770c2122d4be5317110d0d5e3c44339616a09d"
     },
     {
       "path": "isolated/web/player-identity-ui.mjs",
@@ -1324,13 +1324,13 @@
     },
     {
       "path": "isolated/web/stage-legacy.html",
-      "bytes": 471220,
-      "sha256": "bab7de4131a7af5d56ba0e4ec9c8adad04ae79385bd0e12c8d3377d08435a087"
+      "bytes": 472053,
+      "sha256": "22c3a85241e0ab75a3fcd53f60a1f5f5dac4edc63979ba068b71c277236d140c"
     },
     {
       "path": "isolated/web/stage-next.html",
-      "bytes": 197817,
-      "sha256": "0f2c9a84789c9d2ed8948c4dd6d8d2221f3b10def7db09b776150326b50a42e3"
+      "bytes": 198884,
+      "sha256": "24cf49386c4071fd9c30febcb476bb20ed0d28f875fd9cd5cb4854b909de1fda"
     },
     {
       "path": "isolated/web/stage2.css",
@@ -1854,8 +1854,8 @@
     },
     {
       "path": "packages/scean/isolated/web/player-ideas-ui.mjs",
-      "bytes": 9377,
-      "sha256": "c64144f3fca07cb96aaeb5e4f4be23dab8aaaad6677ac73d6baa1476ae0f0a8d"
+      "bytes": 10210,
+      "sha256": "719e688d69c22beeef2552b3af770c2122d4be5317110d0d5e3c44339616a09d"
     },
     {
       "path": "packages/scean/isolated/web/player-readers-ui.mjs",
@@ -1964,8 +1964,8 @@
     },
     {
       "path": "packages/scean/plugin/client.js",
-      "bytes": 741362,
-      "sha256": "f0e64d42f3c34c97836eb80df0abf582026a43a7bd66a385bbc0c4c58247cfd2"
+      "bytes": 743296,
+      "sha256": "d7641943417a545d7ed4413d3fe27f320f6a4818f7801434a9fe45c8938f454e"
     },
     {
       "path": "packages/scean/plugin/cordis.patch.yml",
@@ -1974,8 +1974,8 @@
     },
     {
       "path": "packages/scean/plugin/host.mjs",
-      "bytes": 84623,
-      "sha256": "63ae7ec74aaa284a1c8c22b94893cb3cf1437141695f11126bc91d853c2ddee5"
+      "bytes": 87304,
+      "sha256": "e3a1fce891c1f56ddf870d9b6204a5c4fb33bab9450f987c9393c9c13b2b2c5d"
     },
     {
       "path": "packages/scean/plugin/index.js",
@@ -2084,8 +2084,8 @@
     },
     {
       "path": "packages/scean/release-source.json",
-      "bytes": 293,
-      "sha256": "69d6c15553dfd680096c51c4bdfb4d9294a31a879024a647454c78a005b4a861"
+      "bytes": 291,
+      "sha256": "84e8bd0d2787d30cb309729e5da6e79fe07bf666a939f31bd6d8758b42a4cfcb"
     },
     {
       "path": "packages/scean/runtime-skills/scene-materials/SKILL.md",
@@ -2879,8 +2879,8 @@
     },
     {
       "path": "plugin/client.js",
-      "bytes": 741362,
-      "sha256": "f0e64d42f3c34c97836eb80df0abf582026a43a7bd66a385bbc0c4c58247cfd2"
+      "bytes": 743296,
+      "sha256": "d7641943417a545d7ed4413d3fe27f320f6a4818f7801434a9fe45c8938f454e"
     },
     {
       "path": "plugin/cordis.patch.yml",
@@ -2889,8 +2889,8 @@
     },
     {
       "path": "plugin/host.mjs",
-      "bytes": 84623,
-      "sha256": "63ae7ec74aaa284a1c8c22b94893cb3cf1437141695f11126bc91d853c2ddee5"
+      "bytes": 87304,
+      "sha256": "e3a1fce891c1f56ddf870d9b6204a5c4fb33bab9450f987c9393c9c13b2b2c5d"
     },
     {
       "path": "plugin/index.js",
@@ -3234,8 +3234,8 @@
     },
     {
       "path": "release-source.json",
-      "bytes": 293,
-      "sha256": "69d6c15553dfd680096c51c4bdfb4d9294a31a879024a647454c78a005b4a861"
+      "bytes": 291,
+      "sha256": "84e8bd0d2787d30cb309729e5da6e79fe07bf666a939f31bd6d8758b42a4cfcb"
     },
     {
       "path": "runtime-skills/scene-materials/SKILL.md",
@@ -5269,8 +5269,8 @@
     },
     {
       "path": "tests/player-ideas-ui.test.mjs",
-      "bytes": 9109,
-      "sha256": "f4b18c71a063ac4d1bb6c4cb74ed5089743d28bd46cf3040625f899f3a15a51c"
+      "bytes": 9277,
+      "sha256": "3fbc8b0a225fb354cf11478de576751c718eb2ff7a2e82679c914c69558a69bc"
     },
     {
       "path": "tests/player-ideas.test.mjs",
@@ -5461,6 +5461,11 @@
       "path": "tests/save-portability.test.mjs",
       "bytes": 4868,
       "sha256": "d02ba1044885c1c0e94fc627afc53c681f8b5a159846fae8d07756ff0f5fb544"
+    },
+    {
+      "path": "tests/saved-player-ideas.test.mjs",
+      "bytes": 4749,
+      "sha256": "28beff572cb8495f5f3d2234c12703c64deb3d41e22e845f8691c0eef78354eb"
     },
     {
       "path": "tests/script-library-ui.test.mjs",

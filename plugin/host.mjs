@@ -12,7 +12,7 @@ import {updateChapterSettings,chapterEligibility,autoChapter,backfillChapterSumm
 import {chapterContextSources} from '../core/chapter-recall.mjs';
 import {searchHistory,readHistory,pageHistory} from '../core/history-recall.mjs';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
-import {mkdir,readFile,rename,open} from 'node:fs/promises';
+import {mkdir,readFile,rename,open,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {safeFailure} from '../core/engine.mjs';
 import {safeId,hash} from '../core/contracts.mjs';
@@ -26,7 +26,7 @@ import {HostJobs,JOB_OWNER} from './job-host.mjs';
 import {HostNotifications} from './notification-host.mjs';
 import {FRONTEND_PROFILE} from '../core/frontend.mjs';
 import {CHAPTER_SETTINGS_ACTIONS} from './chapter-settings.mjs';
-import {generatePlayerIdeas} from '../core/player-ideas.mjs';
+import {generatePlayerIdeas,parsePlayerIdeas} from '../core/player-ideas.mjs';
 import {compassAction} from '../core/plot-compass.mjs';
 import {playerWorldbook,playerRecap} from '../core/player-readers.mjs';
 import {PlayerReaders,OPERATOR_READ_ACTIONS,requireReaderAuthority} from './reader-host.mjs';
@@ -371,12 +371,51 @@ export class SceanHost {
     const view=this.presentations?await this.presentations.decorate(run,publicRunView(run,request)):publicRunView(run,request);
     return {...view,...runSource(run),lastFailure:progress?.lastFailure??null,host:{pending:this.mutationBusy(request.runId),capabilities:this.capabilities()}};
   }
+  async readSavedPlayerIdeas(request,signal){
+    const {runId,expectedHead,expectedVersion}=request;safeId(runId);this.requireRun(runId);
+    const valid=run=>(run.head??null)===expectedHead&&run.version===expectedVersion;
+    const first=await this.engine.store.read(runId);
+    if(!valid(first))fail('IDEAS_STALE','故事已更新，請重新取得目前這一刻的想法。');
+    let row,handle;
+    try{
+      handle=await open(join(this.root,'player-ideas',runId+'.json'),'r');
+      if((await handle.stat()).size>50000)return null;
+      row=JSON.parse(await handle.readFile('utf8'));
+    }catch(error){if(error.code==='ENOENT'||error instanceof SyntaxError)return null;throw error;}
+    finally{await handle?.close();}
+    signal?.throwIfAborted();
+    const run=await this.engine.store.read(runId);
+    if(!valid(run)||run.snapshot.hash!==first.snapshot.hash||(run.recycle?.revision??0)!==(first.recycle?.revision??0))fail('IDEAS_STALE','故事已更新，請重新取得目前這一刻的想法。');
+    if(row?.schemaVersion!==1||row.runId!==runId||row.head!==expectedHead||row.snapshotHash!==run.snapshot.hash||row.lifecycleRevision!==(run.recycle?.revision??0))return null;
+    let ideas;try{ideas=parsePlayerIdeas(JSON.stringify({ideas:row.ideas}));}catch{return null;}
+    return {runId,head:expectedHead,version:run.version,snapshotHash:run.snapshot.hash,ideas};
+  }
+  async savePlayerIdeas(result,signal){
+    const {runId}=result;safeId(runId);const active=await this.engine.store.read(runId);
+    if(active.version!==result.version||(active.head??null)!==result.head||active.snapshot.hash!==result.snapshotHash)fail('IDEAS_STALE','故事已更新，請重新取得目前這一刻的想法。');
+    signal?.throwIfAborted();
+    const dir=join(this.root,'player-ideas'),target=join(dir,runId+'.json'),temp=join(dir,runId+'.'+randomUUID()+'.tmp');
+    const content=JSON.stringify({schemaVersion:1,runId,head:result.head,snapshotHash:result.snapshotHash,lifecycleRevision:active.recycle?.revision??0,ideas:result.ideas});
+    try{
+      await mkdir(dir,{recursive:true});
+      const handle=await open(temp,'wx',0o600);
+      try{await handle.writeFile(content,'utf8');await handle.sync();}finally{await handle.close();}
+      signal?.throwIfAborted();await rename(temp,target);
+    }catch(error){await unlink(temp).catch(()=>{});throw error;}
+  }
   async playerIdeas(request,signal){
     this.requireRun(request.runId);if(this.closing)fail('HOST_CLOSING');
+    if(request.action==='playerIdeas'&&request.savedOnly===true)return this.readSavedPlayerIdeas(request,signal);
     if(this.ideaJobs.has(request.runId)||this.ideaJobs.size>=this.maxConcurrentOperations)fail('IDEAS_BUSY','正在取得想法，請等候這次結果。');
     const controller=new AbortController(),owner={controller,promise:null};this.ideaJobs.set(request.runId,owner);
     const joined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
-    try{owner.promise=request.action==='compassGenerate'?compassAction(this.engine,request,joined):generatePlayerIdeas(this.engine,{...request,signal:joined});return await owner.promise;}
+    try{
+      owner.promise=request.action==='compassGenerate'?compassAction(this.engine,request,joined):(async()=>{
+        const result=await generatePlayerIdeas(this.engine,{...request,signal:joined});
+        await this.savePlayerIdeas(result,joined);return result;
+      })();
+      return await owner.promise;
+    }
     finally{if(this.ideaJobs.get(request.runId)===owner)this.ideaJobs.delete(request.runId);}
   }
   async historyReadAction(action,request){

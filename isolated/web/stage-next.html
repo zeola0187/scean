@@ -1328,16 +1328,37 @@ function createComposer(actions) {
   const insert = text => { input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; store.set({draft: input.value}); autosize(); input.focus(); close(); };
   const close = () => { trayKind = null; tray.hidden = true; ideasBtn.setAttribute('aria-expanded', 'false'); waitBtn.setAttribute('aria-expanded', 'false'); };
   const open = (kind, btn) => { trayKind = kind; tray.hidden = false; ideasBtn.setAttribute('aria-expanded', String(btn === ideasBtn)); waitBtn.setAttribute('aria-expanded', String(btn === waitBtn)); };
+  let ideaEpoch = 0;
   ideasBtn.addEventListener('click', async () => {
-    if (trayKind === 'ideas') return close(); open('ideas', ideasBtn); replace(tray, h('p', {class: 'meta'}, '正在想幾個方向…'));
-    const s = store.get();
+    if (trayKind === 'ideas') return close();
+    open('ideas', ideasBtn);
+    const runId = store.get().runId, epoch = ++ideaEpoch;
+    const current = () => trayKind === 'ideas' && epoch === ideaEpoch && store.get().runId === runId;
+    let generating = false;
+    const ask = async savedOnly => {
+      const fresh = await call('runView', {runId});
+      if (!current()) return null;
+      return call('playerIdeas', {runId, expectedHead: fresh.head ?? fresh.lastTurn?.commitId ?? null, expectedVersion: fresh.version, ...(savedOnly ? {savedOnly:true} : {requestId:globalThis.crypto.randomUUID()})}, {timeout:savedOnly ? 12000 : 180000});
+    };
+    const status = h('p', {class:'meta', role:'status'}, '正在讀取上次的想法…');
+    const content = h('div', {});replace(tray,status,content);
+    const render = value => {
+      if (!current() || !value || value.runId !== runId || !Array.isArray(value.ideas) || value.ideas.length !== 5) return;
+      status.textContent='點一個想法放進輸入框，可以再修改；不會自動送出。';
+      replace(content,h('ul',{class:'ideas'},value.ideas.map(i=>h('li',null,h('button',{class:'idea',type:'button',onclick:()=>{if(current()&&!generating)insert(i.text);}},h('span',{class:'idea-cat'},i.category),h('span',null,i.text))))),h('button',{class:'tool',type:'button',onclick:()=>void generate()},'再想一組'));
+    };
+    const generate = async () => {
+      if(!current()||generating)return;
+      generating=true;status.textContent='正在想幾個方向…';
+      try {const value=await ask(false);if(current())render(value);}
+      catch(e){if(current()){status.textContent='沒有取得新的想法：'+friendly(e);if(!content.children.length)replace(content,h('button',{class:'tool',type:'button',onclick:()=>void generate()},'再試一次'));}}
+      finally{generating=false;}
+    };
     try {
-      // Background routines can move the head at any time: read it fresh, retry once if stale.
-      const ask = async () => { const fresh = await call('runView', {runId: s.runId}); return call('playerIdeas', {runId: s.runId, expectedHead: fresh.head ?? fresh.lastTurn?.commitId ?? null, expectedVersion: fresh.version, requestId: globalThis.crypto.randomUUID()}, {timeout: 180000}); };
-      let value; try { value = await ask(); } catch (e) { if (e.code !== 'IDEAS_STALE') throw e; value = await ask(); }
-      if (trayKind !== 'ideas') return;
-      replace(tray, h('p', {class: 'tray-note'}, '點一個想法放進輸入框，可以再修改；不會自動送出。'), h('ul', {class: 'ideas'}, (value.ideas ?? []).map(i => h('li', null, h('button', {class: 'idea', type: 'button', onclick: () => insert(i.text)}, h('span', {class: 'idea-cat'}, i.category), h('span', null, i.text))))));
-    } catch (e) { replace(tray, h('p', {class: 'error'}, `沒有取得想法：${friendly(e)}`)); }
+      let value;try{value=await ask(true);}catch(e){if(e.code!=='IDEAS_STALE'||!current())throw e;value=await ask(true);}
+      if(!current())return;
+      if(value)render(value);else await generate();
+    }catch(e){if(current())status.textContent='目前讀不到保留的想法。請收起後再開一次，不會自動重新生成。';}
   });
   waitBtn.addEventListener('click', () => {
     if (trayKind === 'wait') return close(); open('wait', waitBtn);

@@ -50,15 +50,15 @@ test('errors and invalid result preserve draft and never retry automatically',as
 test('same run and head in a new session selection stamp cannot accept an old result',async()=>{
   let release;const f=fixture(()=>new Promise(r=>release=r));f.context={...f.context,selectionStamp:'session-one'};f.ui.update(f.context);f.click('player-ideas-generate');await tick();const prior=structuredClone(f.context);f.context={...f.context,selectionStamp:'session-two'};f.ui.update(f.context);release(result(prior));await tick();assert.equal(f.options().length,0);assert.equal(f.input.value,'');
 });
-test('open/close and Escape retain results, draft and caret without requesting or focusing the input',async()=>{
-  const f=fixture(),toggle=f.doc.getElementById('player-ideas-toggle'),panel=f.doc.getElementById('player-ideas-panel');
+test('open/close restores saved ideas without generating, changing draft or focusing input',async()=>{
+  const f=fixture(async(_action,args)=>args.savedOnly ? null : result(f.context)),toggle=f.doc.getElementById('player-ideas-toggle'),panel=f.doc.getElementById('player-ideas-panel');
   f.input.value='My current draft';f.input.selectionStart=f.input.selectionEnd=3;
-  assert.equal(panel.hidden,true);f.click('player-ideas-toggle');assert.equal(panel.hidden,false);assert.equal(f.calls.length,0);assert.equal(f.input.focused,undefined);
+  assert.equal(panel.hidden,true);f.click('player-ideas-toggle');assert.equal(panel.hidden,false);assert.equal(f.calls.length,1);assert.equal(f.calls[0][1].savedOnly,true);await tick();assert.equal(f.input.focused,undefined);
   f.click('player-ideas-generate');await tick();const options=[...f.options()];
   f.click('player-ideas-close');assert.equal(panel.hidden,true);assert.equal(toggle['aria-expanded'],'false');
   f.click('player-ideas-toggle');assert.equal(panel.hidden,false);assert.equal(toggle['aria-expanded'],'true');
   let prevented=false;panel.fire('keydown',{key:'Escape',preventDefault(){prevented=true;}});assert(prevented);assert.equal(panel.hidden,true);assert.equal(toggle.focused.preventScroll,true);assert.equal(f.input.focused,undefined);
-  assert.deepEqual(f.options(),options);assert.equal(f.calls.length,1);assert.equal(f.input.value,'My current draft');assert.equal(f.input.selectionStart,3);assert.equal(f.submitted,0);
+  assert.deepEqual(f.options(),options);assert.equal(f.calls.length,3);assert.equal(f.calls.filter(([,a])=>!a.savedOnly).length,1);assert.equal(f.input.value,'My current draft');assert.equal(f.input.selectionStart,3);assert.equal(f.submitted,0);
   f.ui.reset();assert.equal(panel.hidden,true);assert.equal(f.input.value,'My current draft');
 });
 test('cancel aborts just the optional request and discards its late result without retry',async()=>{
