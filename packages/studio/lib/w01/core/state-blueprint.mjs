@@ -82,7 +82,7 @@ function validateValue(v, value, actors) {
   if (v.category === 'tasks') validateTask(value, actors);
 }
 function validateTask(value, actors) {
-  if (!record(value) || !string(value.status, 100) || !Array.isArray(value.assignees) || new Set(value.assignees).size !== value.assignees.length || value.assignees.some(id => id !== 'player' && !actors.has(id)) || !Number.isFinite(value.progress) || value.progress < 0 || value.progress > 100) fail('BLUEPRINT_TASK_FIELDS');
+  if (!record(value) || (typeof value.status !== 'string' || !value.status.trim()) || !Array.isArray(value.assignees) || new Set(value.assignees).size !== value.assignees.length || value.assignees.some(id => id !== 'player' && !actors.has(id)) || !Number.isFinite(value.progress) || value.progress < 0 || value.progress > 100) fail('BLUEPRINT_TASK_FIELDS');
 }
 function bucket(state, v, create = false) {
   let root = state.world;

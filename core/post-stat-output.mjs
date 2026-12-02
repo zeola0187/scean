@@ -29,6 +29,7 @@ export function postStatOutputContract(characters,candidateRef) {
       'stateChanges scope character targets ONLY npcStateIds. player is reserved and is NEVER a characterId. Do not add a player NPC.',
       'Public observable player location, condition or possessions use existing world category keys (for example player_location); reuse a matching prior key. World changes omit characterId and visibility.',
       'Player-only private experiences belong only in optional playerHistory; do not expose them in world state or invent NPC knowers. playerHistory is history, not a separate player state object.',
+      'For tasks, status is non-blank text describing the current state. Please aim for 200 characters or fewer, but keep any information needed for future turns. This is guidance, not a length requirement. Use valid distinct actor IDs in assignees and a numeric progress from 0 to 100.',
       'NPC private state is outside this public invocation. Do not move private facts to world to bypass permissions.',
       'memory characterIds and knowers are identical NPC-only sets. world_public requires visibility public, epistemic fact and credibility confirmed; other access kinds require nonempty knowers and visibility characters.',
       'Quotes must be exact substrings of finalBody. No duplicate state target, unsafe JSON keys, unbounded JSON, or overwrite of hidden prior data. Existing Host validation enforces these additional constraints.',

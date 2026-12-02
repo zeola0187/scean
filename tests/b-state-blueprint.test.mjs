@@ -106,3 +106,20 @@ test('B blueprint: legacy runs retain state and old stat behavior with no migrat
   assert.deepEqual(validateBlueprintState(null, legacy, characters), legacy);
   assert.throws(() => materializeInitialState(undefined, initial(), characters), error('INITIAL_STATE_WITHOUT_BLUEPRINT'));
 });
+
+test('task status length is advisory; format and JSON limits still apply', () => {
+  const declared = { key:'task', scope:'world', category:'tasks', type:'json', displayName:'Task', visibility:'public' };
+  const status = 'Next step: ' + 'x'.repeat(220);
+  const task = { status, assignees:['pilot','player'], progress:25 };
+  const update = value => change(value, { key:'task', category:'tasks' });
+  for (const blueprint of [bp([declared]), bp([])]) {
+    const provenance = validateBlueprintStateChanges(blueprint,[update(task)],characters,opts);
+    assert.equal(provenance.length,1);
+    for (const patch of [{status:''},{status:'   '},{status:20},{assignees:['missing']},{assignees:['pilot','pilot']},{progress:101},{progress:'25'}]) {
+      assert.throws(() => validateBlueprintStateChanges(blueprint,[update({...task,...patch})],characters,opts),error('BLUEPRINT_TASK_FIELDS'));
+    }
+    assert.throws(() => validateBlueprintStateChanges(blueprint,[update({...task,status:'x'.repeat(30001)})],characters,opts),error('BLUEPRINT_JSON_LIMIT'));
+  }
+  const seeded = materializeInitialState(bp([declared]),initial([entry(task,{key:'task',category:'tasks'})]),characters);
+  assert.equal(seeded.state.world.tasks.task.status, status);
+});
