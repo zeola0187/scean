@@ -1,4 +1,4 @@
-import { SceanError, clone, validateSnapshot } from '../core/contracts.mjs';
+import { SceanError, clone, hash, validateSnapshot } from '../core/contracts.mjs';
 import { validateBlueprint, materializeInitialState } from '../core/state-blueprint.mjs';
 
 const LEGACY_PROVIDER = '@local/dsh-card-studio-scean-test';
@@ -12,6 +12,18 @@ export function normalizeStudioHandoffSnapshot(input) {
   if (snapshot.source?.provider !== LEGACY_PROVIDER) return snapshot;
   if (typeof input.hash !== 'string' || !/^[a-f0-9]{64}$/.test(input.hash)) {
     throw new SceanError('STUDIO_SNAPSHOT_HASH_REQUIRED');
+  }
+  if(own(snapshot,'authorBaseline')||own(snapshot.source,'authorBaseline')){
+    const bound=snapshot.source.authorBaseline;
+    if(!snapshot.authorBaseline||!bound||bound.cardId!==snapshot.cardId||bound.revision!==snapshot.revision||bound.hash!==hash(snapshot.authorBaseline)){
+      throw new SceanError('STUDIO_AUTHOR_SOURCE_MISMATCH');
+    }
+  }
+  if(own(snapshot,'characterCognitionSeeds')||own(snapshot.source,'characterCognition')){
+    const bound=snapshot.source.characterCognition;
+    if(!snapshot.characterCognitionSeeds||!bound||bound.cardId!==snapshot.cardId||bound.revision!==snapshot.revision||bound.hash!==hash(snapshot.characterCognitionSeeds)){
+      throw new SceanError('STUDIO_CHARACTER_COGNITION_SOURCE_MISMATCH');
+    }
   }
   const promoted = [], card = snapshot.card?.data;
   for(const key of ['storyTimeDefinition','publicEvents','worldRoutineDefinition'])if(!own(snapshot,key)&&own(card?.extensions?.scean??{},key)){snapshot[key]=clone(card.extensions.scean[key]);promoted.push('card.data.extensions.scean.'+key);}

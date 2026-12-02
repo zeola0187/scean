@@ -1,6 +1,6 @@
 import {clone,hash,SceanError} from './contracts.mjs';
 import {searchHistory,readHistory} from './history-recall.mjs';
-import {selectWorldbooks} from './worldbook.mjs';
+import {projectEquivalentContext} from './context-dedup.mjs';
 
 export const settlementModes = ['legacy','optimized','shadow'];
 
@@ -18,15 +18,14 @@ export function legalTargets(blueprint) {
 
 export function optimizedSettlement(packet, run) {
   const {recentDialogue, rollingSummary, chapterContext, ...base} = packet;
-  const rules = [];
-  selectWorldbooks(run.snapshot, {playerInput:packet.playerInput,playerName:run.playerIdentity?.name,
-    config:run.snapshot.worldbookSelection??{},onLookupEligible:entry=>rules.push({ref:entry.ref,content:entry.content})});
+  // The complete lookup/author evidence is pinned exactly once on the common
+  // packet, including source, revision and content hash, across all three modes.
   // Rank public committed turns using the existing sparse index. These are references, never current events.
   const query=packet.finalBody.slice(0,512).trim();
   const known=run.turns.length&&query?requestedEvidence({evidenceQuery:query},run):null;
   return {...base,...(known?.records.length?{priorPublicReferences:known.records}:{}),evidencePolicy:{
-    publicRules:rules,
-    instruction:'The frozen finalBody establishes current events. History may identify an alias or unresolved promise, never settle it again. If necessary request one public history lookup instead of a proposal by returning only {"evidenceQuery":"distinctive name, identity or commitment"}. After lookup return a final proposal. Leave uncertain changes unapplied.'
+    publicRulesSource:"worldRules and applicableWorldRules in this packet",
+    instruction:'Use any applicableWorldRules as reference rules for interpreting the frozen finalBody. A rule is not itself an event. The frozen finalBody establishes current events. History may identify an alias or unresolved promise, never settle it again. If necessary request one public history lookup instead of a proposal by returning only {"evidenceQuery":"distinctive name, identity or commitment"}. After lookup return a final proposal. Leave uncertain changes unapplied.'
   }};
 }
 
@@ -55,7 +54,7 @@ export class ShadowSettlement {
     this.pending=Promise.resolve().then(async()=>{
       let packet=optimizedSettlement(input,run);
       const usage=[];
-      const ask=async()=>{const response=await model.generate({stage:'post_stat',system,input:packet,signal,context:{runId:run.runId,requestId:requestId+'-shadow',...(routePin?{routePin}:{})}});usage.push(response.usage??null);return JSON.parse(response.text);};
+      const ask=async()=>{const projected=projectEquivalentContext('post_stat',packet).input;const response=await model.generate({stage:'post_stat',system,input:projected,signal,context:{runId:run.runId,requestId:requestId+'-shadow',...(routePin?{routePin}:{})}});usage.push(response.usage??null);return JSON.parse(response.text);};
       let candidate=await ask();const evidence=requestedEvidence(candidate,run);
       if(evidence){packet={...packet,historicalEvidence:evidence};candidate=await ask();}
       validate(candidate);

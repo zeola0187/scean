@@ -1,6 +1,6 @@
 // Authenticated RPC adapter only. No file access, HTTP proxy, or Studio database access.
 export function createNativeBridge({call,selectPanel,openSession,getSessionId=()=>null,getViewerId=()=>null,notifications,enableNotifications,onOpeningStarted,onDiagnose,onRunRecycled,onStageUi,getStageUi,ensureStudioLease}){
-  const allowed=new Set(['inspirationSettings','inspirationSettingsSave','scriptList','scriptGet','scriptStart','scriptStatus','runRecycleList','runLifecycleStatus','runTrash','runRestore','playerBind','capabilities','list','openingPrepare','openingOffer','openingStart','openingCancel','progress','draftSave','draftGet','turn','rollback','regenerate','operationSubmit','operationStatus','exportRun','importRun','cancel','settlementBody','runView','historySearch','historyRead','historyPage','summaryStatus','summaryStart','summaryCancel','chapterStatus','chapterSettings','chapterSummarize','chapterAuto','chapterCancel','chapterClose','inspect','diagnosticsGrant','diagnosticsRead','diagnosticsRevoke','banList','writingMode','writingModeSave','proseStyle','proseStyleSave','agentModels','agentModelsSave','writingStylesImport','playerIdeas','compassView','compassReveal','compassGenerate','compassAdopt','compassClear','compassBlind','playerWorldbook','playerRecap','playerCollaboration','ownerWorldbook','presentation','presentationSource','presentationPreview','presentationApply','presentationRestore','models']);
+  const allowed=new Set(['inspirationSettings','inspirationSettingsSave','scriptList','scriptGet','scriptStart','scriptStatus','runRecycleList','runLifecycleStatus','runTrash','runRestore','playerBind','capabilities','list','openingPrepare','openingOffer','openingStart','openingCancel','progress','draftSave','draftGet','turn','rollback','regenerate','operationSubmit','operationStatus','exportRun','importRun','cancel','settlementBody','runView','historySearch','historyRead','historyPage','summaryStatus','summaryStart','summaryCancel','chapterStatus','chapterSettlementStatus','chapterSettlementRetry','chapterSettings','chapterSummarize','chapterAuto','chapterCancel','chapterClose','inspect','diagnosticsGrant','diagnosticsRead','diagnosticsRevoke','banList','writingMode','writingModeSave','proseStyle','proseStyleSave','agentModels','agentModelsSave','writingStylesImport','playerIdeas','compassView','compassReveal','compassGenerate','compassAdopt','compassClear','compassBlind','playerWorldbook','playerRecap','playerCollaboration','ownerWorldbook','architectRead','presentation','presentationSource','presentationPreview','presentationApply','presentationRestore','models']);
   const grants=new Map();let disposed=false,privacyEpoch=0,contextEpoch=0,cardScope=null;
   const denied=code=>Object.assign(new Error(code),{code});
   const revoke=grant=>call({action:'diagnosticsRevoke',...grant}).catch(()=>{});
@@ -19,7 +19,7 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
       try{return JSON.parse(sessionStorage.getItem(key)??'null');}catch{return null;}
     }
     if(action==='native.presentationEnvironment')return {dark:globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches===true};
-    if(action==='native.presentationGet'){
+    const readPresentation=()=>{
       const defaults={schemaVersion:1,theme:'system',readingSize:'normal',darkPalette:'forest',readingWidth:'wide',leftCollapsed:false,rightCollapsed:false};
       try{
         const raw=globalThis.localStorage.getItem('scean.presentation.v1');
@@ -28,6 +28,16 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
         if(value?.schemaVersion!==1)return {...defaults,persistence:'default'};
         return {...defaults,theme:['light','dark','system'].includes(value.theme)?value.theme:'system',readingSize:['normal','large'].includes(value.readingSize)?value.readingSize:'normal',darkPalette:['forest','black','wine'].includes(value.darkPalette)?value.darkPalette:'forest',readingWidth:['comfortable','wide'].includes(value.readingWidth)?value.readingWidth:'wide',leftCollapsed:value.leftCollapsed===true,rightCollapsed:value.rightCollapsed===true,persistence:'saved'};
       }catch{return {...defaults,persistence:'unavailable'};}
+    };
+    if(action==='native.presentationGet')return readPresentation();
+    if(action==='native.presentationSizeSave'){
+      if(Object.keys(payload).length!==1||!['normal','large'].includes(payload.readingSize))throw denied('NATIVE_PRESENTATION_INVALID');
+      const {persistence,...prior}=readPresentation(),value={...prior,readingSize:payload.readingSize};
+      try{
+        globalThis.localStorage.setItem('scean.presentation.v1',JSON.stringify(value));
+        globalThis.dispatchEvent?.(new CustomEvent('scean:presentation',{detail:value}));
+        return {...value,persistence:'saved'};
+      }catch{return {...value,persistence:'unavailable'};}
     }
     if(action==='native.presentationSave'){
       if(payload.schemaVersion!==1||!['light','dark','system'].includes(payload.theme)||!['normal','large'].includes(payload.readingSize))throw denied('NATIVE_PRESENTATION_INVALID');
@@ -95,7 +105,7 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
         grants.set(grantKey(payload),grant);
       }
       if(action==='diagnosticsRevoke'&&grants.get(grantKey(payload))?.grantToken===payload.grantToken)grants.delete(grantKey(payload));
-      if(action==='diagnosticsRead'&&(epoch!==privacyEpoch||value?.runId!==payload.runId))throw denied('NATIVE_DIAGNOSTICS_STALE');
+      if(['diagnosticsRead','architectRead'].includes(action)&&(epoch!==privacyEpoch||value?.runId!==payload.runId))throw denied('NATIVE_DIAGNOSTICS_STALE');
       if(disposed)throw denied('NATIVE_PANEL_CLOSED');
       if(['runTrash','runLifecycleStatus'].includes(action)&&value?.status==='trashed'&&value?.runId===payload.runId)onRunRecycled?.(value);
       if(contextToken!==contextEpoch)throw denied('NATIVE_CONTEXT_STALE');

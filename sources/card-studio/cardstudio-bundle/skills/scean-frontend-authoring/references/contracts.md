@@ -17,6 +17,9 @@ Host 只將 `provideToWriter:true` 的事實包提供給 Director 及 Draft。�
 - `stateBlueprint={schemaVersion:1,id,version,extensionPolicy:"allow"|"deny",variables:[...]}`。`version` 為正整數；最多 300 個變數。維持作者既有 extensionPolicy，不為畫面方便擅改。
 - 每個變數必要欄位：`key,displayName,scope,category,type,visibility`。`scope` 為 `world` 或 `character`；後者必須有既有 roster 的 `characterId`，前者不可有它。`player` 不是 NPC roster ID。
 - `category` 僅 `locations,tasks,resources,equipment,time,effects,facts`；`type` 僅 `number,string,boolean,enum,json`；`visibility` 僅 `public,restricted`。型別和可見性都不是 HTML 自行定義的。
+
+> 時間欄不是普通變數分類：目前第幾天、時段只讀 Host 的 world.time.current；不要把它們存進 InitialState。真正期限／計時使用 temporalKind（duration、deadline、timer）；只供面板顯示的普通計數用 tasks 或 facts。開場、初始值和面板一致，不代表符合開演契約。
+
 - 可選欄位：`unit,min,max,enumValues,readOnly,derivedDescription,requiredFields`。unit/min/max 僅 number；min/max 要有限且相容；enum 必須列非空、不重複的 enumValues。`requiredFields` 只用於 json；tasks 必須是 json，含非空 `status`、唯一合法 `assignees` 與 0–100 的有限 `progress`。
 - `derivedDescription` 只是描述；`readOnly` 是正式 State 寫入約束，都不會執行公式。可執行的布林規則必須使用 `derivedFacts`。
 - `initialState={schemaVersion:1,blueprintId,blueprintVersion,values:[...]}`；每筆 `values` 有 `scope,category,key,value,source:{id,version}`，角色值另有 characterId。必須對應同版 Blueprint，值符合宣告型別、範圍、enum 與必要欄位。不要用字串 `"false"` 代替 boolean 或用 `"62"` 代替 number。

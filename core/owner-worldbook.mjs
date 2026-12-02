@@ -1,4 +1,6 @@
 import {SceanError,hash} from './contracts.mjs';
+import {authorView} from './author-workspace.mjs';
+import {effectiveReaderBooks} from './author-worldbook.mjs';
 
 // Human/operator-only fixed-Snapshot projection. Authorization belongs to Host;
 // this pure module must never be used as an Agent context or permission grant.
@@ -76,8 +78,9 @@ function metadata(entry){
   while(bytes(out)>8192){const keys=Object.keys(out);const longest=keys.sort((a,b)=>bytes(out[b])-bytes(out[a]))[0];if(!longest)break;const v=out[longest];if(Array.isArray(v)&&v.length>1)v.pop();else if(typeof v==='string'&&v.length>200)out[longest]=unicodeSlice(v,0,Math.floor(v.length/2));else delete out[longest];truncated=true;}
   return {value:out,redacted,truncated};
 }
-function project(run){
+function project(run,extraBook){
   const sourceRows=candidates(run.snapshot),entries=[],books=[];
+  if(extraBook)sourceRows.push({raw:extraBook,path:'run.author.worldbook',source:{id:'run-author'},parents:[]});
   const coverage={status:'complete',books:sourceRows.length,entries:0,invalidEntries:0,unsupportedBooks:0,missingBooks:0,sensitiveOmissions:0,truncatedMetadata:0,entryLimitReached:false,scope:'recognized_snapshot_worldbook_entries',credentialScreening:'known_patterns_only'};
   for(const candidate of sourceRows){
     const {book,chain}=unwrap(candidate.raw),bookTitle=safeText(typeof book?.name==='string'&&book.name.trim()?book.name:'世界書',200),id='book-'+hash({snapshotHash:run.snapshot.hash,path:candidate.path}).slice(0,24);
@@ -117,10 +120,11 @@ export function ownerWorldbook(run,args={}){
   if(args.runId!==undefined&&args.runId!==run.runId||args.expectedSnapshotHash!==undefined&&args.expectedSnapshotHash!==run.snapshot.hash)fail('READER_SOURCE_CHANGED');
   const query=args.query??'',limit=args.limit??30,offset=args.contentOffset??0;
   if(typeof query!=='string'||query.length>200||!query.isWellFormed()||!integer(limit,1,50)||!integer(offset,0,16*1024*1024)||args.entryId!==undefined&&(typeof args.entryId!=='string'||!/^entry-[a-f0-9]{24}$/.test(args.entryId)))fail('READER_QUERY_INVALID');
-  const projected=project(run),readRevision=hash({parserVersion:PARSER_VERSION,runId:run.runId,snapshotHash:run.snapshot.hash,cardId:run.snapshot.cardId??null,revision:run.snapshot.revision??null,sources:candidates(run.snapshot).map(c=>({path:c.path,raw:c.raw,source:c.source??null}))}),coverage=projected.coverage;
+  const effective=effectiveReaderBooks(run,authorView(run),{owner:true});
+  const projected=project({...run,snapshot:effective.snapshot},effective.extraBook),readRevision=hash({...(effective.readRevision?{effectiveRevision:effective.readRevision}:{}),parserVersion:PARSER_VERSION,runId:run.runId,snapshotHash:run.snapshot.hash,cardId:run.snapshot.cardId??null,revision:run.snapshot.revision??null,sources:candidates(run.snapshot).map(c=>({path:c.path,raw:c.raw,source:c.source??null}))}),coverage=projected.coverage;
   const cardId=typeof run.snapshot.cardId==='string'?safeText(run.snapshot.cardId,128):null,revision=typeof run.snapshot.revision==='string'?safeText(run.snapshot.revision,80):null;
   if(cardId?.redacted||revision?.redacted){coverage.sensitiveOmissions++;coverage.status='partial';}if(cardId?.truncated||revision?.truncated){coverage.truncatedMetadata++;coverage.status='partial';}
-  const source={kind:'fixed_run_snapshot',cardId:cardId?.text??null,revision:revision?.text??(typeof run.snapshot.revision==='number'&&Number.isFinite(run.snapshot.revision)?run.snapshot.revision:null)};
+  const source={kind:run.author?'effective_run_worldbook':'fixed_run_snapshot',cardId:cardId?.text??null,revision:revision?.text??(typeof run.snapshot.revision==='number'&&Number.isFinite(run.snapshot.revision)?run.snapshot.revision:null)};
   const base={schemaVersion:1,kind:'owner_worldbook',runId:run.runId,snapshotHash:run.snapshot.hash,head:run.head??run.turns?.at(-1)?.commitId??null,version:run.version,readRevision,source,coverage,books:projected.books.slice(0,8)};
   if(projected.books.length>base.books.length){coverage.bookMetadataOmitted=projected.books.length-base.books.length;coverage.status='partial';}
   const status=coverage.status==='complete'?(projected.entries.length?'ready':'empty'):coverage.status;

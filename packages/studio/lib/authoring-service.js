@@ -21,6 +21,9 @@ import { gateRead,mutateGate,inspectGates,simulateGates,checkGates } from './wor
 import { preflight,repairLoop } from './preflight-check.js';
 import {savedPanelArtifact,renderSavedPanel,boundPanelWriteReceipt} from './saved-panel.js';
 
+import {emptyArchitectWorkspace,checkArchitectWorkspace,workspaceDigest,editArchitectWorkspace,ownerTerms} from './architect-workspace.js';
+import {validateCharacterCognitionSeeds} from './w01/core/contracts.mjs';
+
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const idOK=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,79}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);
 const aborted=s=>s?.throwIfAborted();
@@ -72,6 +75,14 @@ export class AuthoringCardService extends CardService {
     const loaded=await super.load(id,revision),r=loaded.record;
     if(r.authoring){checkedAuthoring(r.authoring);const hash=sha(Buffer.from(canonical(r.authoring)));if(hash!==r.authoringSha256||jointHash(r.sha256,hash)!==r.jointSha256)fail('VERIFY','Joint authoring snapshot hash mismatch.');}
     if(r.composition){const verified=compositionFields(r.composition,r.sha256,r.authoringSha256);if(r.compositionSha256!==verified.compositionSha256||r.compositionJointSha256!==verified.compositionJointSha256)fail('VERIFY','Material composition provenance hash mismatch.');}
+    if(r.architectWorkspace){
+      checkArchitectWorkspace(r.architectWorkspace);
+      if(r.architectWorkspaceHash!==workspaceDigest(r.architectWorkspace))fail('VERIFY','作者工作區內容與保存指紋不符。');
+    }
+    if(r.characterCognitionSeeds){
+      validateCharacterCognitionSeeds(r.characterCognitionSeeds);
+      if(r.characterCognitionSeedsHash!==sha(Buffer.from(canonical(r.characterCognitionSeeds))))fail('VERIFY','Character cognition revision hash mismatch.');
+    }
     return loaded;
   }
   async commit(id,expected,transform,reason,signal,options={}){
@@ -82,23 +93,40 @@ export class AuthoringCardService extends CardService {
       enabled=!!record.authoring||mutation?.authoring===true||Object.hasOwn(options,'restoreAuthoring');
       if(enabled)checkedAuthoring(authored);return mutation;
     },reason,signal,{...options,snapshotExtras:({bytes,record,revision})=>{
-      if(!enabled)return {};
+      const extra={};
+      if(Object.hasOwn(options,'cognitionSeeds')){
+        const next=options.cognitionSeeds;
+        if(this.scopePolicy()?.mode==='content'&&canonical(next)!==canonical(record.characterCognitionSeeds??null))fail('AUTHORING_SCOPE','Cognition structure requires Full mode.');
+        if(next)validateCharacterCognitionSeeds(next);
+        extra.characterCognitionSeeds=next;
+        extra.characterCognitionSeedsHash=next?sha(Buffer.from(canonical(next))):null;
+      }
+      if(options.architectEdit||Object.hasOwn(options,'restoreArchitect')){
+        const before=record.architectWorkspace??null;
+        const next=options.architectEdit?options.architectEdit(before??emptyArchitectWorkspace()):options.restoreArchitect;
+        if(Object.hasOwn(options,'restoreArchitect')&&!this.scopePolicy()?.human&&canonical(ownerTerms(before))!==canonical(ownerTerms(next)))fail('ARCHITECT_AUTHORITY','只有製卡使用者可回退已鎖定要求或啟用設定。');
+        if(this.scopePolicy()?.mode==='content'&&canonical(before)!==canonical(next))fail('AUTHORING_SCOPE','作者工作區修改需要完整編輯權限。');
+        extra.architectWorkspace=next;
+        extra.architectWorkspaceHash=next?workspaceDigest(next):null;
+      }
+      if(!enabled)return extra;
       const authoringSha256=sha(Buffer.from(canonical(authored)));
       const composition=Object.hasOwn(options,'restoreComposition')?options.restoreComposition:record.composition;
       if(this.scopePolicy()?.mode==='content'&&canonical(composition??null)!==canonical(record.composition??null))fail('AUTHORING_SCOPE','Material provenance changes require Full mode.');
-      return {authoring:authored,authoringSha256,jointSha256:jointHash(sha(bytes),authoringSha256),...(composition||record.composition?compositionFields(composition,sha(bytes),authoringSha256):{}),...(options.savedPanelSession?{savedPanelReceipt:{schemaVersion:1,id:randomUUID(),revision,sessionId:options.savedPanelSession}}:{})};
+      return {...extra,authoring:authored,authoringSha256,jointSha256:jointHash(sha(bytes),authoringSha256),...(composition||record.composition?compositionFields(composition,sha(bytes),authoringSha256):{}),...(options.savedPanelSession?{savedPanelReceipt:{schemaVersion:1,id:randomUUID(),revision,sessionId:options.savedPanelSession}}:{})};
     }});
     if(enabled){result.authoring_revision=result.revision;result.authoring_sha256=sha(Buffer.from(canonical(authored)));}
     return result;
   }
   async rollback(id,expected,to,signal){
+    if(!Number.isSafeInteger(to)||to<0||to>expected)fail('REVISION_CONFLICT','請選取已保存的目標版本再回退。');
     const target=await this.load(id,to);
-    return this.commit(id,expected,(card,ids)=>{for(const k of Object.keys(card))delete card[k];Object.assign(card,clone(target.decoded.card));ids.splice(0,ids.length,...target.record.entryIds);return {authoring:true};},'rollback to '+to,signal,{restoringSnapshot:true,restoredBytes:Buffer.from(target.record.bytes,'base64'),restoreAuthoring:target.record.authoring??emptyAuthoring(),restoreComposition:target.record.composition??null});
+    return this.commit(id,expected,(card,ids)=>{for(const k of Object.keys(card))delete card[k];Object.assign(card,clone(target.decoded.card));ids.splice(0,ids.length,...target.record.entryIds);return {authoring:true};},'rollback to '+to,signal,{restoringSnapshot:true,restoredBytes:Buffer.from(target.record.bytes,'base64'),restoreAuthoring:target.record.authoring??emptyAuthoring(),restoreComposition:target.record.composition??null,restoreArchitect:target.record.architectWorkspace??null,cognitionSeeds:target.record.characterCognitionSeeds??null});
   }
   async create(args,sessionId,signal,composition,verifyComposition){
     aborted(signal);const card=minimalCard(args),bytes=Buffer.from(JSON.stringify(card,null,2)+'\n'),id=randomUUID(),authoring=emptyAuthoring(),authoringSha256=sha(Buffer.from(canonical(authoring)));
     this.assertScopeCurrent();const directory=await contained(this.root,'.cardstudio-scean/documents/'+id);await fs.mkdir(directory);
-    const record={id,revision:0,type:'card',source:'created:'+(args.format??'v3'),sourceSha256:sha(bytes),sha256:sha(bytes),bytes:bytes.toString('base64'),entryIds:[],time:new Date().toISOString(),reason:'create',authoring,authoringSha256,jointSha256:jointHash(sha(bytes),authoringSha256)};
+    const record={id,revision:0,type:'card',source:'created:'+(args.format??'v3'),sourceSha256:sha(bytes),sha256:sha(bytes),bytes:bytes.toString('base64'),entryIds:[],time:new Date().toISOString(),reason:'create',characterCognitionRequired:true,authoring,authoringSha256,jointSha256:jointHash(sha(bytes),authoringSha256)};
     if(composition)Object.assign(record,compositionFields(composition,record.sha256,authoringSha256));
     try{await fs.writeFile(path.join(directory,'0.json'),JSON.stringify(record),{flag:'wx'});await verifyComposition?.();aborted(signal);this.assertScopeCurrent();await atomicReplace(path.join(directory,'current.json'),Buffer.from('{"revision":0}'),signal);}
     catch(error){await fs.unlink(path.join(directory,'0.json')).catch(()=>{});await fs.rmdir(directory).catch(()=>{});throw error;}
@@ -114,7 +142,7 @@ export class AuthoringCardService extends CardService {
   async read(id){
     const value=await super.read(id),{record,decoded}=await this.load(id,value.revision);
     const target=record.authoring?.target;
-    return {...value,delivery:this.deliveryInfo(decoded,record),check_context:{target:target?{profile:target.config.profile,definitionDigest:target.definitionDigest}:null,cases_hash:sha(canonical([]))},...(record.composition?{material_composition:clone(record.composition),material_composition_sha256:record.compositionSha256}:{})};
+    return {...value,...(record.characterCognitionSeeds||record.characterCognitionRequired?{character_cognition:{required:record.characterCognitionRequired===true,present:!!record.characterCognitionSeeds}}:{}),...(record.architectWorkspace?.enabled?{architect:{enabled:true}}:{}),delivery:this.deliveryInfo(decoded,record),check_context:{target:target?{profile:target.config.profile,definitionDigest:target.definitionDigest}:null,cases_hash:sha(canonical([]))},...(record.composition?{material_composition:clone(record.composition),material_composition_sha256:record.compositionSha256}:{})};
   }
   async state(id){const loaded=await this.load(id);return {...loaded,authoring:clone(loaded.record.authoring??emptyAuthoring())};}
   async check(args){
@@ -230,12 +258,24 @@ export class AuthoringCardService extends CardService {
       return {authoring:true};
     },'frontend '+args.action,signal);
   }
+  // Persist the default only for a newly created panel. Imported panels and
+  // existing saved revisions keep their layout. Later author CSS wins.
+  prepareDynamicFrontend(input,{submitted=false,isNew=false}={}){
+    if(!input)return null;
+    const draft=clone(input);
+    if(submitted){
+      delete draft.hash;
+      const fullBleed='body{margin:0;padding:0}\n';
+      if(isNew && typeof draft.css==='string' && !draft.css.startsWith(fullBleed))draft.css=fullBleed+draft.css;
+    }
+    return draft;
+  }
   async dynamicFrontend(args,signal,sessionId){
     const {record,decoded}=await this.state(args.document_id),native=decoded.card.data.extensions?.scean??{},characters=native.characters??[];
     if(args.action==='dynamic_read')return {id:record.id,revision:record.revision,runtimeProfile:'scean-html-bindings-v1',stateBlueprint:native.stateBlueprint??null,initialState:native.initialState??null,frontend:native.frontend??null,...(native.derivedFacts?{derivedFacts:native.derivedFacts}:{})};
     if(args.action==='dynamic_validate'||args.action==='dynamic_preview'){
       const bp=args.blueprint??native.stateBlueprint,initial=args.initial_state??native.initialState,f=args.frontend??native.frontend;
-      const draft=f?clone(f):null;if(args.frontend&&draft)delete draft.hash;
+      const draft=this.prepareDynamicFrontend(f,{submitted:!!args.frontend,isNew:!native.frontend});
       const preview=frontendPreview(draft,bp,initial,characters,args.derived_facts??native.derivedFacts);
       if(!preview.frontend)fail('FRONTEND_REQUIRED','Save or supply a dynamic frontend first.');
       return {id:record.id,revision:record.revision,source:preview.source,diagnostics:preview.frontend.bindings.filter(b=>preview.projection.values[b.alias].status!=='known').map(b=>({code:'FRONTEND_VALUE_UNKNOWN',alias:b.alias})),frontend_hash:preview.frontend.hash,...args.action==='dynamic_preview'?{html:renderFrontendDocument(preview.frontend,preview.projection),projection:preview.projection}:{valid:true}};
@@ -248,7 +288,9 @@ export class AuthoringCardService extends CardService {
       materializeInitialState(s.stateBlueprint,s.initialState,actors);
       if(args.derived_facts!==undefined){const cfg=args.derived_facts?clone(args.derived_facts):null;if(cfg)delete cfg.hash;s.derivedFacts=derivedFactsPackage(cfg,s.stateBlueprint,actors);}
       if(s.derivedFacts)s.derivedFacts=derivedFactsPackage(s.derivedFacts,s.stateBlueprint,actors);
-      let frontend=args.frontend??s.frontend;frontend=frontend?clone(frontend):null;if(args.frontend&&frontend)delete frontend.hash;
+      let frontend=this.prepareDynamicFrontend(args.frontend??s.frontend,{
+        submitted:!!args.frontend,isNew:args.action==='dynamic_save'&&!s.frontend
+      });
       if(args.action==='dynamic_patch'){
         if(!frontend||args.expected_source_hash!==frontend.hash)fail('FRONTEND_SOURCE_CONFLICT','Read the saved dynamic package hash first.');
         if(!['html','css'].includes(args.field)||typeof args.old_text!=='string'||!args.old_text||typeof args.new_text!=='string')fail('FRONTEND_PATCH','Patch html/css with one exact nonempty old_text.');
@@ -441,7 +483,33 @@ export class AuthoringCardService extends CardService {
     diagnostics.push(...checkGates(decoded.card,record.authoring??emptyAuthoring()).map(d=>({...d,severity:'warning'})));
     return {...receipt,deliveryKind:backup?'authoring-backup':'raw-card',primaryDelivery:false,ready:false,runtimeVerified:false,requiresTargetPreparation:delivery.requiresTargetPreparation,diagnostics,preflight};
   }
+  async architectOperation(operation,args,signal,context){
+    if(!object(args)||!['read','save'].includes(args.action)||Object.keys(args).some(k=>!['action','document_id','expected_revision','changes'].includes(k))||!Number.isSafeInteger(args.expected_revision))fail('ARCHITECT_ARGUMENT','作者工作區需要精確的工作卡與保存版本。');
+    await this.lifecycle.assertReady(context.sessionId);
+    await this.assertBoundDocument(context.sessionId,args.document_id);
+    const {record}=await this.load(args.document_id);
+    if(record.type!=='card'||record.revision!==args.expected_revision)fail('REVISION_CONFLICT','工作卡版本已變更，請重新讀取作者工作區。');
+    const workspace=record.architectWorkspace??emptyArchitectWorkspace();
+    const human=operation==='architect_owner';
+    if(human&&!this.scopePolicy()?.human)fail('ARCHITECT_AUTHORITY','需要目前製卡頁面的有效授權。');
+    if(!human&&!workspace.enabled)fail('ARCHITECT_DISABLED','工作卡未啟用故事架構師。');
+    if(args.action==='read')return {ok:true,value:{id:record.id,revision:record.revision,workspace:clone(workspace)}};
+    const value=await this.commit(record.id,record.revision,()=>{},'architect workspace',signal,{architectEdit:before=>editArchitectWorkspace(before,args.changes,human)});
+    return {ok:true,value};
+  }
   async performOperation(action,args,signal,context={}){
+    if(action==='character_cognition'){
+      if(!object(args)||!['read','save'].includes(args.action)||Object.keys(args).some(k=>!['action','document_id','expected_revision','seeds'].includes(k))||!Number.isSafeInteger(args.expected_revision))fail('CHARACTER_COGNITION_ARGUMENT','Provide selected card and exact expected revision.');
+      aborted(signal);await this.lifecycle.assertReady(context.sessionId);
+      await this.assertBoundDocument(context.sessionId,args.document_id);
+      const {record}=await this.load(args.document_id);
+      if(record.type!=='card'||record.revision!==args.expected_revision)fail('REVISION_CONFLICT','Read the current card revision before working on private seeds.');
+      if(args.action==='read')return {ok:true,value:{id:record.id,revision:record.revision,seeds:clone(record.characterCognitionSeeds??null)}};
+      const seeds=validateCharacterCognitionSeeds(args.seeds);
+      const value=await this.commit(record.id,record.revision,()=>{},'character cognition',signal,{cognitionSeeds:seeds});
+      return {ok:true,value};
+    }
+    if(action==='architect_workspace'||action==='architect_owner')return this.architectOperation(action,args,signal,context);
     if(['check','repair'].includes(action)){
       aborted(signal);if(typeof context.sessionId!=='string'||!context.sessionId.trim())fail('SESSION','A trusted Session is required.');await this.lifecycle.assertReady(context.sessionId);
       if(!object(args)||Object.keys(args).some(k=>!['action','document_id','expected_revision','export_action','name','cases'].includes(k)))fail('AUTHORING_ARGUMENT','Only bounded preflight arguments are accepted.');

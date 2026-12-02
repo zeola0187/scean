@@ -23,7 +23,7 @@ export async function regenerateLast(engine,request){
       writeAttempt:async(_id,attempt)=>{attempts.set(attempt.attemptId,clone(attempt));await engine.store.writeAttempt(run.runId,{...clone(attempt),provisional:true});},
       commit:async(_id,version,next,{signal}={})=>{checkAbort(signal);if(version!==run.version||next.version!==run.version+1)throw new SceanError('VERSION_CONFLICT');candidate=clone(next);for(const key of ['proseStyle','writingMode']){if(Object.hasOwn(run,key))candidate[key]=clone(run[key]);else delete candidate[key];}return clone(candidate);},
     };
-    const isolated=new engine.constructor({store:virtual,model:engine.model,memory:engine.memory,chapterRecall:engine.chapterRecall,recentWindow:engine.recentWindow,unconfiguredWritingMode:engine.unconfiguredWritingMode,postBody:engine.postBody});
+    const isolated=new engine.constructor({store:virtual,model:engine.model,memory:engine.memory,chapterRecall:engine.chapterRecall,recentWindow:engine.recentWindow,unconfiguredWritingMode:engine.unconfiguredWritingMode,postBody:engine.postBody,allowIndependentStatRequestOnSameModel:engine.allowIndependentStatRequestOnSameModel});
     const progress=event=>{try{request.onProgress?.({...event,provisional:true,...(event.stage==='commit'&&event.status==='committed'?{status:'validated'}:{})});}catch{}};
     const persistAttempts=async status=>{for(const attempt of attempts.values()){
       attempt.status=status;attempt.provisional=status!=='committed';

@@ -55,7 +55,7 @@ export function normalizeMemoryProposal(memory) {
     knowers: [...copy.characterIds], visibility: 'characters', epistemic: { kind: 'unverified' }, credibility: 'unverified' };
 }
 
-const privateKeys = new Set(['private', 'privateState', 'privateMemory', 'privateDescription', 'secrets']);
+const privateKeys = new Set(['private', 'privateState', 'privateMemory', 'privateDescription', 'secrets','characterCognitionSeeds','characterWorkspaces','characterWorkspace','recallConversation','unsettledExperience']);
 /** Structured labels only. Unlabelled author prose is public input, not automatically classified. */
 export function publicData(value) {
   if (Array.isArray(value)) return value.map(publicData).filter(item => item !== undefined);

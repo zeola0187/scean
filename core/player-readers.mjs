@@ -1,4 +1,6 @@
 import {SceanError,hash} from './contracts.mjs';
+import {authorView} from './author-workspace.mjs';
+import {effectiveReaderBooks} from './author-worldbook.mjs';
 import {chapterSummaryView,validateChapterPayload} from './chapter-summary.mjs';
 
 // Player reading is deliberately stricter than model-context selection. A key
@@ -66,7 +68,8 @@ function visibleEntries(run){
 export function playerWorldbook(run,args={}){
   const stamp=identity(run,args),query=args.query??'',cursor=args.cursor??0,limit=args.limit??30,offset=args.contentOffset??0;
   if(typeof query!=='string'||query.length>200||!integer(cursor,0,10000)||!integer(limit,1,50)||!integer(offset,0,8*1024*1024)||args.entryId!==undefined&&(typeof args.entryId!=='string'||!/^entry-[a-f0-9]{24}$/.test(args.entryId)))fail('READER_QUERY_INVALID');
-  const all=visibleEntries(run);
+  const {snapshot}=effectiveReaderBooks(run,authorView(run));
+  const all=visibleEntries({...run,snapshot});
   if(args.entryId!==undefined){
     const selected=all.find(r=>r.id===args.entryId);if(!selected)fail('READER_ENTRY_NOT_FOUND');
     const content=selected.content.slice(offset,offset+12000),next=offset+content.length;

@@ -1,3 +1,5 @@
+import {validateCharacterWorkspaces,assertWorkspaceHistoryRetained} from '../core/character-workspace.mjs';
+import {validateSettlementState} from '../core/chapter-settlement.mjs';
 import {encodeRunBundle} from '../core/save-bundle.mjs';
 import {validateTemporalRun} from '../core/state-operations.mjs';
 import { mkdir, open, readFile, rename, unlink, readdir } from 'node:fs/promises';
@@ -7,6 +9,7 @@ import { safeId, json, clone, checkAbort, SceanError } from '../core/contracts.m
 import {assertRunActive,runLifecycle} from '../core/run-lifecycle.mjs';
 
 const IO_RETRY_MS = [10, 20];
+const hasCognition=v=>v.characterWorkspaces!==undefined||v.chapterSettlement!==undefined||v.snapshot?.characterCognitionSeeds!==undefined;
 const WINDOWS_ATOMIC_REPLACE_RETRY_MS = [10, 20, 40, 80, 160, 200];
 
 // One aggregate is the authority for body, state, memories and idempotency receipts.
@@ -79,7 +82,7 @@ export class DurableStore {
       const file = this.currentFile(runId);
       const run = JSON.parse(await this.withCanonicalFileIo(file, () => this.retrySharingViolation(() => readFile(file, 'utf8'))));
       if (run.runId !== runId || !Number.isSafeInteger(run.version)) throw new SceanError('CORRUPT_RUN');
-      runLifecycle(run);return includeTrashed?run:assertRunActive(run);
+      runLifecycle(run);validateCharacterWorkspaces(run);validateSettlementState(run.chapterSettlement,run);return includeTrashed?run:assertRunActive(run);
     } catch (error) { if (error.code === 'ENOENT') throw new SceanError('RUN_NOT_FOUND'); throw error; }
   }
   async listRuns({trashed=false}={}) {
@@ -99,7 +102,7 @@ export class DurableStore {
     return this.withRunLock(run.runId, async () => {
       try { await this.read(run.runId,{includeTrashed:true}); throw new SceanError('RUN_EXISTS'); }
       catch (error) { if (error.code !== 'RUN_NOT_FOUND') throw error; }
-      validateTemporalRun(run);if(run.worldRoutine)encodeRunBundle(run);
+      validateTemporalRun(run);if(run.worldRoutine || run.author || run.snapshot?.authorBaseline||hasCognition(run))encodeRunBundle(run);
       await this.atomic(path.join(this.runDir(run.runId), 'current.json'), run, { ...options, commit: true }); return clone(run);
     },options);
   }
@@ -108,7 +111,9 @@ export class DurableStore {
     const prior = await this.read(runId);
     if(json(prior.recycle??null)!==json(next.recycle??null))throw new SceanError('RUN_LIFECYCLE_CHANGED');
     if (prior.version !== expectedVersion || !Number.isSafeInteger(next.version) || next.version !== expectedVersion + 1 || next.runId !== runId) throw new SceanError('VERSION_CONFLICT');
-    validateTemporalRun(next);if(next.worldRoutine)encodeRunBundle(next);
+    if ((prior.author || next.author || prior.snapshot?.authorBaseline || next.snapshot?.authorBaseline || hasCognition(prior) || hasCognition(next)) && prior.snapshot.hash!==next.snapshot.hash) throw new SceanError('AUTHOR_PUBLICATION');
+    assertWorkspaceHistoryRetained(prior,next);
+    validateTemporalRun(next);if(next.worldRoutine || next.author || next.snapshot?.authorBaseline || prior.author || hasCognition(prior) || hasCognition(next))encodeRunBundle(next);
     await this.atomic(path.join(this.runDir(runId), 'current.json'), next, { ...options, commit: true });
     return clone(next);
   }
@@ -126,8 +131,8 @@ export class DurableStore {
       const record=JSON.parse(raw);
       if(record.version!==1||record.basis!==basis||!record.counts||Array.isArray(record.counts)||
         typeof record.counts!=='object'||Object.keys(record.counts).length>100||
-        Object.entries(record.counts).some(([k,n])=>!/^(director|character|writer|writer_repair|adjudicate)(:\d+){0,3}$/.test(k)||
-          !Number.isInteger(n)||n<1||n>(k==='director'?10:2)))throw new SceanError('STAGE_LEDGER_INVALID');
+        Object.entries(record.counts).some(([k,n])=>!/^(director|architect|character|writer|writer_repair|adjudicate)(:\d+){0,3}$/.test(k)||
+          !Number.isInteger(n)||n<1||n>(k==='director'?10:/^architect:\d+:\d+$/.test(k)?6:/^character:\d+:\d+$/.test(k)?5:2)))throw new SceanError('STAGE_LEDGER_INVALID');
       return record.counts;
     }catch(e){if(e.code==='ENOENT')return {};throw e;}
   }
@@ -166,6 +171,17 @@ export class DurableStore {
       if(record.schemaVersion!==1||!Array.isArray(record.batches))throw new SceanError('INSPIRATION_LEDGER_INVALID');
       if(record.batches.some(row=>['queued','running'].includes(row.state)))throw new SceanError('RUN_BUSY');
     } catch(error) { if(error.code!=='ENOENT')throw error; }
+  }
+  // List durable attempts without loading their private model packets.
+  async readAttemptIds(runId) {
+    safeId(runId);
+    try {
+      const files=await readdir(path.join(this.runDir(runId),'attempts'),{withFileTypes:true});
+      return files.filter(entry=>entry.isFile()&&/^[a-zA-Z0-9_-]+\.json$/.test(entry.name)).map(entry=>entry.name.slice(0,-5)).sort();
+    } catch(error) {
+      if(error.code==='ENOENT')return [];
+      throw error;
+    }
   }
   async readAttempts(runId) {
     const dir = path.join(this.runDir(runId), 'attempts');

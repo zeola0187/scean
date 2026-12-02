@@ -14,7 +14,7 @@
 </head>
 <body>
   <header class="topbar"><div><h1>SCEAN <span>舞台</span></h1><p>里程碑 D · 隔離試玩</p></div><button id="global-chapter-open" type="button" class="quiet">舞臺全域設定</button><div id="connection" role="status">連線中…</div></header>
-  <p class="hint" id="scean-source-offer" aria-label="原碼與授權">原碼與授權（AGPL-3.0-only）：<a href="https://github.com/zeola0187/scean/tree/v1.7.1-local.stagev2.1.dsh022.3" target="_blank" rel="noopener noreferrer">https://github.com/zeola0187/scean/tree/v1.7.1-local.stagev2.1.dsh022.3</a>；受限視窗可複製網址開啟。</p>
+  <p class="hint" id="scean-source-offer" aria-label="原碼與授權">原碼與授權（AGPL-3.0-only）：<a href="https://github.com/zeola0187/scean/tree/v1.8.0" target="_blank" rel="noopener noreferrer">https://github.com/zeola0187/scean/tree/v1.8.0</a>；受限視窗可複製網址開啟。</p>
   <div id="mode-banner" class="mode-banner" role="note">正在確認執行環境</div>
   <dialog id="global-chapter-dialog" aria-labelledby="global-chapter-dialog-title">
     <div class="section-heading"><h2 id="global-chapter-dialog-title">舞臺全域設定</h2><button id="global-chapter-close" type="button" class="quiet">關閉設定</button></div>
@@ -142,7 +142,7 @@
               <label class="consent"><input id="chapter-auto-enabled" type="checkbox"> <span>自動整理摘要並用於後續遊玩</span></label>
               <p class="hint">這是本局唯一開關，保存後重啟仍有效。約 16,000 估算 tokens 尋找自然章界，生成名稱與摘要。後續每輪使用未壓縮原文、最近三章與 BM25＋向量挑出的最多八章摘要。會按已配置路由產生摘要、向量與排序費用；不變更角色私人記憶。</p>
               <details id="chapter-summary-tuning"><summary>進階：整理時機與摘要長度</summary>
-              <label for="chapter-token-threshold">未歸檔原文門檻（估算 tokens）</label><input id="chapter-token-threshold" type="number" min="4000" max="32000" step="1000" value="16000" required>
+              <label for="chapter-token-threshold">未歸檔原文門檻（估算 tokens）</label><input id="chapter-token-threshold" type="number" min="4000" max="100000" step="1000" value="16000" required>
               <label for="chapter-buffer-turns">偏好保留近期回合數（大段原文時自動縮減）</label><input id="chapter-buffer-turns" type="number" min="0" max="50" step="1" value="6" required>
               <label for="chapter-detail">章節摘要詳細程度</label><select id="chapter-detail"><option value="concise">精簡 concise</option><option value="auto" selected>自動 auto</option><option value="precise">詳細 precise</option></select>
               <p class="hint">近期回合是保留偏好，最多保留約四分之一目標大小，避免六個長回合永遠無法摘要。優先選自然停頓；長場景超過門檻 1.5 倍時，可用完整回合結尾歸檔並保留未決情節。這不是宣告場景結束；摘要成功後才替代涵蓋原文。保存設定不立即呼叫模型。</p>

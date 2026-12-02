@@ -108,8 +108,13 @@ function validateActivityCheckpoints(run){
  }
  if(used.size)fail('ACTIVITY_CHECKPOINT_MISSING');return memo;
 }
+// Shared by Run initialization, compatibility audit, and publication.
+export function validateInitialTemporal(snapshot,state){
+ const clock=initializeStoryClock(snapshot),d=storyTimeDefinition(snapshot.storyTimeDefinition);
+ validatePublicEvents(snapshot.publicEvents,d);assertNoWritableClock(state,snapshot.stateBlueprint);return clock;
+}
 export function initializeTemporal(run){
- const clock=initializeStoryClock(run.snapshot),d=storyTimeDefinition(run.snapshot.storyTimeDefinition);validatePublicEvents(run.snapshot.publicEvents,d);assertNoWritableClock(run.state,run.snapshot.stateBlueprint);
+ const clock=validateInitialTemporal(run.snapshot,run.state);
  run.storyClock=clock;run.baselineStoryClock=clone(clock);run.storyEpoch=0;run.storyRevision=0;run.worldActivity={schemaVersion:1,occurrences:[],dailyObligations:[],sourceCuts:[]};
  const day=clock.position.earliest.dayOrdinal,cut=cutFor(run,clock,run.worldActivity,day,null);
  run.worldActivity.sourceCuts.push(cut);run.worldActivity.dailyObligations.push({id:'forum-'+hash([run.runId,0,day]).slice(0,24),day,epoch:0,sourceCutId:cut.id,status:'pending',kind:'daily_forum_coverage',workerEnabled:run.snapshot.worldRoutineDefinition?.forum===true});

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "status": "SOURCE_SYNC_NO_RELEASE",
-  "version": "1.7.2-local.stagev2.recycle-reading.3.dsh022.3",
-  "baselineRuntimeVersion": "1.7.2-local.stagev2.recycle-reading.2.dsh022.3",
+  "license": "AGPL-3.0-only",
+  "version": "1.8.0",
   "sourceRepository": "https://github.com/zeola0187/scean",
-  "releaseCreated": false
+  "sourceTag": "v1.8.0",
+  "sourceURL": "https://github.com/zeola0187/scean/tree/v1.8.0"
 }

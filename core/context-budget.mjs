@@ -1,4 +1,5 @@
 import { SceanError, clone, RP_MODEL_STAGES } from './contracts.mjs';
+import { EQUIVALENT_CONTEXT_POLICY, projectEquivalentContext } from './context-dedup.mjs';
 
 // Capacity accounting is deliberately independent of billing and UsageLedger.
 // Unknown capacity stays unknown. Estimates are diagnostics, never a quota.
@@ -47,19 +48,27 @@ const topFields = {
   chapter_analysis: ['range', 'turns', 'instructions'],
   chapter_summary: ['detail', 'range', 'turns', 'previousChapters', 'instructions'],
   summary: ['previousSummary', 'turns', 'sourceRange', 'instructions'],
-  director: ['assembly', 'conversation', 'writingSkill', 'handoffContract','optionalPlotDirection'],
-  character: ['worldRoutine','outputContract', 'correction', 'character', 'question', 'publicWorld', 'ownState', 'memory', 'playerInput', 'currentEvent', 'lastCommittedTurn', 'temporal', 'characterIdentities', 'worldbook'],
+  architect:['authorContext','conversation','playerIdentity'],
+  director: ['creativeBrief','proseStyle','assembly', 'conversation', 'writingSkill', 'handoffContract','optionalPlotDirection'],
+  character: ['personalKnowledge','worldRoutine','outputContract', 'correction', 'character', 'question', 'publicWorld', 'ownState', 'memory', 'playerInput', 'currentEvent', 'lastCommittedTurn', 'temporal', 'characterIdentities', 'worldbook', 'characterWorkspace', 'unsettledExperience', 'recallConversation'],
   adjudicate: ['temporal','mode', 'action', 'state', 'worldbook', 'playerInput', 'recentDialogue', 'characterIdentities', 'stateBlueprint'],
   draft: ['context', 'directorBrief', 'writingSkill','revision'],
   prose: ['temporal','draft', 'playerInput', 'preset', 'characterIdentities', 'proseStyle','optionalInspirationReference'],
   writer: ['context','directorHandoff','preset','proseStyle','writingSkill','outputContract','optionalInspirationReference','revision'],
   writer_repair: ['bodyHash','ranges','bannedTerms'],
   prose_repair: ['bodyHash', 'ranges', 'bannedTerms'],
-  post_stat: ['priorPublicReferences','evidencePolicy','historicalEvidence','legalTargets','previousSceneSnapshot','playerInput','previousClock','timeDefinition','worldRules','publicEvents','recentDialogue','rollingSummary','chapterContext','playerOverride','correction','temporal','bodyHash','finalBody', 'previousState', 'characters', 'stateBlueprint', 'outputContract'],
+  post_stat: ['applicableWorldRules','priorPublicReferences','evidencePolicy','historicalEvidence','legalTargets','previousSceneSnapshot','playerInput','previousClock','timeDefinition','worldRules','publicEvents','recentDialogue','rollingSummary','chapterContext','playerOverride','correction','temporal','bodyHash','finalBody', 'previousState', 'characters', 'stateBlueprint', 'outputContract'],
 };
 for(const stage of ['director','character','adjudicate','draft','prose','prose_repair','writer','writer_repair','post_stat'])topFields[stage].push('playerIdentity');
 const assemblyFields = new Set(['timeSources','worldRoutine','temporal','playerInput', 'writingGuidance','sceneSnapshot', 'sources', 'chapterSummary', 'rollingSummary', 'chapterContext', 'recentDialogue', 'worldState', 'memory', 'characters', 'characterIdentities', 'stateBlueprint', 'derivedFacts']);
 const sourceFields = new Set(['snapshot', 'card', 'worldbook', 'preset', 'selectedOpening']);
+const characterWorkspaceInputs = new Set(['characterWorkspace','unsettledExperience','recallConversation']);
+const privateWorkspaceContainers = new Set(['characterWorkspaces','characterCognitionSeeds']);
+// New cognition consultations already receive bounded whole records and paged
+// recall. This second protection guards the combined role packet and catches
+// exceptionally large unpaginated inputs without silently dropping authority.
+export const CHARACTER_CONTEXT_SECTION_ESTIMATES=Object.freeze({character:32_000,characterWorkspace:72_000,unsettledExperience:13_000,recallConversation:12_000,worldbook:48_000,personalKnowledge:36_000,memory:24_000,correction:100_000});
+export const CHARACTER_CONTEXT_PACKET_ESTIMATE=128_000;
 const escapePath = value => String(value).replaceAll('~', '~0').replaceAll('/', '~1');
 const pointer = path => '/' + path.map(escapePath).join('/');
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -93,13 +102,15 @@ export function budgetStage(stage, prompt, options = {}) {
         : path.length === 2 && ['assembly', 'context'].includes(path[1]) ? assemblyFields.has(key)
         : path.at(-1) === 'sources' ? sourceFields.has(key)
         : true;
-      if (!allowed) boundary(next, child, 'stage_boundary');
+      if (privateWorkspaceContainers.has(key) || characterWorkspaceInputs.has(key) && (stage!=='character'||path.length!==1)) boundary(next, child, 'character_workspace_boundary');
+      else if (!allowed) boundary(next, child, 'stage_boundary');
       else if (inCard && ['character_book', 'worldbook', 'worldbooks'].includes(key)) boundary(next, child, 'embedded_book_requires_selection');
       else out[key] = sanitize(child, next);
     }
     return out;
   }
-  const sanitized = { system: original.system, input: sanitize(original.input, ['input']) };
+  const equivalent = projectEquivalentContext(stage, sanitize(original.input, ['input']), {cardReadProjection:options.cardReadProjection});
+  const sanitized = { system: original.system, input: equivalent.input };
   function record(value, path, { mandatory = true, priority = 1000, visibility = 'public' } = {}) {
     const p = pointer(path), supplied = metadata[p] ?? {};
     const sourceID = typeof supplied.sourceID === 'string' ? supplied.sourceID
@@ -111,6 +122,10 @@ export function budgetStage(stage, prompt, options = {}) {
   }
   function visit(value, path) {
     const key = path.at(-1);
+    if(key==='creativeBrief'||key==='authorContext'||stage==='architect'&&key==='conversation')return record(value,path,{visibility:'restricted'});
+    if(key==='personalKnowledge')return record(value,path,{visibility:'character:'+owner});
+    if(characterWorkspaceInputs.has(key))return record(value,path,{visibility:'character:'+owner});
+    if(key==='applicableWorldRules')return record(value,path,{visibility:'public'});
     if(key==='writingSkill')return record(value,path,{visibility:'system'});
     if(key==='optionalInspirationReference'||key==='optionalPlotDirection')return record(value,path,{mandatory:false,priority:1,visibility:'untrusted_reference'});
     if(key==='proseStyle')return record(value,path,{visibility:'restricted'});
@@ -160,8 +175,17 @@ export function budgetStage(stage, prompt, options = {}) {
     outputReserve, outputReserveSource, outputReservePhase, providerFinalOutputReserve:null, providerFinalOutputSource:'not_exposed_by_sdk', sdkFinishKind:null, toolReserve, overheadReserve, inputCapacity, candidateEstimate, requiredEstimate, includedEstimate,
     actualUsage: null, sources: candidates };
   diagnostics.policy = 'complete_authorized_packet_no_token_quota';
+  diagnostics.equivalentProjection = { policy: EQUIVALENT_CONTEXT_POLICY, omissions: equivalent.omissions };
   diagnostics.estimatedOverflow = contextWindow > 0 && includedEstimate + toolReserve > contextWindow;
   diagnostics.reason = diagnostics.estimatedOverflow ? 'estimate_only_provider_enforces_actual_limit' : 'no_platform_token_quota';
+  if(stage==='character'&&sanitized.input.characterWorkspace){
+    const sectionEstimates=Object.fromEntries(Object.keys(CHARACTER_CONTEXT_SECTION_ESTIMATES).filter(key=>Object.hasOwn(sanitized.input,key)).map(key=>[key,estimateContextTokens(sanitized.input[key])]));
+    const limits=CHARACTER_CONTEXT_SECTION_ESTIMATES;
+    const overflow=Object.keys(sectionEstimates).filter(key=>sectionEstimates[key]>limits[key]);
+    if(includedEstimate+toolReserve>CHARACTER_CONTEXT_PACKET_ESTIMATE)overflow.push('packet');
+    diagnostics.characterCapacity={policy:'bounded_owner_workspace_v1',sectionEstimates,limits,packetLimit:CHARACTER_CONTEXT_PACKET_ESTIMATE,overflow};
+    if(overflow.length)throw Object.assign(new SceanError('CHARACTER_CONTEXT_BUDGET'),{diagnostics:{...diagnostics,status:'blocked',failureCode:'CHARACTER_CONTEXT_BUDGET',deliveryStatus:'blocked_capacity'}});
+  }
   // Keep a data/transport safety bound, independent of tokens or model capacity.
   const packetBytes=Buffer.byteLength(JSON.stringify(sanitized));
   if (packetBytes > 16 * 1024 * 1024) throw Object.assign(new SceanError('CONTEXT_PACKET_TOO_LARGE'), { diagnostics:{...diagnostics,status:'blocked',failureCode:'CONTEXT_PACKET_TOO_LARGE',packetBytes,packetLimitBytes:16*1024*1024,deliveryStatus:'blocked_capacity'} });

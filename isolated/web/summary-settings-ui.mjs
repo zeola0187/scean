@@ -25,3 +25,13 @@ export function chapterOperationSummary(value={}){
  if(labels[latest.status])return labels[latest.status]+counts+(tokens?` 已記錄用量 ${tokens} tokens。`:'');
  return labels[latest.status]??'章節工作狀態待確認，請重新讀取。';
 }
+
+// Plain counts and known statuses only. No chapter excerpts or source details.
+export function chapterCapacitySummary(capacity){
+ if(capacity?.schemaVersion!==1||!capacity.armed)return '';
+ const data=capacity.coverage;
+ if(!Number.isSafeInteger(data?.eligibleChapters)||data.eligibleChapters<0||
+    !Number.isSafeInteger(data?.uncoveredTurns)||data.uncoveredTurns<0)return '';
+ const fallback=capacity.lastDelivery?.fullOriginalFallback===true?' 上次使用完整原文。':'';
+ return `目前可用摘要 ${data.eligibleChapters} 章，尚未覆蓋 ${data.uncoveredTurns} 輪。`+fallback;
+}

@@ -6,13 +6,14 @@ import {validateBlueprint, materializeInitialState, validateBlueprintStateChange
 import {normalizeStudioHandoffSnapshot} from '../plugin/studio-handoff.mjs';
 import {validateFrontend} from '../core/frontend.mjs';
 import {snapshotPortabilityIssue} from '../core/save-bundle.mjs';
+import {validateInitialTemporal} from '../core/state-operations.mjs';
 
 export const AUDIT_VERSION = '0.1.0';
 const own = (v,k) => Object.hasOwn(v??{},k);
 const declarations = bp => Array.isArray(bp?.variables)?bp.variables:[];
 const target = v => ({scope:v.scope,...v.characterId?{characterId:v.characterId}:{},category:v.category,key:v.key});
 const key = v => JSON.stringify([v?.scope,v?.characterId??null,v?.category,v?.key]);
-const capture = fn => {try{return {accepted:true,value:fn()};}catch(e){return {accepted:false,code:e.code??'AUDIT_VALIDATION_ERROR'};}};
+const capture = fn => {try{return {accepted:true,value:fn()};}catch(e){return {accepted:false,code:e.code??'AUDIT_VALIDATION_ERROR',...(e.code==='STORY_CLOCK_WRITE_FORBIDDEN'?{details:e.details}:{})};}};
 const source = {id:'scean-compatibility-audit-synthetic',version:AUDIT_VERSION};
 function sample(v) {
   if(v.type==='number')return Math.max(v.min??-Number.MAX_VALUE,Math.min(v.max??Number.MAX_VALUE,0));
@@ -153,6 +154,10 @@ export function auditSavedSnapshot(input) {
   walk(snapshot.card,'card');
   const extensions=snapshot.card?.data?.extensions??{};
   for(const k of ['regex_scripts','tavern_helper','scripts'])if(own(extensions,k))executable.push('card/data/extensions/'+k);
+  if(handoff.accepted){
+    const fixed=handoff.value, result=capture(()=>validateInitialTemporal(fixed,materializeInitialState(fixed.stateBlueprint,fixed.initialState,fixed.characters).state));
+    add('D.initial-temporal',result.accepted?'PASS':'FAIL',saved.id,'core/state-operations.validateInitialTemporal (same as Run initialization)',result.accepted?{accepted:true}:{accepted:false,code:result.code,...result.details},result.code??null,undefined,result.accepted?undefined:'Read current time from the host projection. Remove stored current day/time. Declare duration, deadline or timer for real temporal state; use tasks/facts for ordinary counters.');
+  }
   if(executable.length)add('C.scripts','UNSUPPORTED',saved.id,'static syntax/extension inventory',{paths:executable.slice(0,100),total:executable.length,executed:false},'Card JS/MVU/EJS/dice executors are not run. Natural-language conditions/dice remain model guidance.');
   add('C.mechanics','WARN',saved.id,'Runtime capability boundary',{hostMechanical:['literal worldbook selector','typed state validation','source hash verification','Snapshot isolation'],modelSoftRules:['natural-language conditions','prose dice/calculation instructions'],unsupported:['authored JS','EJS','MVU','recursive worldbook execution'],scriptInventoryComplete:false},'Static inventory is bounded and cannot prove the absence of every script dependency.');
   add('C.memory-runtime','NOT_TESTED',saved.id,'Character Agent v1 Runtime; no turn executed',{fixedSettings:'character ID + saved snapshot',mutableStateMemory:'Runtime owner-scoped State/Memory',consultation:'one-shot advice, not committed events',director:'omniscient author notes permitted'},'Saved metadata cannot prove actual consultations or memory behavior. Run isolated scripted Runtime regression separately.');

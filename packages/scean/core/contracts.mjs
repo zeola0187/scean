@@ -1,3 +1,4 @@
+import {validateAuthorBaseline} from './author-workspace.mjs';
 import {routinePolicy} from './world-routine.mjs';
 import {storyTimeDefinition} from './story-clock.mjs';
 import {validatePublicEvents} from './state-operations.mjs';
@@ -12,7 +13,7 @@ export class SceanError extends Error {
 export const clone = value => structuredClone(value);
 // Only these interactive RP calls inherit DSH output settings. Background work
 // keeps its existing explicit/default budgets, even when it shares the port.
-export const RP_MODEL_STAGES = Object.freeze(['director','character','adjudicate','draft','prose','prose_repair','writer','writer_repair','post_stat']);
+export const RP_MODEL_STAGES = Object.freeze(['director','architect','character','adjudicate','draft','prose','prose_repair','writer','writer_repair','post_stat']);
 export const id = prefix => `${prefix}-${randomUUID()}`;
 export function safeId(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value)) throw new SceanError('INVALID_ID');
@@ -33,6 +34,15 @@ export function json(value) {
   return JSON.stringify(normalize(value));
 }
 export const hash = value => createHash('sha256').update(typeof value === 'string' ? value : json(value)).digest('hex');
+/** Compact, ordered reference into the authoritative provenance array of an Architect save. */
+export function validProvenanceSpan(span,records,commitId,offset,count) {
+  if (!span || !Array.isArray(records) || Object.keys(span).sort().join(',')!=='count,hash,offset' ||
+      !Number.isSafeInteger(span.offset) || span.offset<0 || span.offset!==offset ||
+      !Number.isSafeInteger(span.count) || span.count<0 || span.count!==count ||
+      span.offset+span.count>records.length) return false;
+  const delta=records.slice(span.offset,span.offset+span.count);
+  return delta.every(row=>row.source?.id===commitId) && span.hash===hash(delta);
+}
 export function checkAbort(signal) { if (signal?.aborted) throw new SceanError('CANCELLED'); }
 export function object(value, code = 'INVALID_OBJECT') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SceanError(code);
@@ -55,10 +65,35 @@ export function validateSnapshot(snapshot) {
   for (const actor of snapshot.characters) validateCharacterSources(actor, snapshot);
   derivedFactsPackage(snapshot.derivedFacts,snapshot.stateBlueprint,snapshot.characters);
   if (snapshot.frontend) frontendPackage(snapshot.frontend,snapshot.stateBlueprint,snapshot.characters,snapshot.derivedFacts);
+  if (Object.hasOwn(snapshot,'authorBaseline')) validateAuthorBaseline(snapshot.authorBaseline,snapshot);
+  if (Object.hasOwn(snapshot,'characterCognitionSeeds')) validateCharacterCognitionSeeds(snapshot.characterCognitionSeeds,snapshot.characters);
   const copy = clone(snapshot); delete copy.hash;
   const actualHash = hash(copy);
   if (snapshot.hash && snapshot.hash !== actualHash) throw new SceanError('SNAPSHOT_HASH_MISMATCH');
   return { ...copy, hash: actualHash };
+}
+/** Private authored initialization, not a public role description or world fact. */
+export function validateCharacterCognitionSeeds(seeds, roster) {
+  const fail = () => { throw new SceanError('CHARACTER_COGNITION_SEED_INVALID'); };
+  const exact = (r, keys) => r && typeof r === 'object' && !Array.isArray(r) &&
+    Object.keys(r).length===keys.length && keys.every(k=>Object.hasOwn(r,k));
+  const prose = (v,n,allowEmpty=false) => typeof v==='string' && v.length<=n && (allowEmpty || !!v.trim());
+  const kinds = new Set(['experience','knowledge','secret','relationship','impression','belief','uncertainty']);
+  if (!exact(seeds,['version','characters']) || seeds.version!==1 || !Array.isArray(seeds.characters) ||
+      seeds.characters.length>100 || json(seeds).length>320000) fail();
+  const ids=new Set();
+  for(const seed of seeds.characters){
+    if(!exact(seed,['characterId','identity','entries','selfDescription']) || !prose(seed.identity,8000) ||
+       !prose(seed.selfDescription,8000,true) || !Array.isArray(seed.entries) || seed.entries.length>48) fail();
+    safeId(seed.characterId);
+    if(seed.characterId==='player'||ids.has(seed.characterId)) fail();
+    ids.add(seed.characterId);
+    for(const entry of seed.entries) if(!exact(entry,['kind','text'])||!kinds.has(entry.kind)||!prose(entry.text,2200)) fail();
+  }
+  if (roster && (ids.size!==roster.length || roster.some(actor=>!ids.has(actor.id)))) {
+    throw new SceanError('CHARACTER_COGNITION_ROSTER_MISMATCH','Seed every roster character by its exact stable ID before publication.');
+  }
+  return clone(seeds);
 }
 /** Creation-time contract only: existing frozen runs are never rewritten. */
 export function validateRoster(characters) {

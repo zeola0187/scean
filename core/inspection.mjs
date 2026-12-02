@@ -1,3 +1,4 @@
+import { publicStageCapacity } from './context-capacity-diagnostics.mjs';
 import {currentScene} from './scene-snapshot.mjs';
 import {resolveActivityCheckpoint,projectStoryState,timeControlView} from './state-operations.mjs';
 import {readStoryClock,storyClockLabel} from './story-clock.mjs';
@@ -35,6 +36,10 @@ export function publicContextBudget(value){
 }
 function publicAssemblyDiagnostics(value){
   const result=pick(value,['status','beforeBytes','afterBytes','savedBytes','tokenEstimate','narrative','derivedFacts','chapterRecall']);
+  const lookup=value?.worldbookLookup;
+  if(lookup?.schemaVersion===1)result.worldbookLookup={schemaVersion:1,enabled:lookup.enabled===true,indexPartial:lookup.indexPartial===true,
+    ...Object.fromEntries(['eligibleIndexEntries','calls','searches','reads','references','matches','notFound','invalid','limited','truncatedPages']
+      .filter(key=>Number.isSafeInteger(lookup[key])&&lookup[key]>=0).map(key=>[key,lookup[key]]))};
   if(!value?.worldbook)return result;
   const book=value.worldbook,privateBooks=new Set((book.books??[]).filter(row=>row.reason==='private_scope').map(row=>row.sourceId));
   const privateEntries=new Set((book.entries??[]).filter(row=>row.reason==='private_scope'||privateBooks.has(row.sourceId)).map(row=>row.ref));
@@ -49,6 +54,7 @@ function publicAssemblyDiagnostics(value){
     scan:(book.scan??[]).filter(allowed).map(row=>pick(row,['sourceId','window','currentInputAlwaysIncluded','material'])),
     selectionOrder:(book.selectionOrder??[]).filter(ref=>!privateEntries.has(ref)),presentationOrder:(book.presentationOrder??[]).filter(ref=>!privateEntries.has(ref)),
     stageUse:Array.isArray(book.stageUse)?book.stageUse.map(row=>({...pick(row,['stage','status','providerDispatch']),refs:(row.refs??[]).filter(ref=>!privateEntries.has(ref))})):book.stageUse??'not_recorded',
+    counts:{visibleCandidates:(book.entries??[]).filter(allowed).length,visibleSelected:(book.entries??[]).filter(row=>allowed(row)&&row.status==='selected').length},
     restrictedSources:{status:'restricted',books:privateBooks.size,entries:privateEntries.size}};
   return result;
 }
@@ -56,9 +62,10 @@ function publicStage(stage){
   const result=pick(stage,['stage','status','startedAt','finishedAt','error']);
   if(stage.performance)result.performance=pick(stage.performance,['route','source','timing','usage']);
   if(stage.modelCall===false){result.modelCall=false;result.checks=(stage.checks??[]).filter(c=>['nonempty_text','well_formed_unicode','literal_banlist'].includes(c));}
-  if(stage.access)result.access=stage.access.kind==='character_private'?{kind:'character_private',status:'restricted'}:pick(stage.access,['kind']);
+  if(stage.access)result.access=stage.access.kind==='author_private'?{kind:'author_private',status:'restricted'}:stage.access.kind==='character_private'?{kind:'character_private',status:'restricted'}:pick(stage.access,['kind']);
   if(stage.derivedFactsUse)result.derivedFactsUse=pick(stage.derivedFactsUse,['stage','status','providerDispatch','providedFactIds','config','canonical','snapshotHash']);
   if(stage.contextBudget)result.contextBudget=publicContextBudget(stage.contextBudget);
+  const capacity=publicStageCapacity(stage.capacity,stage.stage);if(capacity)result.capacity=capacity;
   if(stage.prompt!==undefined)result.prompt=stage.prompt?restricted():{status:'not_recorded'};
   if(stage.result!==undefined)result.result=stage.result?{...pick(stage.result,['model','route','usage','attempts']),content:restricted()}:{status:'not_recorded'};
   return result;
@@ -75,8 +82,11 @@ export function publicSnapshot(snapshot){
     worldbook:restricted(snapshot.worldbook),preset:restricted(snapshot.preset),
     characters:(snapshot.characters??[]).map(publicCharacter),source:restricted(snapshot.source)};
 }
-function publicTool(tool){
-  const base=pick(tool,['id','name','arguments','kind','status','startedAt','finishedAt','error']);
+function publicTool(tool,hasAuthor=false){
+  const base=pick(tool,['id','name','kind','status','startedAt','finishedAt']);
+  // Even an ordinary lookup question can quote the private author workspace.
+  if(hasAuthor||!['consult_character','adjudicate_action','search_history','read_history','lookup_lore'].includes(tool.name))return base;
+  Object.assign(base,pick(tool,['arguments','error']));
   if(tool.consultation)base.consultation=pick(tool.consultation,['dispatchLimit','dispatches','formatCorrections','validation']);
   if(['format_limit','dispatch_limit','output_too_large','not_applicable','timeout','cancelled','generation_failed'].includes(tool.consultation?.stopReason))base.consultation.stopReason=tool.consultation.stopReason;
   if(tool.name==='consult_character'){
@@ -95,11 +105,12 @@ export function publicTurnResult(result,run){
   if(run&&result.storyClock){projected.storyClock=readStoryClock(run,result.storyClock);projected.storyClockLabel=storyClockLabel(run,result.storyClock);}
   if(result.memories)projected.memories=result.memories.map(m=>publicMemory(m,result.runId??m.source?.runId));
   if(result.playerHistory)projected.playerHistory={status:'restricted',count:result.playerHistory.length};
-  if(result.trace)projected.trace={...(result.trace.writingMode?{writingMode:publicWritingMode(result.trace.writingMode)}:{}),...(result.trace.proseStyle?{proseStyle:pick(result.trace.proseStyle,['schemaVersion','revision','source'])}:{}),...pick(result.trace,['attemptId','operationId']),stages:(result.trace.stages??[]).map(publicStage),tools:(result.trace.tools??[]).map(publicTool)};
+  if(result.trace)projected.trace={...(result.trace.writingMode?{writingMode:publicWritingMode(result.trace.writingMode)}:{}),...(result.trace.proseStyle?{proseStyle:pick(result.trace.proseStyle,['schemaVersion','revision','source'])}:{}),...pick(result.trace,['attemptId','operationId']),stages:(result.trace.stages??[]).map(publicStage),tools:(result.trace.tools??[]).map(t=>publicTool(t,!!run?.snapshot?.authorBaseline))};
   return projected;
 }
-function publicAttempt(attempt,runId){
+function publicAttempt(attempt,runId,hasAuthor){
   const result=pick(attempt,['schemaVersion','attemptId','runId','requestId','operationId','baseVersion','status','startedAt','finishedAt','input','inputSnapshot','directorComplete','requestOutcome','commitId','error','recovery']);
+  if(attempt.independentStatRequest)result.independentStatRequest=pick(attempt.independentStatRequest,['policy','selectionSource','bodyHash']);
   if(attempt.performance)result.performance=pick(attempt.performance,['lockAcquiredAt','contextStartAt','contextEndAt','recallStartAt','recallEndAt','bodyValidatedAt','bodyPersistedAt','settlementEndAt','committedAt']);
   if(attempt.writingMode)result.writingMode=publicWritingMode(attempt.writingMode);
   if(attempt.proseStyle)result.proseStyle={...pick(attempt.proseStyle,['schemaVersion','revision','source']),text:restricted()};
@@ -108,7 +119,7 @@ function publicAttempt(attempt,runId){
   if(attempt.contextPreflights)result.contextPreflights=attempt.contextPreflights.map(publicContextBudget);
   if(attempt.assembly)result.assembly=restricted(attempt.assembly);
   result.stages=(attempt.stages??[]).map(stage=>({prompt:{status:'not_recorded'},result:{status:'not_recorded'},...publicStage(stage)}));
-  result.tools=(attempt.tools??[]).map(publicTool);
+  result.tools=(attempt.tools??[]).map(t=>publicTool(t,hasAuthor));
   if(attempt.commit){const c=attempt.commit;result.commit={...pick(c,['status','contractVersion','commitId','expectedVersion','nextVersion','bodyHash']),
     stateBefore:stateView(c.stateBefore),stateAfter:stateView(c.stateAfter),
     memories:(c.memories??[]).map(m=>publicMemory(m,runId)),playerHistory:{status:'restricted',count:c.playerHistory?.length??0}};}
@@ -130,7 +141,7 @@ export function publicInspection(run){
       playerHistory:{status:'restricted',count:turn.playerHistoryIds?.length??0},
       stateBefore:stateView(projectStoryState(run,{state:turn.stateBefore,clock:turn.clockBefore,activity:run.storyClock?resolveActivityCheckpoint(run,turn.worldActivityBefore):turn.worldActivityBefore})),stateAfter:stateView(projectStoryState(run,{state:turn.stateAfter,clock:turn.clockAfter,activity:run.storyClock?resolveActivityCheckpoint(run,turn.worldActivityAfter):turn.worldActivityAfter}))})),
     receipts:Object.fromEntries(Object.entries(run.receipts??{}).map(([key,r])=>[key,r.status==='retired'?pick(r,['status','commitId','attemptId','retiredBy','retiredAtVersion']):{...pick(r,['inputHash','commitId','attemptId']),result:publicTurnResult(r.result,run)}])),
-    attempts:(run.attempts??[]).map(a=>a.status==='retired'?pick(a,['attemptId','requestId','commitId','status','requestOutcome']):publicAttempt(a,run.runId)),
+    attempts:(run.attempts??[]).map(a=>a.status==='retired'?pick(a,['attemptId','requestId','commitId','status','requestOutcome']):publicAttempt(a,run.runId,!!run.snapshot?.authorBaseline)),
     diagnostics:{scope:'public',privateContext:'restricted',authorizationRequired:true}};
 }
 
@@ -138,7 +149,7 @@ export function publicInspection(run){
 export function publicRunView(run,{requestId}={}){
   const last=run.turns?.at(-1),receipt=requestId?run.receipts?.[requestId]:null;
   const sceneSnapshot=currentScene(run);
-  return {settlementPolicy:'post-body-v1',...(sceneSnapshot?{sceneSnapshot}:{}),...pick(run,['schemaVersion','runId','version','head','createdAt','updatedAt','banList']),lifecycleRevision:run.recycle?.revision??0,
+  return {settlementPolicy:'post-body-v1',...(run.snapshot?.authorBaseline?{architect:{enabled:true}}:{}),...(sceneSnapshot?{sceneSnapshot}:{}),...pick(run,['schemaVersion','runId','version','head','createdAt','updatedAt','banList']),lifecycleRevision:run.recycle?.revision??0,
     turnCount:run.turns?.length??0,...(run.storyClock?{timeControls:timeControlView(run)}:{}),...(run.snapshot?.derivedFacts?{derivedFacts:projectDerivedFacts(run)}:{}),cardFrontend:publicFrontend(run),...(run.playerIdentity?{playerIdentity:pick(run.playerIdentity,['schemaVersion','name','boundVersion','afterTurn']),openingDisplay:openingDisplay(run)}:{}),snapshot:publicSnapshot(run.snapshot),...(run.storyClock?{storyClock:readStoryClock(run),storyClockLabel:storyClockLabel(run)}:{}),state:stateView(projectStoryState(run)),
     ...(run.snapshot?.stateBlueprint?{worldView:publicBlueprintState(run.snapshot.stateBlueprint,projectStoryState(run))}:{}),
     lastTurn:last?{...publicTurnDialogue(run,last),...pick(last,['turn','requestId','attemptId','bodyHash','commitId','input','body']),stateBefore:stateView(projectStoryState(run,{state:last.stateBefore,clock:last.clockBefore,activity:run.storyClock?resolveActivityCheckpoint(run,last.worldActivityBefore):last.worldActivityBefore})),stateAfter:stateView(projectStoryState(run,{state:last.stateAfter,clock:last.clockAfter,activity:run.storyClock?resolveActivityCheckpoint(run,last.worldActivityAfter):last.worldActivityAfter}))}:null,

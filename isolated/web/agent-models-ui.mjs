@@ -1,4 +1,4 @@
-const labels={director:'導演 Director',character:'角色顧問 Character',writer:'正文 Writer',stat:'裁決與結算 Stat',calendar:'日曆 Calendar',forum:'論壇 Forum',summary:'章節與長故事摘要',ideas:'玩家靈感'};
+const labels={architect:'故事架構師 Architect',director:'導演 Director',character:'角色顧問 Character',writer:'正文 Writer',stat:'裁決與結算 Stat',calendar:'日曆 Calendar',forum:'論壇 Forum',summary:'章節與長故事摘要',ideas:'玩家靈感'};
 const errors={CLIENT_UPGRADE_REQUIRED:'此模型要求更新 DSH 客戶端；不會自動重試或切換模型。',MODEL_UNSUPPORTED:'目前 DSH 不支援此模型；不會自動重試或切換模型。',MODEL_ROUTING_UNAVAILABLE:'此 Host 尚未提供 Agent 模型設定。',MODEL_CATALOG_UNAVAILABLE:'目前無法讀取 DSH 模型清單。',NO_ADAPTER:'供應商已移除，請到 DSH 修復或另選現有模型。',UNKNOWN_MODEL:'模型不在 DSH 現有清單內，未改用其他模型。',INVALID_CONFIG:'DSH 模型設定無效，請先在 DSH 修復。',VERSION_CONFLICT:'設定已被其他頁面更新，請重新讀取。',MODEL_SETTINGS_SAVE_UNKNOWN:'保存結果尚未確認，請重新讀取；不會自動重送。',UNSUPPORTED_REASONING_EFFORT:'此模型不支援原設定的推理強度，請重新選取模型。'};
 export function mountAgentModels({document,request,getRunId,getScopeKey=()=>'',secureContext=true}){
   const $=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};

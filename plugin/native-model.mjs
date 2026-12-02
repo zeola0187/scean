@@ -3,6 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {usageDetails} from '../adapters/usage-details.mjs';
 import {outputLimits,safeError,safeUsage,safeContext} from '../adapters/model.mjs';
 import {RP_MODEL_STAGES} from '../core/contracts.mjs';
+import {CHARACTER_RECALL_NAME} from '../core/character-recall.mjs';
+import {parsePromptCachePrefixRoute,serializeAuthorizedPrompt} from './prompt-cache-layout.mjs';
 const codes=new Set(['CLIENT_UPGRADE_REQUIRED','MODEL_UNSUPPORTED','NO_ADAPTER','UNKNOWN_MODEL','INVALID_CONFIG','INVALID_CATALOG','MODEL_CATALOG_UNAVAILABLE','MODEL_CATALOG_CHANGED','UNKNOWN','AUTH','QUOTA','ACCOUNT_QUOTA','RATE_LIMIT','SERVER','CONTEXT_WINDOW_EXCEEDED','TIMEOUT','TRANSPORT','ABORTED','INVALID_REQUEST','REQUEST_EXTENSION','EMPTY_RESPONSE','MALFORMED_RESPONSE','STREAM_CLOSED','MISSING_CREDENTIAL','INVALID_CREDENTIAL','UNSUPPORTED_CONTENT','INVALID_REPLAY_STATE','UNSUPPORTED_REASONING_EFFORT','INVALID_MODEL_INFO','INVALID_MODEL_CONTEXT','INVALID_MODEL_MAX_TOKENS','INVALID_MODEL_REASONING']);
 const retryable=code=>['MODEL_TIMEOUT','MODEL_TRANSPORT_ERROR','TIMEOUT','TRANSPORT','RATE_LIMIT','SERVER','HTTP_429'].includes(code)||/^HTTP_5\d\d$/.test(code);
 const refusalMessages={CLIENT_UPGRADE_REQUIRED:'此模型要求更新 DSH 客戶端；本次已停止，未自動重試或改用其他模型。',MODEL_UNSUPPORTED:'目前的 DSH 不支援此模型；本次已停止，未自動重試或改用其他模型。'};
@@ -31,21 +33,22 @@ function deadline(parent,timeoutMs){
   controller.signal.addEventListener('abort',notify,{once:true});if(controller.signal.aborted)notify();
   return {signal:controller.signal,run:task=>Promise.race([Promise.resolve().then(()=>{controller.signal.throwIfAborted();return task();}),aborted]),close(){clearTimeout(timer);parent?.removeEventListener('abort',cancel);controller.signal.removeEventListener('abort',notify);}};
 }
-export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usageLedger=budget,generationGate,selection:configuredSelection,stageSelections={},maxTokens,stageMaxTokens,timeoutMs=180000,stageTimeoutMs={},technicalRetries=0,onTrace=async()=>{}}){
+export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usageLedger=budget,generationGate,selection:configuredSelection,stageSelections={},maxTokens,stageMaxTokens,timeoutMs=180000,stageTimeoutMs={},technicalRetries=0,promptCachePrefixRoute,onTrace=async()=>{}}){
   if(!llm?.stream||!llm?.resolveModelInfo||!usageLedger?.reserve||!usageLedger?.settle)throw new TypeError('DSH LLM capability service and durable usage journal are required.');
   if(generationGate&&(!generationGate.reserve||!generationGate.settle))throw new TypeError('Generation gate must support durable reserve/settle.');
   if(!Number.isInteger(technicalRetries)||technicalRetries<0||technicalRetries>1)throw new TypeError('At most one technical retry is allowed.');
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>600000)throw new TypeError('Invalid stage timeout.');
   if (!stageTimeoutMs || typeof stageTimeoutMs!=='object' || Array.isArray(stageTimeoutMs)) throw new TypeError('Invalid stage timeout overrides.');
   for(const [stage,limit] of Object.entries(stageTimeoutMs))if(!rpStage(stage)||!Number.isSafeInteger(limit)||limit<1||limit>600000)throw new TypeError('Invalid stage timeout override.');
+  const prefixRoute=parsePromptCachePrefixRoute(promptCachePrefixRoute);
   const perStage=Object.freeze({...stageTimeoutMs});
-  const stageDeadline=stage=>perStage[stage]??timeoutMs;
+  const stageDeadline=(stage,context)=>stage==='architect'&&context.routePin?.architectPolicy?context.routePin.architectPolicy.timeoutMs:perStage[stage]??timeoutMs;
   const limit=outputLimits({maxTokens,stageMaxTokens});
   const backgroundSource=stage=>stageMaxTokens?.[stage]!==undefined?'plugin_stage_limit':maxTokens!==undefined?'plugin_limit':'scean_stage_default';
   const preparations=new WeakMap();
   async function resolveSelection(stage,context){
     if(context.routePin){const chosen=context.routePin.routes?.[stage];if(!chosen)throw error('MODEL_SELECTION_REQUIRED');return {requested:selection(chosen.requested),selectionSource:chosen.selectionSource};}
-    const candidates=[[context.stageModelSelections?.[stage],'run_stage'],[context.modelSelection,'run'],[stageSelections?.[stage],'plugin_stage'],[configuredSelection,'plugin']];
+    const candidates=[[context.stageModelSelections?.[stage]??(stage==='architect'?context.stageModelSelections?.director:undefined),'run_stage'],[context.modelSelection,'run'],[stageSelections?.[stage]??(stage==='architect'?stageSelections?.director:undefined),'plugin_stage'],[configuredSelection,'plugin']];
     const chosen=candidates.find(([value])=>value!=null);
     return {requested:selection(chosen?chosen[0]:await agentDefaultModel?.currentSelection()),selectionSource:chosen?chosen[1]:'dsh_current_selection'};
   }
@@ -53,7 +56,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
     managesDispatchBudget:true,timeoutMs,
     ...(routing?{captureRoutes:args=>routing.captureRoutes(args)}:{}),
     async describe({stage='director',context={},signal,dispatchBudget}={}){
-      const scope=deadline(signal,stageDeadline(stage));
+      const scope=deadline(signal,stageDeadline(stage,context));
       try{return await scope.run(async()=>{const route=await (dispatchBudget?dispatchBudget.resolveSelection(()=>resolveSelection(stage,context)):resolveSelection(stage,context));const info=await llm.resolveModelInfo(route.requested.provider,route.requested.model,scope.signal);const prepared=routing&&llm.prepareCall?await llm.prepareCall({...dispatchBudget?.effectiveSelection??route.requested,...rpStage(stage)?{}:{maxTokens:limit(stage)}},scope.signal):null;if(prepared)preparations.set(context,{stage,route,prepared,epoch:routing?.epoch});const outputLimit=rpStage(stage)?describedLimit(prepared?.config.maxTokens??info.defaultMaxTokens):limit(stage);return {...route,capabilities:{outputLimit,outputLimitSource:rpStage(stage)?outputLimit===null?'adapter_default_unknown':'dsh_model_default':backgroundSource(stage),outputLimitPhase:'model_description',providerFinalOutputLimit:null,contextWindow:prepared?.context?.contextWindow??info.context?.contextWindow??null,defaultMaxTokens:info.defaultMaxTokens??null,reasoningEfforts:info.reasoning?.efforts?.map(x=>x.id)??[],defaultReasoningEffort:info.reasoning?.defaultEffort??null,toolUpdate:info.toolUpdate??null}};});}
       catch(e){throw normalizeFailure(e,scope.signal);}finally{scope.close();}
     },
@@ -62,15 +65,15 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
       // Player inspiration is one explicit optional call. A lost/failed result
       // never silently dispatches another paid generation.
       const retries=stage==='ideas'?0:technicalRetries;
-      const text=typeof input==='string'?input:JSON.stringify(input);
+      const normalText=typeof input==='string'?input:JSON.stringify(input);
       const toolDefinitions=(tools??[]).map(t=>t.function??t).map(t=>({name:t.name,description:t.description??'',parameters:t.parameters??t.inputSchema??{type:'object'}}));
-      const requestBytes=Buffer.byteLength(String(system??'')+text+JSON.stringify(toolDefinitions),'utf8')+1024;
+      const standardBytes=Buffer.byteLength(String(system??'')+normalText+JSON.stringify(toolDefinitions),'utf8')+1024;
       const attempts=[];
-      const selectionScope=deadline(signal,stageDeadline(stage));let selected;
+      const selectionScope=deadline(signal,stageDeadline(stage,context));let selected;
       const cached=preparations.get(context);preparations.delete(context);let firstPrepared=cached?.stage===stage?cached.prepared:null,retryConfig;
       try{selected=await selectionScope.run(()=>cached?.stage===stage?cached.route:dispatchBudget?dispatchBudget.resolveSelection(()=>resolveSelection(stage,context)):resolveSelection(stage,context));}catch(e){throw normalizeFailure(e,selectionScope.signal);}finally{selectionScope.close();}
       for(let attempt=0;attempt<=retries;attempt++){
-        const scope=deadline(signal,stageDeadline(stage)),requestId=randomUUID();
+        const scope=deadline(signal,stageDeadline(stage,context)),requestId=randomUUID();
         let reservationId,gateId,route,usage=null,actualCostUsd=null,result,failure,finishKind=null;
         let finalizing=false,reservationPending=false,ledgerSettlement,gateSettlement;
         const settlement=()=>({actualCostUsd,usage,status:failure?(failure.code==='CANCELLED'?'cancelled':'failed'):scope.signal.aborted?(scope.signal.reason?.code==='MODEL_TIMEOUT'?'failed':'cancelled'):'completed'});
@@ -107,7 +110,10 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
             // prepareCall / provider enforce actual hard limits and report errors.
             route={requested:{...requested},effective:{provider:effective.provider,model:effective.model,maxTokens:sdkLimit,...effective.reasoningEffort===undefined?{}:{reasoningEffort:effective.reasoningEffort}},selectionSource:selected.selectionSource,parameterSource:{maxTokens:outputSource,reasoningEffort:requested.reasoningEffort!==undefined?selected.selectionSource:effective.reasoningEffort!==undefined?'dsh_model_default':'omitted'},outputBudget:{policy:rpStage(stage)?'dsh_rp_inheritance':'scean_background',sdkResolvedMaxTokens:sdkLimit,source:outputSource,phase:prepared?'sdk_prepared':'legacy_description',snapshotBound:!!prepared,adapterDefaultApplied:prepared?.adapterDefaults?.maxTokens===true,contextWindow:describedLimit(prepared?.context?.contextWindow??info?.context?.contextWindow),providerFinalMaxTokens:null,providerFinalSource:'not_exposed_by_sdk'},responseModel:null,responseModelSource:'not_reported',usageSource:'not_reported'};
             scope.signal.throwIfAborted();
-            const request={kind:'generation',caseId:`${context.requestId??'interactive'}:${stage}`,requestId,retry:attempt,meta:{...safeContext(context),provider:effective.provider,model:effective.model,stage,inputBytes:requestBytes,maxTokens:sdkLimit,...(context.routePin?{routePinHash:context.routePin.hash,globalRevision:context.routePin.globalRevision,runRevision:context.routePin.runRevision}:{})}};
+            const {text,layout}=serializeAuthorizedPrompt(stage,input,{route:prefixRoute,requested:selected.requested,effective,normalText});
+            if(layout)route.promptLayout=layout;
+            const inputBytes=layout?standardBytes+Buffer.byteLength(text)-Buffer.byteLength(normalText):standardBytes;
+            const request={kind:'generation',caseId:`${context.requestId??'interactive'}:${stage}`,requestId,retry:attempt,meta:{...safeContext(context),provider:effective.provider,model:effective.model,stage,inputBytes,maxTokens:sdkLimit,...(context.routePin?{routePinHash:context.routePin.hash,globalRevision:context.routePin.globalRevision,runRevision:context.routePin.runRevision}:{})}};
             // Durable reservations are awaited before provider dispatch; pending counts survive a crash.
             if(dispatchBudget)request.meta.consultationDispatch=await dispatchBudget.take();
             try{
@@ -161,7 +167,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
             if(finish.kind==='tool-calls'&&!toolCalls.length)throw error('MISSING_TOOL_CALLS');
             if(toolCalls.some(t=>!t.id||!t.name||!t.arguments||typeof t.arguments!=='object'||Array.isArray(t.arguments)))throw error('INVALID_TOOL_CALL');
             if(!toolCalls.length&&!publicBlocks.some(b=>b.type==='text'&&b.text.trim()))throw error('EMPTY_RESPONSE');
-            if(stage!=='director'&&toolCalls.length)throw error('UNEXPECTED_TOOL');
+            if(toolCalls.length&&(!['director','architect','character'].includes(stage)||toolCalls.some(call=>stage==='character'&&call.name!==CHARACTER_RECALL_NAME||!toolDefinitions.some(def=>def.name===call.name))))throw error('UNEXPECTED_TOOL');
             return {text:publicBlocks.filter(b=>b.type==='text').map(b=>b.text).join(''),...toolCalls.length?{toolCalls}:{},usage,model:effective.provider+'/'+effective.model,route};
           });
         }catch(e){failure=normalizeFailure(e,scope.signal);}finally{finalizing=true;scope.close();}

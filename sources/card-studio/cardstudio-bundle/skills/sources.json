@@ -233,6 +233,17 @@
     "source": "User-provided opening-authoring specification",
     "specificationSha256": "f08bf582c42483e6d0883a6df13f635afdc6d7fe4479e436478c9a7da9ac9e23",
     "status": "active-native",
-    "version": "1.0.0"
+    "version": "1.0.1",
+    "currentSha256": "adccfc901c3619122aa4a0781ec5ee2da7db3e585f9a5541e2d92df4d4d5c9eb"
+  },
+  {
+    "skill": "scean-story-architect",
+    "destination": "SKILL.md",
+    "role": "native-guidance",
+    "source": "SCEAN Architect V1 approved authoring contract",
+    "originalSha256": "3ee37b42274ed5eb36efd313d9cbf0c408f506b601c3bb9c368a753e2398f64f",
+    "status": "opt-in-working-card",
+    "version": "1.0.1",
+    "currentSha256": "8bab8e615bd8bc1c9a39b3841f71b19b430e2e18568ef608ef49d9cf8cf19e95"
   }
 ]

@@ -4,7 +4,7 @@ import {derivedFactsPackage} from './w01/core/derived-facts.mjs';
 import {frontendPackage} from './w01/core/frontend.mjs';
 import { canonical, sha, fail } from './codec.js';
 import { validateCharacterSources } from './character-sources.js';
-import { validateRoster } from './w01/core/contracts.mjs';
+import { validateRoster, validateCharacterCognitionSeeds } from './w01/core/contracts.mjs';
 import {createWorkReview} from './work-review.js';
 import {inspectFrontend} from './frontend-authoring.js';
 import {createPresetStore} from './preset-store.js';
@@ -93,8 +93,10 @@ export function resolveRoster(card, characters) {
   try{validateRoster(roster);}catch(error){fail(error.code,error.message);}
   return copy(roster);
 }
+import {publishedAuthorBaseline} from './architect-workspace.js';
+
 /** Only an already-authorized saved read result may enter this pure conversion. */
-export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,worldbook,characters}={}) {
+export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,worldbook,characters,authorBaseline,characterCognitionSeeds}={}) {
   if (!saved || saved.type!=='card' || !Number.isSafeInteger(saved.revision) || !saved.card?.data) fail('SCEAN_SNAPSHOT','Select a saved character card.');
   if (!preset || typeof preset!=='object' || Array.isArray(preset)) fail('SCEAN_PRESET','Preset must be a JSON object.');
   const embedded=saved.card.data.character_book??{entries:[]};
@@ -102,14 +104,25 @@ export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,wor
   const book=worldbook?worldbook.card.data.character_book:embedded;
   if(worldbook && worldbook.type!=='worldbook')fail('SCEAN_WORLDBOOK','Select a saved worldbook document.');
   const roster=resolveRoster(saved.card,characters);
+  if(saved.character_cognition?.required&&characterCognitionSeeds==null)fail('CHARACTER_COGNITION_REQUIRED','請先使用角色初始認知工具，為此工作卡的每位角色儲存初始認知，再準備或發布到舞台。');
   for(const actor of roster)validateCharacterSources(actor,{card:saved.card,worldbook:book});
   const snapshot={schemaVersion:1,cardId:saved.id,revision:saved.revision,card:copy(saved.card),worldbook:copy(book),preset:copy(preset),characters:copy(roster),
     source:{provider:'@local/dsh-card-studio-scean-test',card:{id:saved.id,revision:saved.revision,sha256:saved.sha256},worldbook:{kind:worldbook?'saved_document':'embedded',id:worldbook?.id??saved.id,revision:worldbook?.revision??saved.revision,hash:digest(book)},preset:{...presetSource??{kind:'explicit_fixed_payload'},hash:digest(preset)}},
     limitations:['Card JavaScript, MVU, EJS and executable extensions are not executed.','Natural-language worldbook rules are model context, not verified executable predicates.','Saving a new revision requires a new run; live reload is unsupported.']};
+  if(authorBaseline){
+    snapshot.authorBaseline=copy(authorBaseline);
+    snapshot.source.authorBaseline={cardId:saved.id,revision:saved.revision,hash:digest(authorBaseline)};
+  }
+  if(characterCognitionSeeds!=null){
+    snapshot.characterCognitionSeeds=validateCharacterCognitionSeeds(characterCognitionSeeds,roster);
+    snapshot.source.characterCognition={cardId:saved.id,revision:saved.revision,hash:digest(snapshot.characterCognitionSeeds)};
+  }
   const native=saved.card.data.extensions?.scean;
+  // Pin the default in newly built script snapshots, never when loading old Runs.
+  snapshot.worldRoutineDefinition=copy(native?.worldRoutineDefinition===undefined?{schemaVersion:1,calendar:true,forum:true}:native.worldRoutineDefinition);
   if(native?.storyTimeDefinition!==undefined)snapshot.storyTimeDefinition=storyTimeDefinition(native.storyTimeDefinition);
   if(native?.publicEvents!==undefined)snapshot.publicEvents=validatePublicEvents(native.publicEvents,storyTimeDefinition(snapshot.storyTimeDefinition));
-  if(native?.frontend||native?.derivedFacts){
+  if(native?.frontend||native?.derivedFacts||authorBaseline&&native?.stateBlueprint){
     snapshot.stateBlueprint=copy(native.stateBlueprint);if(native.initialState!==undefined)snapshot.initialState=copy(native.initialState);
     if(native.derivedFacts){snapshot.derivedFacts=derivedFactsPackage(native.derivedFacts,snapshot.stateBlueprint,roster);snapshot.source.derivedFacts={id:snapshot.derivedFacts.id,version:snapshot.derivedFacts.version,hash:snapshot.derivedFacts.hash,storage:'embedded-in-saved-card-and-fixed-snapshot'};}
     if(native.frontend)snapshot.frontend=frontendPackage(native.frontend,snapshot.stateBlueprint,roster,snapshot.derivedFacts);
@@ -152,6 +165,14 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         if(request.mode==='presetStatus')return presets.status({...args,operationId:request.operation_id});
         return presets.save({...args,preset:request.preset,expectedRevision:request.expected_preset_revision,operationId:request.operation_id});
       }
+      if(request.mode==='architectRead'||request.mode==='architectSave'){
+        await presetCheck();
+        const args={action:request.mode==='architectRead'?'read':'save',document_id:request.document_id,expected_revision:request.expected_revision};
+        if(args.action==='save')args.changes=request.changes;
+        const result=await loader.call(agent,r,request.claim,'architect_owner',args,combined);
+        if(!result.ok)fail(result.error.code,result.error.message);
+        return result.value;
+      }
       const service=getService();
       if(!service?.startFromStudio||!service?.inspectFromStudio)fail('SCEAN_UNAVAILABLE','SCEAN is not enabled. Card Studio authoring, save and export remain available.');
       if(request.mode==='inspect'){
@@ -193,7 +214,19 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
       const storedPreset=await presets.read({documentId:request.document_id,signal:combined,check:presetCheck});
       if(request.expected_preset_revision!==undefined&&request.expected_preset_revision!==storedPreset.revision)fail('PRESET_REVISION','Preset 已在另一對話更新，請讀取並比較已保存版本。');
       if(request.preset!==undefined&&digest(request.preset)!==digest(storedPreset.preset))fail('PRESET_UNSAVED','請先獨立保存完整 Preset，再檢查與送往舞台。');
-      const snapshot=buildSavedSnapshot(read.value,{preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision},worldbook,characters:request.characters});
+      let authorBaseline;
+      if(read.value.architect?.enabled){
+        const source=await loader.call(agent,r,request.claim,'architect_owner',{action:'read',document_id:read.value.id,expected_revision:read.value.revision},combined);
+        if(!source.ok)fail(source.error.code,source.error.message);
+        authorBaseline=publishedAuthorBaseline(source.value.workspace);
+      }
+      let characterCognitionSeeds;
+      if(read.value.character_cognition?.present){
+        const cognition=await loader.call(agent,r,request.claim,'character_cognition',{action:'read',document_id:read.value.id,expected_revision:read.value.revision},combined);
+        if(!cognition.ok)fail(cognition.error.code,cognition.error.message);
+        characterCognitionSeeds=cognition.value.seeds;
+      }
+      const snapshot=buildSavedSnapshot(read.value,{authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision},worldbook,characters:request.characters});
       await loader.validate(agent,r,request.claim);combined.throwIfAborted();
       if((await loader.workspace.service.selectedDocument(agent.id))?.document_id!==request.document_id)fail('SCEAN_SELECTION','Selected card changed during handoff. Refresh before opening a Run.');
       if(request.mode==='prepare'||request.mode==='publish'){

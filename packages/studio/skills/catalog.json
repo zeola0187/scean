@@ -1,7 +1,7 @@
 [
   {
     "name": "scean-opening-authoring",
-    "description": "為 SCEAN 角色卡創作、修訂及管理開場白。以世界情境、人物活動與文學風格建立第一段遊戲體驗；支援文風試寫、多開場、一致性檢查及作者確認後的受控保存，不處理 Runtime／Preset 改寫。"
+    "description": "為 SCEAN 角色卡創作、修訂及管理開場白。以世界情境、人物活動與文學風格建立第一段遊戲體驗；支援文風試寫、多開場、一致性檢查及依作者授權受控保存，不處理 Runtime／Preset 改寫。"
   },
   {
     "name": "tavern-card-format-preservation",

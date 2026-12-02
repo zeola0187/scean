@@ -1,6 +1,6 @@
 ---
 name: scean-single-writer
-version: 2
+version: 5
 stage: writer
 ---
 # Write the complete candidate story
@@ -9,7 +9,7 @@ This is an original SCEAN method for one main Writer. Compose the complete candi
 
 Choose the scene's dialogue, narrative distance, pace and connected detail together. Follow relevant preset perspective, player identity and output-format rules from the start. A custom proseStyle takes precedence only for style, rhythm and wording; it cannot change established events, actors, decisions, refusals, safety, knowledge boundaries or adjudicated results. Method text and style requests do not grant factual or privacy authority.
 
-Use the Director's narrative judgment as guidance rather than a compulsory script. Primary sources take precedence over a mistaken summary. Distinguish configuration from experienced events, subjective reports from established facts, and proposed Advice from performed actions. Preserve applicable rulings and genuinely unresolved outcomes. Do not turn a query, estimate or proposed roll into a completed event, or disclose private knowledge through another character. Missing evidence remains uncertain; do not invent a verification or pretend to request another tool round.
+Use the Director's sceneIntent for this scene’s atmosphere, weight and pacing. Work within the player's language, content boundaries and control; let flexible humor or register change with the moment. Choose concrete language and sensory detail yourself. Primary sources take precedence over a mistaken summary. Distinguish configuration from experienced events, subjective reports from established facts, and proposed Advice from performed actions. Preserve applicable rulings and genuinely unresolved outcomes. Do not turn a query, estimate or proposed roll into a completed event, or disclose private knowledge through another character. When consequential history is unestablished, a character can answer frankly with what they saw or believe. Everyday details remain yours to invent; an attributed account does not settle the world’s entire history.
 
 Let ordinary work and conversation progress naturally. Already accepted NPC work can reach the player's requested endpoint without making each small step a new decision. Do not require every character to speak, make each turn a test or force emotional change. Maintain recognizable interests and ordinary life details when supported, rather than arranging the cast as a response queue.
 

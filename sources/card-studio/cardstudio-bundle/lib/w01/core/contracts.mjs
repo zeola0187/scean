@@ -60,6 +60,29 @@ export function validateSnapshot(snapshot) {
   if (snapshot.hash && snapshot.hash !== actualHash) throw new SceanError('SNAPSHOT_HASH_MISMATCH');
   return { ...copy, hash: actualHash };
 }
+/** Private authored initialization, not a public role description or world fact. */
+export function validateCharacterCognitionSeeds(seeds, roster) {
+  const fail = () => { throw new SceanError('CHARACTER_COGNITION_SEED_INVALID'); };
+  const exact = (r, keys) => r && typeof r === 'object' && !Array.isArray(r) &&
+    Object.keys(r).length===keys.length && keys.every(k=>Object.hasOwn(r,k));
+  const prose = (v,n,allowEmpty=false) => typeof v==='string' && v.length<=n && (allowEmpty || !!v.trim());
+  const kinds = new Set(['experience','knowledge','secret','relationship','impression','belief','uncertainty']);
+  if (!exact(seeds,['version','characters']) || seeds.version!==1 || !Array.isArray(seeds.characters) ||
+      seeds.characters.length>100 || json(seeds).length>320000) fail();
+  const ids=new Set();
+  for(const seed of seeds.characters){
+    if(!exact(seed,['characterId','identity','entries','selfDescription']) || !prose(seed.identity,8000) ||
+       !prose(seed.selfDescription,8000,true) || !Array.isArray(seed.entries) || seed.entries.length>48) fail();
+    safeId(seed.characterId);
+    if(seed.characterId==='player'||ids.has(seed.characterId)) fail();
+    ids.add(seed.characterId);
+    for(const entry of seed.entries) if(!exact(entry,['kind','text'])||!kinds.has(entry.kind)||!prose(entry.text,2200)) fail();
+  }
+  if (roster && (ids.size!==roster.length || roster.some(actor=>!ids.has(actor.id)))) {
+    throw new SceanError('CHARACTER_COGNITION_ROSTER_MISMATCH','Seed every roster character by its exact stable ID before publication.');
+  }
+  return clone(seeds);
+}
 /** Creation-time contract only: existing frozen runs are never rewritten. */
 export function validateRoster(characters) {
   if (!Array.isArray(characters) || !characters.length || characters.length > 100) throw new SceanError('ROSTER_REQUIRED', 'Configure at least one identified character before creating a run.');

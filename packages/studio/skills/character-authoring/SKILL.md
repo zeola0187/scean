@@ -64,3 +64,6 @@ references:
 - `references/person-design.md`：人物本身、經歷與心理深度。
 - `references/social-and-situational.md`：身份、既有制度、情境與人物關係。
 - `references/review-and-delivery.md`：情境推演、精簡、資料編排、實際驗收。
+
+
+舞台原生劇本：綁定角色名冊後，以 `cardstudio_scean_character_cognition` 為每個固定角色 ID 建立獨立初始認知。分清作者確立的事實與角色親歷、私密知識、人際關係、印象、信念與不確定之處。不複製其他角色的完整私人設定。寫下角色身分，可另附第一人稱自我描述。未知或沒有經歷都合理。這不是正式 State，不要自動揭露在正文中。

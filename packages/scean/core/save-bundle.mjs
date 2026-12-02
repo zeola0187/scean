@@ -1,10 +1,13 @@
+import {validateCharacterWorkspaces} from './character-workspace.mjs';
+import {validateSettlementState} from './chapter-settlement.mjs';
+import {validateAuthorHistory} from './author-workspace.mjs';
 import {validScene} from './scene-snapshot.mjs';
 import {validateTemporalRun} from './state-operations.mjs';
 import {publicTurnDialogue} from './dialogue-projection.mjs';
 import {validateWritingMode,validateWritingModeReference} from './writing-mode.mjs';
 import {validateProseStyle,validateProseStyleReference} from './prose-style.mjs';
 import {validatePlayerIdentity} from './player-identity.mjs';
-import { SceanError, clone, hash, json, safeId, validateSnapshot, validateState } from './contracts.mjs';
+import { SceanError, clone, hash, json, safeId, validateSnapshot, validateState, validProvenanceSpan } from './contracts.mjs';
 import { validateMemoryPolicy } from './memory-policy.mjs';
 import { validateBlueprint, materializeInitialState, validateBlueprintState, validateBlueprintStateChanges } from './state-blueprint.mjs';
 import { normalizeBanList } from './banlist.mjs';
@@ -21,9 +24,13 @@ export const TIME_CONFIRMATION_CAPABILITY='storyTime.playerConfirmation.v1';
 const confirmedTime=run=>run.turns?.some(t=>t.timeConfirmation?.schemaVersion===1)===true;
 export const TIME_ORIGIN_CAPABILITY='storyTime.originResolution.v1';
 const originTime=run=>run.turns?.some(t=>t.timeConfirmation?.schemaVersion===2||['refine_only','refine_then_advance'].includes(t.timeResolution?.operation?.kind))===true;
-const capabilities=run=>[...(postBody(run)?[POST_BODY_SAVE_CAPABILITY]:[]),...(run.worldRoutine?.schemaVersion===2?AMBIENT_SAVE_CAPABILITIES:[]),...(confirmedTime(run)?[TIME_CONFIRMATION_CAPABILITY]:[]),...(originTime(run)?[TIME_ORIGIN_CAPABILITY]:[])];
+export const AUTHOR_SAVE_CAPABILITY='storyArchitect.v1';
+export const CHARACTER_COGNITION_SAVE_CAPABILITY='characterCognition.chapterWorkspace.v1';
+const characterDomains=['chapterSettlement','characterWorkspaces'];
+const cognition=run=>characterDomains.some(k=>Object.hasOwn(run??{},k))||Object.hasOwn(run?.snapshot??{},'characterCognitionSeeds');
+const capabilities=run=>[...(cognition(run)?[CHARACTER_COGNITION_SAVE_CAPABILITY]:[]),...(run.author?[AUTHOR_SAVE_CAPABILITY]:[]),...(postBody(run)?[POST_BODY_SAVE_CAPABILITY]:[]),...(run.worldRoutine?.schemaVersion===2?AMBIENT_SAVE_CAPABILITIES:[]),...(confirmedTime(run)?[TIME_CONFIRMATION_CAPABILITY]:[]),...(originTime(run)?[TIME_ORIGIN_CAPABILITY]:[])];
 export const SAVE_LIMITS = Object.freeze({ bytes: 16 * 1024 * 1024, depth: 64, nodes: 300000, turns: 1000, retired: 256, receipts: 4096, records: 100000 });
-const ROOT = ['worldRoutine','worldActivityCheckpoints','storyClock','baselineStoryClock','storyEpoch','storyRevision','worldActivity','baselineWorldActivity','schemaVersion','runId','version','head','snapshot','openingId','baselineState','baselineProvenance','state','stateProvenance','memories','playerHistory','turns','receipts','operationReceipts','retired','banList','proseStyle','writingMode','createdAt','updatedAt'];
+const ROOT = [...characterDomains,'author','worldRoutine','worldActivityCheckpoints','storyClock','baselineStoryClock','storyEpoch','storyRevision','worldActivity','baselineWorldActivity','schemaVersion','runId','version','head','snapshot','openingId','baselineState','baselineProvenance','state','stateProvenance','memories','playerHistory','turns','receipts','operationReceipts','retired','banList','proseStyle','writingMode','createdAt','updatedAt'];
 const ROOT_D = [...ROOT, 'narrative'];
 const fail = code => { throw new SceanError(code); };
 const plain = v => v && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
@@ -39,11 +46,16 @@ const ABS = /^(?:[a-z]:[\\/]|\\\\|file:\/\/|\/[A-Za-z_.~][\w.~-]*\/)/i;
 
 // This is a structural portability boundary, not a semantic secret classifier.
 // Unknown story keys remain intact. No payload-provided reference is opened.
+function capacityExceeded(metric,value) {
+  const limit=SAVE_LIMITS[metric], error=new SceanError('SAVE_LIMIT','可攜存檔容量超限（'+metric+' '+value+' / '+limit+'）。本次變更尚未保存。');
+  error.capacity={metric,value,limit};throw error;
+}
 function bounded(value, { portability=true }={}) {
   let nodes=0,checkPortability=false; const active=new Set(),cardSelectors=new WeakSet();
   function walk(v, depth,cardPointer=false,at='') {
-    if (++nodes > SAVE_LIMITS.nodes || depth > SAVE_LIMITS.depth) fail('SAVE_LIMIT');
-    if (typeof v === 'string') { if(Buffer.byteLength(v,'utf8')>SAVE_LIMITS.bytes)fail('SAVE_LIMIT');if (checkPortability && ABS.test(v)&&!cardPointer) { const e=new SceanError('SAVE_ENVIRONMENT_PATH'); e.portabilityPath=at; throw e; } if (/\p{Surrogate}/u.test(v)) fail('SAVE_UNICODE'); return; }
+    if (++nodes > SAVE_LIMITS.nodes) capacityExceeded('nodes',nodes);
+    if (depth > SAVE_LIMITS.depth) capacityExceeded('depth',depth);
+    if (typeof v === 'string') { if(Buffer.byteLength(v,'utf8')>SAVE_LIMITS.bytes)capacityExceeded('bytes',Buffer.byteLength(v,'utf8'));if (checkPortability && ABS.test(v)&&!cardPointer) { const e=new SceanError('SAVE_ENVIRONMENT_PATH'); e.portabilityPath=at; throw e; } if (/\p{Surrogate}/u.test(v)) fail('SAVE_UNICODE'); return; }
     if (v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return;
     if ((!Array.isArray(v) && !plain(v)) || active.has(v)) fail('SAVE_JSON');
     if (Object.getOwnPropertySymbols(v).length) fail('SAVE_JSON'); active.add(v);
@@ -61,7 +73,8 @@ function bounded(value, { portability=true }={}) {
   }
   // Complete the data-only validation before examining any domain fields: a
   // getter/proxy-shaped payload must not execute through selector validation.
-  walk(value,0); if (Buffer.byteLength(json(value),'utf8') > SAVE_LIMITS.bytes) fail('SAVE_LIMIT');
+  walk(value,0); const bytes=Buffer.byteLength(json(value),'utf8');
+  if (bytes > SAVE_LIMITS.bytes) capacityExceeded('bytes',bytes);
   if(portability){
     const run=value?.format===SAVE_FORMAT?value.run:value,snapshot=run?.schemaVersion===1?run.snapshot:null;
     if(snapshot){
@@ -75,6 +88,7 @@ function bounded(value, { portability=true }={}) {
     }
     nodes=0;checkPortability=true;walk(value,0);
   }
+  return {nodes,bytes};
 }
 
 /** Static pre-start check: would a Run started from this snapshot be portable (savable/exportable)?
@@ -142,7 +156,7 @@ function validateRun(run, { narrative=false, player=false }={}) {
   if(!same(normalizeBanList(run.banList),run.banList)||typeof run.createdAt!=='string'||typeof run.updatedAt!=='string'||!Number.isFinite(Date.parse(run.createdAt))||!Number.isFinite(Date.parse(run.updatedAt)))fail('SAVE_RUN_METADATA');
   const turns=new Map(),requests=new Set(),attempts=new Set();let previous;
   for(let index=0;index<run.turns.length;index++) {
-    const t=run.turns[index];fields(t,['clockBefore','clockAfter','worldActivityBefore','worldActivityAfter','timeResolution','timeConfirmation','turn','requestId','commitId','input','body','bodyHash','dialoguePresentation','sceneSnapshot','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt','commitVersion','stateProvenanceBefore','stateProvenanceAfter'],['turn','requestId','commitId','input','body','bodyHash','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt']);
+    const t=run.turns[index];fields(t,['authorChangeHash','clockBefore','clockAfter','worldActivityBefore','worldActivityAfter','timeResolution','timeConfirmation','turn','requestId','commitId','input','body','bodyHash','dialoguePresentation','sceneSnapshot','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt','commitVersion','stateProvenanceBefore','stateProvenanceAfter','stateProvenanceSpan'],['turn','requestId','commitId','input','body','bodyHash','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt']);
     for(const key of ['requestId','commitId','attemptId'])safeId(t[key]);
     if(t.turn!==index+1 || turns.has(t.commitId)||requests.has(t.requestId)||attempts.has(t.attemptId)||typeof t.input!=='string'||!t.input.trim()||t.input.length>20000||typeof t.body!=='string'||!t.body.trim()||t.body.length>200000||t.bodyHash!==hash(t.body)||typeof t.committedAt!=='string'||!Number.isFinite(Date.parse(t.committedAt)))fail('SAVE_TURN');
     if(t.sceneSnapshot!==undefined&&!validScene(t.sceneSnapshot,snap.characters))fail('SAVE_SCENE_SNAPSHOT');
@@ -158,7 +172,7 @@ function validateRun(run, { narrative=false, player=false }={}) {
   const memories=checkSources(run.memories,turns,run,'memory'),history=checkSources(run.playerHistory,turns,run,'history');
   const retired=new Set();
   for(const row of run.retired){
-    fields(row,['postBodyPolicy','calendarCut','worldActivityBefore','worldActivityAfter','commitId','requestId','attemptId','turn','bodyHash','reason','operationId','retiredAtVersion','replacedBy'],['commitId','requestId','attemptId','turn','bodyHash','reason','operationId','retiredAtVersion','replacedBy']);
+    fields(row,['authorChangeHash','predecessorCommit','postBodyPolicy','calendarCut','worldActivityBefore','worldActivityAfter','commitId','requestId','attemptId','turn','bodyHash','reason','operationId','retiredAtVersion','replacedBy'],['commitId','requestId','attemptId','turn','bodyHash','reason','operationId','retiredAtVersion','replacedBy']);
     for(const k of ['commitId','requestId','attemptId','operationId'])safeId(row[k]);
     if(row.replacedBy!==null)safeId(row.replacedBy);
     if(retired.has(row.commitId)||turns.has(row.commitId)||requests.has(row.requestId)||attempts.has(row.attemptId)||!integer(row.turn,1)||!integer(row.retiredAtVersion,1)||row.retiredAtVersion>run.version||!digest(row.bodyHash)||!['rollback','regenerate'].includes(row.reason)||(row.reason==='rollback'&&row.replacedBy!==null)||(row.reason==='regenerate'&&row.replacedBy===null))fail('SAVE_AUDIT');retired.add(row.commitId);requests.add(row.requestId);attempts.add(row.attemptId);
@@ -203,15 +217,27 @@ function validateRun(run, { narrative=false, player=false }={}) {
   if(bp&&!Array.isArray(run.stateProvenance))fail('SAVE_PROVENANCE');
   if(run.baselineProvenance!==undefined&&(!bp||!same(run.baselineProvenance,initial.provenance)))fail('SAVE_PROVENANCE');
   if(run.stateProvenance!==undefined)provenance(run.stateProvenance,turns);
-  const preceding=new Map();let lastProvenance;
+  const deltas=new Map();
+  for(const row of run.stateProvenance??[]) if(row.kind!=='initial'){
+    if(!deltas.has(row.source.id))deltas.set(row.source.id,[]);
+    deltas.get(row.source.id).push(row);
+  }
+  const preceding=new Map();let lastProvenance,offset=initial.provenance?.length??0;
   for(const t of run.turns){
+    const count=deltas.get(t.commitId)?.length??0;
+    if(t.stateProvenanceSpan!==undefined) {
+      if(!run.author || !bp || t.stateProvenanceBefore!==undefined || t.stateProvenanceAfter!==undefined ||
+          !validProvenanceSpan(t.stateProvenanceSpan,run.stateProvenance,t.commitId,offset,count))fail('SAVE_PROVENANCE');
+      lastProvenance=null;
+    } else if(run.author && bp && (t.stateProvenanceBefore===undefined || t.stateProvenanceAfter===undefined))fail('SAVE_PROVENANCE');
+    offset+=count;
     if(t.stateProvenanceBefore!==undefined){provenance(t.stateProvenanceBefore,preceding);if(lastProvenance&&!same(lastProvenance,t.stateProvenanceBefore))fail('SAVE_PROVENANCE');}
     preceding.set(t.commitId,t);
     if(t.stateProvenanceAfter!==undefined){provenance(t.stateProvenanceAfter,preceding);lastProvenance=t.stateProvenanceAfter;}
   }
   if(lastProvenance&&!same(lastProvenance,run.stateProvenance))fail('SAVE_PROVENANCE');
   if(bp)for(const t of run.turns){
-    const rows=run.stateProvenance.filter(p=>p.source.id===t.commitId),changes=[];
+    const rows=deltas.get(t.commitId)??[],changes=[];
     for(const p of rows){
       let target;try{target=JSON.parse(p.target);}catch{fail('SAVE_PROVENANCE');}
       if(!Array.isArray(target)||target.length!==4)fail('SAVE_PROVENANCE');
@@ -227,6 +253,8 @@ function validateRun(run, { narrative=false, player=false }={}) {
     const applied=applyStatProposal({contractVersion:2,stateChanges:changes,memories:[]},t.stateBefore,snap.characters,t.body,{publicView:true});
     if(!same(applied.state,t.stateAfter))fail('SAVE_PROVENANCE_STATE');
   }
+  validateAuthorHistory(run);
+  validateCharacterWorkspaces(run);validateSettlementState(run.chapterSettlement,run);
   if(narrative)validateNarrative(run);validateTemporalRun(run);
   const safe=clone(run);for(const turn of safe.turns){if(turn.dialoguePresentation){const display=publicTurnDialogue(safe,turn);if(display.dialoguePresentation)turn.dialoguePresentation=display.dialoguePresentation;else delete turn.dialoguePresentation;}}return safe;
 }
@@ -238,7 +266,16 @@ function checkTrace(trace,attemptId){
   if(trace.proseStyle!==undefined)validateProseStyleReference(trace.proseStyle);
   if(trace.attemptId!==attemptId)fail('SAVE_RECEIPT');safeId(trace.attemptId);if(trace.operationId!==undefined)safeId(trace.operationId);
   if(!Array.isArray(trace.stages)||trace.stages.length>256)fail('SAVE_RECEIPT');
-  for(const stage of trace.stages){fields(stage,['stage','status'],['stage','status']);if(!['director','character','adjudicate','draft','prose','prose_repair','writer','writer_repair','validation','post_stat'].includes(stage.stage)||stage.status!=='completed')fail('SAVE_RECEIPT');}
+  const modelStages=['director','architect','character','adjudicate','draft','prose','prose_repair','writer','writer_repair','post_stat'];
+  for(const [i,stage] of trace.stages.entries()) {
+    fields(stage,['stage','status'],['stage','status']);
+    if(!modelStages.includes(stage.stage) && stage.stage!=='validation')fail('SAVE_RECEIPT');
+    if(stage.status==='completed')continue;
+    if(stage.status==='reused' && modelStages.includes(stage.stage))continue;
+    const directorResumed=stage.stage==='architect' && stage.status==='failed' &&
+      trace.stages.slice(i+1).some(row=>row.stage==='director' && ['completed','reused'].includes(row.status));
+    if(!directorResumed)fail('SAVE_RECEIPT');
+  }
 }
 function portableReceipt(receipt) {
   const out=clone(receipt);
@@ -249,8 +286,8 @@ function portableReceipt(receipt) {
 // v9 retains explicit presence declarations for optional portable domains.
 // Rehashing a payload after accidentally dropping identity/style/history must
 // not silently turn it into a different kind of saved Run.
-function portableDomains(run){return [...(run.worldRoutine?['worldRoutine']:[]),'storyClock','worldActivity','worldActivityCheckpoints',...['narrative','playerIdentity','proseStyle','writingMode'].filter(k=>Object.hasOwn(run,k)),...(run.turns?.some(t=>Object.hasOwn(t,'dialoguePresentation'))?['dialoguePresentation']:[])].sort();}
-export function encodeRunBundle(run) {
+function portableDomains(run){return [...(run.author?['author']:[]),...(run.worldRoutine?['worldRoutine']:[]),'storyClock','worldActivity','worldActivityCheckpoints',...['narrative','playerIdentity','proseStyle','writingMode',...characterDomains].filter(k=>Object.hasOwn(run,k)),...(run.turns?.some(t=>Object.hasOwn(t,'dialoguePresentation'))?['dialoguePresentation']:[])].sort();}
+export function encodeRunBundle(run,{onCapacity}={}) {
   // Never copy Host/provider fields or raw attempt traces into the portable domain.
   const hasNarrative=Object.hasOwn(run,'narrative'),hasPlayer=Object.hasOwn(run,'playerIdentity');
   const portable=Object.fromEntries([...(hasNarrative?ROOT_D:ROOT),...(hasPlayer?['playerIdentity']:[])].filter(k=>Object.hasOwn(run,k)).map(k=>{const d=Object.getOwnPropertyDescriptor(run,k);if(!Object.hasOwn(d,'value'))fail('SAVE_JSON');bounded(d.value,{portability:false});return[k,clone(d.value)];}));
@@ -263,22 +300,39 @@ export function encodeRunBundle(run) {
     if(turn.dialoguePresentation){try{const display=publicTurnDialogue(portable,turn);if(display.dialoguePresentation){bounded(display.dialoguePresentation);turn.dialoguePresentation=display.dialoguePresentation;}else delete turn.dialoguePresentation;}catch{delete turn.dialoguePresentation;}}}
   if(Buffer.byteLength(JSON.stringify(portable),'utf8')>SAVE_LIMITS.bytes)for(const turn of portable.turns??[])delete turn.dialoguePresentation;
   bounded(portable);validateRun(portable,{narrative:hasNarrative,player:hasPlayer});
-  const bundle={format:SAVE_FORMAT,schemaVersion:postBody(portable)?13:originTime(portable)?12:confirmedTime(portable)?11:portable.worldRoutine?.schemaVersion===2?10:portable.storyClock?9:portable.turns.some(t=>t.dialoguePresentation)?7:(portable.writingMode!==undefined||Object.values(portable.receipts).some(r=>r.result?.trace?.writingMode!==undefined))?6:(portable.proseStyle!==undefined||Object.values(portable.receipts).some(r=>r.result?.trace?.proseStyle!==undefined))?5:hasPlayer?4:hasNarrative?(portable.narrative.schemaVersion===2?3:2):1,manifest:{runId:portable.runId,version:portable.version,head:portable.head,snapshotHash:portable.snapshot.hash,sha256:hash(portable),...(portable.storyClock?{domains:portableDomains(portable)}:{}),...(capabilities(portable).length?{requiredCapabilities:capabilities(portable)}:{})},run:portable};
-  bounded(bundle);return bundle;
+  const bundle={format:SAVE_FORMAT,schemaVersion:cognition(portable)?15:portable.author?14:postBody(portable)?13:originTime(portable)?12:confirmedTime(portable)?11:portable.worldRoutine?.schemaVersion===2?10:portable.storyClock?9:portable.turns.some(t=>t.dialoguePresentation)?7:(portable.writingMode!==undefined||Object.values(portable.receipts).some(r=>r.result?.trace?.writingMode!==undefined))?6:(portable.proseStyle!==undefined||Object.values(portable.receipts).some(r=>r.result?.trace?.proseStyle!==undefined))?5:hasPlayer?4:hasNarrative?(portable.narrative.schemaVersion===2?3:2):1,manifest:{runId:portable.runId,version:portable.version,head:portable.head,snapshotHash:portable.snapshot.hash,sha256:hash(portable),...(portable.storyClock?{domains:portableDomains(portable)}:{}),...(capabilities(portable).length?{requiredCapabilities:capabilities(portable)}:{})},run:portable};
+  const stats=bounded(bundle);onCapacity?.(stats);return bundle;
 }
 export function validateRunBundle(value) {
   const bundle=typeof value==='string'?parseRunBundle(value):value;bounded(bundle);
-  fields(bundle,['format','schemaVersion','manifest','run'],['format','schemaVersion','manifest','run']);if(bundle.format!==SAVE_FORMAT||![1,2,3,4,5,6,7,9,10,11,12,13].includes(bundle.schemaVersion)||(bundle.schemaVersion===2&&bundle.run?.narrative?.schemaVersion!==1)||(bundle.schemaVersion===3&&bundle.run?.narrative?.schemaVersion!==2))fail('SAVE_FORMAT_VERSION');
+  fields(bundle,['format','schemaVersion','manifest','run'],['format','schemaVersion','manifest','run']);if(bundle.format!==SAVE_FORMAT||![1,2,3,4,5,6,7,9,10,11,12,13,14,15].includes(bundle.schemaVersion)||(bundle.schemaVersion===2&&bundle.run?.narrative?.schemaVersion!==1)||(bundle.schemaVersion===3&&bundle.run?.narrative?.schemaVersion!==2))fail('SAVE_FORMAT_VERSION');
   if(bundle.schemaVersion===10&&bundle.run?.worldRoutine?.schemaVersion!==2||bundle.run?.worldRoutine?.schemaVersion===2&&bundle.schemaVersion<10)fail('SAVE_CAPABILITY_VERSION');
   const styleDomain=Object.hasOwn(bundle.run??{},'proseStyle')||Object.values(bundle.run?.receipts??{}).some(r=>r?.result?.trace?.proseStyle!==undefined);
   const modeDomain=Object.hasOwn(bundle.run??{},'writingMode')||Object.values(bundle.run?.receipts??{}).some(r=>r?.result?.trace?.writingMode!==undefined);
   const dialogueDomain=bundle.run?.turns?.some(t=>Object.hasOwn(t,'dialoguePresentation'))===true;
   if(bundle.schemaVersion>=9?!bundle.run?.storyClock:bundle.run?.storyClock|| (bundle.schemaVersion===7?!dialogueDomain:dialogueDomain||(bundle.schemaVersion===6?!modeDomain:modeDomain||(bundle.schemaVersion===5)!==styleDomain)))fail('SAVE_FORMAT_VERSION');
-  if(bundle.schemaVersion===13?!postBody(bundle.run):postBody(bundle.run)||originTime(bundle.run)!==(bundle.schemaVersion===12)||!originTime(bundle.run)&&confirmedTime(bundle.run)!==(bundle.schemaVersion===11))fail('SAVE_CAPABILITY_VERSION');
+  if((bundle.schemaVersion===15)!==cognition(bundle.run))fail('SAVE_CAPABILITY_VERSION');
+  if (bundle.schemaVersion<15 && (bundle.schemaVersion===14)!==Object.hasOwn(bundle.run??{},'author')) fail('SAVE_CAPABILITY_VERSION');
+  if(bundle.schemaVersion<14 && (bundle.schemaVersion===13?!postBody(bundle.run):postBody(bundle.run)||originTime(bundle.run)!==(bundle.schemaVersion===12)||!originTime(bundle.run)&&confirmedTime(bundle.run)!==(bundle.schemaVersion===11)))fail('SAVE_CAPABILITY_VERSION');
   const m=bundle.manifest,manifestFields=['runId','version','head','snapshotHash','sha256',...(bundle.schemaVersion>=9?['domains']:[]),...(bundle.schemaVersion>=10?['requiredCapabilities']:[])];fields(m,manifestFields,manifestFields);
   if(bundle.schemaVersion>=9&&!same(m.domains,portableDomains(bundle.run)))fail('SAVE_DOMAINS');
   if(bundle.schemaVersion>=10&&!same(m.requiredCapabilities,capabilities(bundle.run)))fail('SAVE_CAPABILITY_VERSION');
   if(!digest(m.sha256)||m.sha256!==hash(bundle.run))fail('SAVE_DIGEST');
   if(m.runId!==bundle.run.runId||m.version!==bundle.run.version||m.head!==bundle.run.head||m.snapshotHash!==bundle.run.snapshot.hash)fail('SAVE_MANIFEST');
   return validateRun(bundle.run,{narrative:bundle.schemaVersion>=4?Object.hasOwn(bundle.run,'narrative'):bundle.schemaVersion>=2,player:bundle.schemaVersion===4||bundle.schemaVersion>=5&&Object.hasOwn(bundle.run,'playerIdentity')});
+}
+
+/** Owner-requested capacity reading of the same portable representation admitted at commit time. */
+export function runSaveCapacity(run) {
+  const limits=Object.fromEntries(['bytes','nodes','turns','retired','receipts'].map(key=>[key,SAVE_LIMITS[key]]));
+  const result={bytes:null,nodes:null,turns:run.turns.length,retired:run.retired?.length??0,
+    receipts:Object.keys(run.receipts??{}).length+Object.keys(run.operationReceipts??{}).length+Object.keys(run.narrative?.operations??{}).length};
+  try { encodeRunBundle(run,{onCapacity:stats=>Object.assign(result,stats)}); }
+  catch(error) {
+    if(error.code!=='SAVE_LIMIT') throw error;
+    if(error.capacity) result[error.capacity.metric]=error.capacity.value;
+    return {...result,limits,level:'limit',near:[error.capacity?.metric??'capacity']};
+  }
+  const near=Object.keys(limits).filter(key=>result[key]>=limits[key]*0.8);
+  return {...result,limits,near,level:near.length?'warning':'ok'};
 }

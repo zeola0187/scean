@@ -14,6 +14,9 @@
 
 Blueprint `scope` 是 `world`／`character`，category 是 `locations/tasks/resources/equipment/time/effects/facts`，type 是 `number/string/boolean/enum/json`，visibility 是 `public/restricted`。InitialState 每筆值須對應宣告且帶 `source:{id,version}`；缺值仍是未知，不補成 0／false。`readOnly` 是寫入約束，`derivedDescription` 是描述，兩者不會自動計算值。不要為了方便默改作者的 `extensionPolicy`。
 
+> 時間欄不是普通變數分類：目前第幾天、時段只讀 Host 的 world.time.current；不要把它們存進 InitialState。真正期限／計時使用 temporalKind（duration、deadline、timer）；只供面板顯示的普通計數用 tasks 或 facts。開場、初始值和面板一致，不代表符合開演契約。
+
+
 Memory schema v2 的 access 為 `world_public/known_event/private`，epistemic 為 `fact/experience/belief/rumor/unverified`，credibility 為 `confirmed/subjective/unverified/disputed`。只有 `world_public + fact + confirmed` 可自動進共享 Writer pipeline；其他依本人 knowers 權限。製卡沒有直接新增正式 Run Memory 的 lorebook 工具。Director 可讀必要作者設定，不代表 NPC 已知；結構化投影也不會自動辨認未標記散文中的秘密。
 
 ## 來源、公開性與掃描

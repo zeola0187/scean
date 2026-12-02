@@ -28,3 +28,6 @@ metadata:
 - 對照 selector 的入選原因、警告、展示順序，再對照各階段 Context Budget／worldbookUse；靜態合法、入選、組裝至模型埠、模型語義遵循是不同證據。
 - 明確列出未支援的來源機制並保留作者原意與來源。不刪規則求 PASS，不把秘密搬到公開條目以求命中，不改 Runtime 迎合 Skill。
 - 僅有合成離線／scripted 測試時，真模型語義及正式遊玩維持 `NOT_TESTED`。沒有世界書製作請求時，不擅自改開場白、Palette 或角色創作方法。
+
+
+原生世界書如要固定某條設定，設 `extensions.scean.authorWriteLocked: true`，只限制 Runtime 架構師的修訂，不改變讀取資格。要將後台素材排除於 Character 讀面，可設 `extensions.scean.characterRead: excluded`；省略即使用原有公開世界書選材。匯入條目的 `locked` 仍是未支援的外部讀取門檻。個別角色的專屬秘密應放在私人種子或專屬 knowledge，不寫入公開條目。修改時保留其他 extensions 欄位。

@@ -15,13 +15,13 @@ import {validSavedPanelArtifact} from './chat-panel-preview.js';
 
 /** Trusted loader. Workspace configuration is data; it cannot name modules, commands, or URLs. */
 export class WorkspaceLoader {
-  constructor({root,agentLookup,activateAddon,skills=[],readMethodSkill=async row=>row,serviceFactory,leaseMs=90000,taskMs=600000,now=Date.now,onLifecycle=()=>{}}) {
+  constructor({root,agentLookup,activateAddon,skills=[],readMethodSkill=async row=>row,serviceFactory,leaseMs=90000,taskMs=null,now=Date.now,onLifecycle=()=>{}}) {
     this.root=root;this.agentLookup=agentLookup;this.activateAddon=activateAddon;this.skills=skills;
     this.readMethodSkill=readMethodSkill;this.onLifecycle=onLifecycle;
     this.serviceFactory=serviceFactory ?? (()=>new MaterialCardService(root));this.leaseMs=leaseMs;this.now=now;
     this.records=new Map();this.workspace=null;this.closed=false;this.transition=Promise.resolve();
     this.archiveIds=null;this.archived=new Set();this.archiveTask=Promise.resolve();
-    if(!Number.isSafeInteger(taskMs)||taskMs<1||taskMs>3600000)throw new TypeError('Host task lifetime must be bounded to at most one hour.');
+    if(taskMs!==null&&(!Number.isSafeInteger(taskMs)||taskMs<1||taskMs>3600000))throw new TypeError('Host task lifetime must be null or bounded to at most one hour.');
     this.taskMs=taskMs;this.downloads=new ExportDownloads({now});
   }
   lifecycle(r,event) { try { this.onLifecycle({...event,sessionHash:sha(r.agent.id).slice(0,12)}); } catch {} }
@@ -100,7 +100,7 @@ export class WorkspaceLoader {
       if(r.scopeChanging||r.scope.epoch!==epoch)fail('AUTHORING_SCOPE_CHANGED','Authoring Scope changed while this operation was pending. Refresh and retry under the current scope.');
       if(selectionBound&&(r.selectionEpoch??0)!==selectionEpoch)fail('STUDIO_SELECTION_CHANGED','The Session selection changed while this operation was pending. Keep the draft and refresh before retrying.');
     };
-    return {mode,epoch,sessionId:agent.id,sessionGeneration:r.generation,workspaceGeneration:r.workspaceGeneration,action,args,assertCurrent,...!claim&&repairWrite?{assertCandidate:candidate=>assertDiagnosisCandidate(r,candidate)}:{},validateSelection:async()=>{
+    return {mode,epoch,human:!!claim,sessionId:agent.id,sessionGeneration:r.generation,workspaceGeneration:r.workspaceGeneration,action,args,assertCurrent,...!claim&&repairWrite?{assertCandidate:candidate=>assertDiagnosisCandidate(r,candidate)}:{},validateSelection:async()=>{
       assertCurrent();if(!claim&&repairWrite&&diagnosis){await diagnosis.validate?.();assertCurrent();}if(!selectionBound)return;
       const selected=await this.workspace.service.selectedDocument?.(agent.id);assertCurrent();
       if(selected&&selected.document_id!==args.document_id)fail('STUDIO_SELECTION_CHANGED','The saved Session selection differs from this operation. Refresh before writing.');
@@ -157,14 +157,14 @@ export class WorkspaceLoader {
       return {page_id:pageId,lease_id:lease.id,agent_generation:r.generation,workspace_generation:r.workspaceGeneration,workspace:this.canonical,skills:this.methodSkills(r).map(({name,description})=>({name,description})),lease_ms:this.leaseMs,selection_status:await this.selectionStatus(r,{page_id:pageId}),host_task:this.taskInfo(r),authoring_scope:this.scopeInfo(r),character_method:this.methodInfo(r)};
     });
   }
-  taskInfo(r){return r.hostTask?{state:'running',task_id:r.hostTask.id,deadline:r.hostTask.deadline,max_ms:this.taskMs}:{state:'idle',max_ms:this.taskMs};}
+  taskInfo(r){return r.hostTask?{state:'running',task_id:r.hostTask.id,deadline:this.taskMs===null?null:r.hostTask.deadline,max_ms:this.taskMs}:{state:'idle',max_ms:this.taskMs};}
   trackHostTask(r){
     if(r.hostTask&&r.agent.status!=='running'){if(r.diagnosis)r.diagnosis.approval=null;r.hostTask.controller.abort(new DOMException('Agent task completed','AbortError'));r.hostTask=null;}
     if(!r.hostTask&&r.agent.status==='running'&&[...r.pages.values()].some(lease=>lease.expires>this.now())){
-      // One absolute deadline per accepted Agent execution. Page renewals and
+      // Optional absolute deadline for an accepted Agent execution. Page renewals and
       // tool calls never extend it, and an idle transition retires the claim.
       const admittedAt=Math.min(this.now(),Math.max(...[...r.pages.values()].map(lease=>lease.expires)));
-      const task={id:randomUUID(),deadline:admittedAt+this.taskMs,controller:new AbortController()};r.hostTask=task;
+      const task={id:randomUUID(),deadline:this.taskMs===null?Infinity:admittedAt+this.taskMs,controller:new AbortController()};r.hostTask=task;
       Promise.resolve().then(()=>r.agent.whenIdle()).then(()=>this.queue(async()=>{
         if(this.records.get(r.agent.id)!==r||r.hostTask!==task)return;
         task.controller.abort(new DOMException('Agent task completed','AbortError'));r.hostTask=null;if(!r.pages.size)await this.stopRecord(r,'idle');
@@ -181,7 +181,7 @@ export class WorkspaceLoader {
     if(!claim && ![...r.pages.values()].some(lease=>lease.expires>this.now())&&!(r.hostTask&&r.agent.status==='running'&&!r.hostTask.controller.signal.aborted))fail('STALE_LEASE','No live page lease or accepted Host Agent task.');
   }
   async validate(agent,r,claim,{allowArchived=false,task}={}) {if(!allowArchived&&this.archived.has(agent?.id))fail('SESSION_ARCHIVED','Restore this Session in DSH before editing.');if(r&&!r.closing)this.trackHostTask(r);this.assertRecord(agent,r,claim,{task});if(!await this.isCard(agent))fail('WORKSPACE','Session cwd changed or owner no longer exists.');this.assertRecord(agent,r,claim,{task});}
-  async selectionStatus(r,claim){const selected=await this.workspace.service.selectedDocument?.(r.agent.id)??null;r.selected=selected;const lease=r.pages.get(claim.page_id),saved=selected?await this.workspace.service.read(selected.document_id):null,changed=(lease.selection??null)!==(selected?.document_id??null)||(lease.selectionRevision??null)!==(saved?.revision??null);return {document_id:selected?.document_id??null,type:selected?.type??null,revision:saved?.revision??null,sha256:saved?.sha256??null,agent_generation:r.generation,workspace_generation:r.workspaceGeneration,changed,binding_status:await this.workspace.service.bindingStatus?.(r.agent.id)??{status:'unbound',document_id:null,legacy_document_id:null}};}
+  async selectionStatus(r,claim){const selected=await this.workspace.service.selectedDocument?.(r.agent.id)??null;const changedMode=!!r.selected?.architectEnabled!==!!selected?.architectEnabled;r.selected=selected;if(changedMode)r.architectInvalidate?.();const lease=r.pages.get(claim.page_id),saved=selected?await this.workspace.service.read(selected.document_id):null,changed=(lease.selection??null)!==(selected?.document_id??null)||(lease.selectionRevision??null)!==(saved?.revision??null);return {document_id:selected?.document_id??null,type:selected?.type??null,revision:saved?.revision??null,sha256:saved?.sha256??null,agent_generation:r.generation,workspace_generation:r.workspaceGeneration,changed,binding_status:await this.workspace.service.bindingStatus?.(r.agent.id)??{status:'unbound',document_id:null,legacy_document_id:null}};}
   async renew(agent,claim) {const r=this.records.get(agent.id);await this.validate(agent,r,claim);r.pages.get(claim.page_id).expires=this.now()+this.leaseMs;const selection_status=await this.selectionStatus(r,claim);await this.validate(agent,r,claim);return {active:true,...claim,selection_status,host_task:this.taskInfo(r),authoring_scope:this.scopeInfo(r),character_method:this.methodInfo(r),skills:this.methodSkills(r).map(({name,description})=>({name,description}))};}
   uploadOwner(agent,claim){return claim?{sessionId:agent.id,pageId:claim.page_id,leaseId:claim.lease_id}:agent.id;}
   clearPage(r,pageId,lease){const owner=this.uploadOwner(r.agent,{page_id:pageId,lease_id:lease.id});this.workspace?.service.uploads?.clearOwner(owner);this.workspace?.service.assetUploads?.clearOwner(owner);this.downloads.clear(r.agent.id,pageId,lease.id);}

@@ -97,15 +97,28 @@ export function resolveTimeOperation(base,op,d,sourceRef,{maxAdvanceDays=31}={})
 }
 const daily=dayMinutes;
 export function assertNoWritableClock(state,blueprint){
- for(const bucket of [state.world,...Object.values(state.characters??{}).flatMap(c=>[c.public??{},c.private??{}])]){
-  if(Object.keys(bucket).some(k=>clockAliases.has(k))||Object.values(bucket).some(v=>obj(v)&&Object.keys(v).some(k=>clockAliases.has(k))))fail('STORY_CLOCK_WRITE_FORBIDDEN');
-  for(const [key,value]of Object.entries(bucket.time??{})){
-   if(!blueprint?.variables.some(v=>v.category==='time'&&v.key===key&&['duration','deadline','timer'].includes(v.temporalKind))&&(!obj(value)||!['duration','deadline','timer'].includes(value.temporalKind)))fail('STORY_CLOCK_WRITE_FORBIDDEN');
-   if(['current','now','storyClock','story_clock'].includes(key))fail('STORY_CLOCK_WRITE_FORBIDDEN');
+ const issues=new Map(), add=(p,k)=>issues.set(p.join('/'),{path:p.map(x=>String(x).replaceAll('~','~0').replaceAll('/','~1')).join('/'),kind:k});
+ const validKinds=['duration','deadline','timer'];
+ const buckets=[[state.world,['','state','world']],...Object.entries(state.characters??{}).flatMap(([id,c])=>[[c.public??{},['','state','characters',id,'public']],[c.private??{},['','state','characters',id,'private']]])];
+ let hasWritableEvents=false;
+ for(const [bucket,p] of buckets){
+  for(const [k,v] of Object.entries(bucket)){
+   if(clockAliases.has(k))add([...p,k],'clock-alias');
+   if(obj(v))for(const key of Object.keys(v))if(clockAliases.has(key))add([...p,k,key],'clock-alias');
   }
-  if(Object.hasOwn(bucket.effects??{},'story_events'))fail('PUBLIC_EVENT_WRITE_FORBIDDEN');
+  for(const [key,value]of Object.entries(bucket.time??{})){
+   if(['current','now','storyClock','story_clock'].includes(key))add([...p,'time',key],'host-clock-only');
+   else if(!blueprint?.variables.some(v=>v.category==='time'&&v.key===key&&validKinds.includes(v.temporalKind))&&(!obj(value)||!validKinds.includes(value.temporalKind)))add([...p,'time',key],'temporal-kind-required');
+  }
+  if(Object.hasOwn(bucket.effects??{},'story_events'))hasWritableEvents=true;
  }
- for(const v of blueprint?.variables??[])if(v.category==='time'&&v.authority!=='story_clock_projection'&&!['duration','deadline','timer'].includes(v.temporalKind)||clockAliases.has(v.key))fail('STORY_CLOCK_WRITE_FORBIDDEN');
+ for(const [i,v] of (blueprint?.variables??[]).entries()){
+  if((v.category==='time'&&v.authority!=='story_clock_projection'&&!validKinds.includes(v.temporalKind))||clockAliases.has(v.key)){
+   const p=['','stateBlueprint','variables',String(i)];add(p,clockAliases.has(v.key)?'clock-alias':'temporal-kind-required');issues.get(p.join('/')).key=v.key;
+  }
+ }
+ if(issues.size){const e=new SceanError('STORY_CLOCK_WRITE_FORBIDDEN');e.details={fields:[...issues.values()].slice(0,32),total:issues.size};throw e;}
+ if(hasWritableEvents)fail('PUBLIC_EVENT_WRITE_FORBIDDEN');
 }
 export function assertTemporalChanges(changes,blueprint){for(const c of changes??[]){
  const typed=blueprint?.variables.some(v=>v.category==='time'&&v.key===c.key&&v.scope===c.scope&&v.characterId===c.characterId&&['duration','deadline','timer'].includes(v.temporalKind));

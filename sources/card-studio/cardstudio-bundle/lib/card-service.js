@@ -210,7 +210,7 @@ export class CardService {
     if(!id)return null;
     // Keep the persisted identity for restoration, but never replace a missing
     // source or let it prevent lease renewal and Snapshot-only diagnosis.
-    try{const {record}=await this.load(id);return {document_id:record.id,type:record.type};}
+    try{const {record}=await this.load(id);return {document_id:record.id,type:record.type,...(record.architectWorkspace?.enabled?{architectEnabled:true}:{})};}
     catch(error){if(error.code==='ENOENT')return null;throw error;}
   }
   // Playback/navigation compatibility only. A pre-upgrade explicit selection
@@ -355,7 +355,7 @@ export class CardService {
     },'local card patch',signal);
   }
   async bindSceanCharacter(args,signal) {
-    if(!args || Object.keys(args).some(k=>!['document_id','expected_revision','character','sources'].includes(k)))fail('SCEAN_CHARACTER_ARGUMENT','Use character and explicit source selectors.');
+    if(!args || !args.character || typeof args.character!=='object' || Array.isArray(args.character) || !Array.isArray(args.sources) || Object.keys(args).some(k=>!['document_id','expected_revision','character','sources'].includes(k)))fail('SCEAN_CHARACTER_ARGUMENT','Use character and explicit source selectors.');
     return this.commit(args.document_id,args.expected_revision,card=>{
       const roster=structuredClone(card.data.extensions?.scean?.characters??[]);
       const index=roster.findIndex(c=>c.id===args.character?.id);
@@ -418,7 +418,7 @@ export class CardService {
           entries.push(e); ids.push(`${typeof e[identity]==='string'?'id-string':identity}:${e[identity]}`);
         }
       } else if (action === 'patch_config') {
-        if (!args.changes || Object.hasOwn(args.changes,'entries')) fail('BOOK_CONFIG','Config patch cannot replace entries.');
+        if (!args.changes || typeof args.changes!=='object' || Array.isArray(args.changes) || Object.hasOwn(args.changes,'entries')) fail('BOOK_CONFIG','Config patch cannot replace entries.');
         for (const [k,v] of Object.entries(args.changes)) {
           if (['__proto__','constructor','prototype'].includes(k)) fail('PATH','Unsafe config key.');
           wb[k] = Object.hasOwn(wb,k)?mergeMetadata(wb[k],v):clone(v);

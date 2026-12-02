@@ -2,7 +2,7 @@
 name: scean-native-authoring
 description: 依 SCEAN Character Agent v1 契約製作原生角色工作區、StateBlueprint／InitialState 與固定 Snapshot；完整映射來源卡意圖，透過 Card Studio 保存角色 ID 與設定來源綁定。W01 前端製作使用對應 Skill；不執行原卡腳本。
 metadata:
-  version: "1.1.1"
+  version: "1.1.2"
   runtime-profile: "scean-character-agent-v1"
 ---
 
@@ -45,10 +45,15 @@ Full scope 才能修改原生 extensions；沿用 Session、lease、revision 權
 
 ## W29：故事時鐘、七日日曆與角色論壇
 
+新保存的劇本預設開啟七日日曆和角色論壇。若劇本需要其中一項關閉，請在 worldRoutineDefinition 明確設為 false。這不啟用路人氣氛主文，也不改寫已有演出。
+
 每個新 Run 的 `run.storyClock` 是唯一目前故事時間。未設定時是相對故事第 1 日、日期精度，不是電腦日期或假定零時。作者可在保存卡的 `data.extensions.scean.storyTimeDefinition` 提供 schemaVersion=1、calendar、hoursPerDay、minutesPerHour、periods、initial；支援 relative 及 fixed-month（月長、日長、年號、週長、D1 anchor）。日界固定於自訂日內分鐘 0；不執行卡片曆法腳本。
 
 `initial` 的 precision 是 day、period 或 minute，分別提供 dayOrdinal、dayOrdinal+periodId、dayOrdinal+minuteOfDay。時段保留範圍。錯誤設定會拒絕開局，不能當作缺省。作者也可提供固定的少量 `publicEvents`：id、label、start/end={dayOrdinal,minuteOfDay}、選用公開 facts/resources/locations 等值條件及 requiredForScene。此外可在新卡明確設定 worldRoutineDefinition 啟用公共七日規劃及角色論壇；精確欄位與路人補文策略見 references/world-routine.md。日記只有資料、手動背景工作與授權讀取接口，沒有自動頻率。
 
 State 的 `world.time.current` 是 Host 唯讀投影，不能放入 InitialState 或由一般 Patch 寫入。需要動態前端讀取時，可在 Blueprint 宣告 world/time/current、type=json、visibility=public、readOnly=true、authority=story_clock_projection；作者不能取消其唯讀權限。其他時間資料須明確標為 temporalKind=duration/deadline/timer；倒數與期限不構成另一個目前時間。
 
-Director 用既有 resolve_turn_time 工具提出 hold、advance_by 或 advance_to；Host 在 Writer 前計算時間和公共事件。Director、Character、Writer、PostStat 使用同一候選。PostStat 只結算正文的新結果並回報一致性，不重算時間或覆寫 Host 公共事件。正文、狀態、時鐘、事件及每日論壇待辦一起提交；待辦不是已生成貼文。
+預設舞台以已提交的故事時間開場，依 Writer 凍結的正文與適用規則，由 PostStat 提出時間、事件及 State 結算，Host 驗證再提交。只有明確選用舊式演出前時間裁定的 Runtime 才提供 resolve_turn_time；以實際工具清單和該模式的契約為準。正文、狀態、時鐘、事件及每日論壇待辦一起提交；待辦不是已生成貼文。
+
+
+新建原生劇本在準備、發布或交接到舞台前，須先用 `cardstudio_scean_character_cognition` 為名冊全體角色儲存 V1 私人種子，無論是否啟用架構師。先讀確切工作卡版本，再以完整種子集合保存，保留不相關角色，完成後讀回。發布依固定名冊驗證每個角色 ID，種子只隨 Stage Snapshot，不附在一般酒館 PNG／JSON。既有卡片及匯入卡沒有種子時不補造私人認知。

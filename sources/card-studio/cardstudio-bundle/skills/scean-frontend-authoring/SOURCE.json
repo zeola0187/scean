@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "skill": "scean-frontend-authoring",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "authorship": "SCEAN-native original instructions authored for this repository from implemented contracts and tests",
   "baselineCommit": "32f8630fbb0f3ecfa0a393bd9be8004ac3759082",
   "authoringRecord": {

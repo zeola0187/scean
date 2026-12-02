@@ -208,7 +208,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .c0 { --av: var(--c0); } .c1 { --av: var(--c1); } .c2 { --av: var(--c2); } .c3 { --av: var(--c3); } .c4 { --av: var(--c4); } .c5 { --av: var(--c5); } .c6 { --av: var(--c6); } .c7 { --av: var(--c7); }
 .avatar-sm { width: 30px; height: 30px; font-size: 14px; } .avatar-md { width: 40px; height: 40px; font-size: 17px; } .avatar-lg { width: 72px; height: 72px; font-size: 30px; }
 .work-panel { display: grid; gap: 8px; margin: 6px 0 18px; }
-.panel-frame { resize: vertical; overflow: hidden; min-height: 160px; max-height: 1600px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); }
+.panel-frame { overflow: hidden; min-height: 42px; max-height: 1600px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--raised); }
 .card-panel { display: block; width: 100%; height: 100%; border: 0; }
 .panel-hint { font-size: 12px; }
 
@@ -486,6 +486,8 @@ function createTransport(native, {onContext,getRun=()=>null,getEpoch=()=>0,onRun
 
 // Player-language errors. Codes stay available in diagnostics, not headlines.
 const MESSAGES = {
+  RUNTIME_ATTEMPT_CONTRACT_CHANGED:'這一輪使用舊版流程，無法續跑；可用保留的原輸入重新演出。',
+  ARCHITECT_CONTEXT_REQUIRED:'導演判斷目前資料不足以繼續。你的行動仍保留，可重試這一輪。',
   CARD_CONTEXT_REQUIRED: '這個對話還沒有選定作品。請先到「創作」選一張工作卡。',
   CARD_CONTEXT_CHANGED: '這個對話綁定的作品已經換成另一張卡。請回到舞台書架重新選擇演出。',
   RUN_BUSY: '這一局正在處理上一個行動，請稍候。',
@@ -520,7 +522,7 @@ const m2=(()=>{const {uuid, sleep}=m1;
 // - only the canonical receipt / run head proves a commit, never a response.
 
 const PHASES = [
-  {id: 'think', label: '構思', stages: ['memory', 'director', 'character', 'adjudicate', 'resolve_turn_time']},
+  {id: 'think', label: '構思', stages: ['memory', 'director', 'architect', 'character', 'adjudicate', 'resolve_turn_time']},
   {id: 'write', label: '書寫正文', stages: ['writer', 'writer_repair', 'validation', 'draft', 'prose', 'prose_repair', 'banlist']},
   {id: 'settle', label: '整理世界', stages: ['post_stat']},
   {id: 'save', label: '保存', stages: ['commit']},
@@ -565,7 +567,7 @@ function createOperations({store, call, reload, getViewerId = () => null,onRunUn
   }
 
   async function submit(kind, payload, {input = payload.input ?? null, timeConfirmation = payload.timeConfirmation ?? null, expectedRewriteHead = null} = {}) {
-    const r = run(); if (!r || op()?.phase === 'running') return;
+    const r = run(); if (!r || op()?.phase === 'running' || (['turn','regenerate','stageResume','settlementResume'].includes(kind)&&r.chapterSettlement?.blocked===true)) return;
     const operationId = uuid(), my = ++polling, viewerId = getViewerId();
     store.set(s => ({...s, notice: null, op: {kind, phase: 'running', stage: kind === 'settlementResume' ? 'post_stat' : 'memory', startedAt: Date.now(), operationId, requestId: payload.requestId ?? null, input, timeConfirmation, failure: null, savedBody: kind === 'settlementResume' ? s.op?.savedBody ?? null : null, savedBodyHash: kind === 'settlementResume' ? s.op?.savedBodyHash ?? null : null}}));
     try {
@@ -664,6 +666,7 @@ function createOperations({store, call, reload, getViewerId = () => null,onRunUn
     },
     retry() {
       const o = op(); if (!o || o.kind === 'settlementResume' || o.phase === 'settlement_failed') return;
+      if (['ARCHITECT_CONTEXT_REQUIRED','RUNTIME_ATTEMPT_CONTRACT_CHANGED'].includes(o.failure?.code)&&o.kind==='turn')return submit('turn',{input:o.input,requestId:uuid(),...(o.timeConfirmation?{timeConfirmation:o.timeConfirmation}:{})},{input:o.input,timeConfirmation:o.timeConfirmation});
       if (o.kind === 'regenerate') return submit('regenerate', {requestId: uuid()}, {input: o.input});
       return submit('turn', {input: o.input, requestId: o.requestId, ...(o.timeConfirmation ? {timeConfirmation: o.timeConfirmation} : {}), ...(o.operationId && ['failed', 'cancelled'].includes(o.phase) ? {retryOf: o.operationId} : {})}, {input: o.input, timeConfirmation: o.timeConfirmation});
     },
@@ -969,7 +972,7 @@ function renderShelf(s, actions) {
     h('div', {class: 'section-head'}, h('h2', null, latest ? '開一場新的演出' : '開始演出'), h('p', {class: 'meta'}, '每一場演出固定使用保存當下的劇本版本；之後修改作品不會影響已開始的演出。')),
     h('ul', {class: 'scripts'}, s.scripts.map((sc, i) => h('li', null, h('div', {class: 'script'},
       h('div', null, h('strong', null, sc.title ?? title, s.scripts.length > 1 && i === 0 ? h('span', {class: 'tag'}, '最新') : null),
-        h('p', {class: 'meta'}, [`劇本版本 r${sc.revision ?? '—'}`, sc.createdAt ? `保存於 ${ago(sc.createdAt)}` : null, `${s.runs.filter(r => r.scriptId === sc.scriptId).length} 場演出`].filter(Boolean).join(' · '))),
+        h('p', {class: 'meta'}, [`劇本版本 r${sc.revision ?? '—'}`, sc.architectEnabled?'故事架構師已啟用':null, sc.createdAt ? `保存於 ${ago(sc.createdAt)}` : null, `${s.runs.filter(r => r.scriptId === sc.scriptId).length} 場演出`].filter(Boolean).join(' · '))),
       h('button', {class: latest ? 'ghost' : 'primary', type: 'button', onclick: () => actions.startScript(sc)}, '選開場並開演')))))) :
     h('section', {class: 'empty-state'}, h('strong', null, '還沒有保存的劇本'), h('p', null, '在「創作」裡完成檢查並保存劇本後，就能在這裡開演。'), h('button', {class: latest ? 'ghost' : 'primary', type: 'button', onclick: () => actions.nav('studio')}, '前往創作'));
 
@@ -1046,7 +1049,7 @@ function displayValues(frontend,projection) {
   for(const [name,expr] of Object.entries(frontend.conditions))values[name]=evaluateDisplay(expr,projection.values,projection.freshness);
   return values;
 }
-function renderFrontendDocument(frontend,projection,{authoringInitial=false}={}) {
+function renderFrontendDocument(frontend,projection,{authoringInitial=false,fit=false}={}) {
   let emitted=0;
   const values=displayValues(frontend,projection),status=v=>projection.freshness!=='current'?'stale':v?.status??'unavailable';
   const show=v=>status(v)==='known'?(typeof v.value==='object'?JSON.stringify(v.value):String(v.value)):{unknown:'未知',unavailable:'不可取得',stale:'資料過期'}[status(v)];
@@ -1063,7 +1066,9 @@ function renderFrontendDocument(frontend,projection,{authoringInitial=false}={})
   }
   // No scripts, network, forms, navigation, embedded documents, or Host bridge.
   // Future isolated JS needs a different, explicitly admitted runtime profile.
-  return '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\'; connect-src \'none\'; font-src \'none\'; base-uri \'none\'; form-action \'none\'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:16px;font:18px system-ui;overflow-wrap:anywhere}*{box-sizing:border-box;max-width:100%}[hidden]{display:none!important}progress{width:100%}'+frontend.safeCss+'</style></head><body><div role="status">'+escapeHtml(authoringInitial?'作者設定初值（非遊玩狀態）':projection.freshness==='current'?'已提交狀態 v'+projection.canonical.version:'資料過期／同步中')+'</div>'+frontend.tree.map(render).join('')+'</body></html>';
+  const allowed=fit?'F84rV9Q9Luj5pVLHcCrIo4CSDHcFuHfCRZSjfEfheNk=':null;
+  const fitBoot=fit?"(()=>{const report=()=>{const body=document.body;const height=Math.ceil(Math.max(body.getBoundingClientRect().bottom+window.scrollY,body.scrollHeight));parent.postMessage({type:'scean:w01-panel-height',height},'*')};if(typeof ResizeObserver==='function')new ResizeObserver(report).observe(document.body);addEventListener('resize',report);document.addEventListener('toggle',report,true);report()})();":'';
+  return '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src '+(fit?"'sha256-"+allowed+"'":"'none'")+'; style-src \'unsafe-inline\'; img-src \'none\'; connect-src \'none\'; font-src \'none\'; base-uri \'none\'; form-action \'none\'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:0;font:18px system-ui;overflow-wrap:anywhere}'+(fit?'body{display:flow-root}':'')+'*{box-sizing:border-box;max-width:100%}[hidden]{display:none!important}progress{width:100%}'+frontend.safeCss+'</style></head><body><div role="status"'+(fit&&projection.freshness==='current'?' hidden':'')+'>'+escapeHtml(authoringInitial?'作者設定初值（非遊玩狀態）':projection.freshness==='current'?'已提交狀態 v'+projection.canonical.version:'資料過期／同步中')+'</div>'+frontend.tree.map(render).join('')+(fit?'<scr'+'ipt>'+fitBoot+'</scr'+'ipt>':'')+'</body></html>';
 }
 
 return {evaluateDisplay,FRONTEND_API,frontendError,escapeHtml,displayValues,renderFrontendDocument};})();
@@ -1129,7 +1134,7 @@ function createReader(actions) {
     if (flowChanged) replace(flow, renderFlow(s, actions));
     // The author's work panel follows the newest committed section only; earlier sections never show it.
     const panelChanged = changed('panel', [s.run.cardFrontend?.status ?? null, s.run.cardFrontend?.projection?.canonical ?? null]);
-    if (panelChanged) { workPanel?.remove(); workPanel = renderWorkPanel(s.run); }
+    if (panelChanged) { workPanel?.releasePanel(); workPanel?.remove(); workPanel = renderWorkPanel(s.run); }
     if ((flowChanged || panelChanged) && workPanel) flow.append(workPanel);
     // World feed: top of the 此刻 column on wide screens, end of the story on narrow ones (CSS picks one).
     const feedChanged = changed('feed', [s.feed?.status, (s.feed?.items ?? []).map(i => i.id)]);
@@ -1139,7 +1144,7 @@ function createReader(actions) {
       replace(preview, savedBody ? h('figure', {class: 'draft-body', 'data-stat-preview': '', 'aria-label': '暫存正文，尚未計入故事'},
         h('figcaption', null, '暫存正文 · 尚未計入故事'), h('div', {class: 'prose'}, proseNodes({body: savedBody}, s.run, {draft: true}))) : null);
     }
-    if (changed('pending', [s.op && {...s.op, stage: null, savedBody: !!savedBody}])) {
+    if (changed('pending', [s.op && {...s.op, stage:s.op.stage==='architect'?'architect':null, savedBody: !!savedBody}])) {
       const [input, status] = s.op ? renderPending(s, actions) : [null, null];
       replace(pendingInput, input); replace(pending, status);
     }
@@ -1174,7 +1179,7 @@ function createReader(actions) {
   pin.addEventListener('click', () => { if (!pinned) return; const note = pinned; pin.hidden = true; pinned = null; document.getSelection()?.removeAllRanges(); void actions.addNote(note); });
   const scrollEnd = () => window.scrollTo({top: document.documentElement.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   const ticker = setInterval(() => { const t = pending.querySelector('.elapsed'); if (t) t.textContent = `${Math.max(0, Math.round((Date.now() - Number(t.dataset.start)) / 1000))} 秒`; }, 1000);
-  return {el,update,scrollEnd,latestBody(){return turnStart(latestBody());},dispose(){hiddenAnchor=null;clearInterval(ticker);composer.dispose();document.removeEventListener('selectionchange',onSelection);document.removeEventListener('visibilitychange',visible);for(const type of ['pointerdown','wheel','keydown','touchstart'])window.removeEventListener(type,interacted,{capture:true});}};
+  return {el,update,scrollEnd,latestBody(){return turnStart(latestBody());},dispose(){hiddenAnchor=null;workPanel?.releasePanel();clearInterval(ticker);composer.dispose();document.removeEventListener('selectionchange',onSelection);document.removeEventListener('visibilitychange',visible);for(const type of ['pointerdown','wheel','keydown','touchstart'])window.removeEventListener(type,interacted,{capture:true});}};
 }
 
 
@@ -1212,6 +1217,8 @@ function renderFlow(s, actions) {
     if (t.changes?.clock?.changed) out.push(h('div', {class: `time-divider${t.changes.clock.dayChanged ? ' is-day' : ''}`, role: 'separator'}, h('span', null, clockText(t.changes.clock.afterLabel))));
   });
   if (!s.turns.length && !s.op) out.push(h('p', {class: 'first-hint'}, '寫下你想說的話或想做的事，故事就會從這裡繼續。'));
+  if(s.run?.backupCapacityUnavailable)out.push(h('p',{class:'notice warn',role:'status'},'目前無法核對備份容量，可在進階工坊檢查匯出狀態。'));
+  if(s.run?.saveCapacityWarning)out.push(h('p',{class:'notice warn',role:'status'},'本局存檔已接近容量上限，可前往進階工坊匯出備份。'));
   if (s.notice) out.push(h('p', {class: 'notice', role: 'status'}, s.notice, h('button', {class: 'link', type: 'button', onclick: () => actions.store.set({notice: null})}, '知道了')));
   return out;
 }
@@ -1220,7 +1227,7 @@ function lastTools(s, {store, ops}) {
   if (s.confirm === 'regenerate') { const note=h('textarea',{rows:3,maxlength:2000,value:s.rewriteNote??'',oninput:e=>store.set({rewriteNote:e.target.value}),placeholder:'例如：讓主角多接一句，其他照舊','aria-label':'本輪修改意見'}); return h('div', {class: 'confirm-row', role: 'group', 'aria-label': '確認重寫'}, h('p', null, '用同一個行動重新寫這一段？新版本保存成功後才會取代目前這段。'), note,
     h('button', {class: 'ghost small', type: 'button', onclick: () => { store.set({confirm: null}); ops.regenerate('',s.rewriteTarget); }}, '用同一行動重抽'),
     h('button', {class: 'primary small', type: 'button', onclick: () => { const guidance=note.value.trim(); if(!guidance){note.focus();return;} store.set({confirm: null}); ops.regenerate(guidance,s.rewriteTarget); }}, '依意見修改'), h('button', {class: 'ghost small', type: 'button', onclick: () => store.set({confirm: null})}, '取消')); }
-  if (s.confirm === 'rollback') return h('div', {class: 'confirm-row', role: 'group', 'aria-label': '確認收回'}, h('p', null, '收回後，這一步的正文、世界變化、時間和記憶會一起撤銷。'),
+  if (s.confirm === 'rollback') return h('div', {class: 'confirm-row', role: 'group', 'aria-label': '確認收回'}, h('p', null, s.run?.architect?.enabled?'收回後，這一步的正文、世界變化、記憶與作者修訂會一起撤銷。':'收回後，這一步的正文、世界變化、時間和記憶會一起撤銷。'),
     h('button', {class: 'danger small', type: 'button', onclick: () => { store.set({confirm: null}); ops.rollback(); }}, '收回'), h('button', {class: 'ghost small', type: 'button', onclick: () => store.set({confirm: null})}, '取消'));
   return h('div', {class: 'turn-tools'}, h('button', {class: 'link', type: 'button', onclick: () => store.set({confirm: 'regenerate',rewriteTarget:s.turns.at(-1)?.commitId,rewriteNote:''})}, '重寫這段'), h('button', {class: 'link', type: 'button', onclick: () => store.set({confirm: 'rollback'})}, '收回這一步'));
 }
@@ -1237,6 +1244,7 @@ function renderPending(s, actions) {
       const at = phaseIndex(op.stage);
       status = h('div', {class: 'status-card tone-busy', role: 'status'},
         op.kind === 'rollback' ? h('strong', {class: 'status-title'}, '正在收回上一步…') : h('ol', {class: 'phases', 'aria-label': '進度'}, PHASES.map((p, i) => h('li', {class: i < at ? 'done' : i === at ? 'now' : ''}, p.label))),
+        op.stage==='architect' ? h('p',{class:'meta'},'導演正在諮詢故事架構師…') : null,
         op.savedBody ? h('p', {class: 'meta'}, '正文已暫存，正在整理世界；完成前不會寫入故事。') : null,
         h('div', {class: 'status-row'},
           op.cancelRefused === 'commit_in_progress' ? h('span', {class: 'meta'}, '已開始保存，來不及取消。') : op.cancelling ? h('span', {class: 'meta'}, '正在取消…') : h('span', {class: 'meta elapsed', 'data-start': String(op.startedAt)}, '0 秒'),
@@ -1284,15 +1292,21 @@ function renderFeed(s, actions, where) {
     h('div', {class: 'interlude-foot'}, items.length > 9 ? h('span', {class: 'meta'}, `還有 ${items.length - 9} 則，打開日曆或論壇查看。`) : h('span'), h('button', {class: 'link', type: 'button', onclick: markAll}, '都看過了')));
 }
 
-// Author panels run in an opaque, script-less sandbox, so their content height cannot be measured.
-// Start at the legacy stage's 460px; the reader can drag it, and the height is kept for this session.
-let panelHeight = 460;
+// Authored HTML remains in an opaque sandbox. CSP admits only the bundled static
+// height reporter, never author code. Accept only the current frame's numeric height.
 function renderWorkPanel(run) {
   if (run.cardFrontend?.status !== 'ready') return null;
-  let frame; try { frame = h('iframe', {class: 'card-panel', title: '作品面板（作者製作，唯讀）', sandbox: '', referrerpolicy: 'no-referrer', srcdoc: renderFrontendDocument(run.cardFrontend.frontend, {...run.cardFrontend.projection, freshness: 'current'})}); } catch { return null; }
-  const box = h('div', {class: 'panel-frame', style: `height:${panelHeight}px`}, frame);
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { const hgt = Math.round(box.getBoundingClientRect().height); if (hgt > 120) panelHeight = hgt; }).observe(box);
-  return h('section', {class: 'work-panel', 'aria-label': '作品面板'}, h('p', {class: 'eyebrow'}, '作品面板 · 目前狀態'), box, h('p', {class: 'meta panel-hint'}, '由作者製作，唯讀。可拖曳右下角調整高度。'));
+  let frame; try { frame = h('iframe', {class: 'card-panel', title: '作品面板（作者製作，唯讀）', sandbox: 'allow-scripts', referrerpolicy: 'no-referrer', srcdoc: renderFrontendDocument(run.cardFrontend.frontend, {...run.cardFrontend.projection, freshness: 'current'}, {fit:true})}); } catch { return null; }
+  const box = h('div', {class: 'panel-frame', style: 'height:302px'}, frame);
+  const receive = e => {
+    if (!box.isConnected || !frame.contentWindow || e.source !== frame.contentWindow || e.origin !== 'null' || e.data?.type !== 'scean:w01-panel-height') return;
+    const height=e.data.height;
+    if (Number.isInteger(height) && height > 0 && height < 1000000) box.style.height = Math.max(42,Math.min(1600,height+2))+'px';
+  };
+  window.addEventListener('message',receive);
+  const section=h('section', {class: 'work-panel', 'aria-label': '作品面板'}, h('p', {class: 'eyebrow'}, '作品面板 · 目前狀態'), box, h('p', {class: 'meta panel-hint'}, '由作者製作，唯讀。高度隨內容調整。'));
+  section.releasePanel=()=>window.removeEventListener('message',receive);
+  return section;
 }
 
 function renderMargin(s, actions) {
@@ -1307,6 +1321,7 @@ function renderMargin(s, actions) {
   ];
 }
 
+/* CHAPTER_SETTLEMENT_UI */
 /* PLOT_COMPASS_UI */
 function createComposer(actions) {
   const {store, ops, call} = actions;
@@ -1316,7 +1331,9 @@ function createComposer(actions) {
   const attached = h('span', {class: 'attached', hidden: true}), hint = h('span', {class: 'composer-hint'}, 'Ctrl + Enter 送出');
   const tray = h('div', {class: 'tray', hidden: true}), blocked = h('p', {class: 'composer-blocked', hidden: true});
   const latestBtn=h('button',{class:'tool latest-body',type:'button','aria-label':'回到最新回合開頭（含你的輸入）',title:'回到最新正文開頭',onclick:()=>actions.latestBody()},'正文開頭 ↑');
-  const form = h('form', {class: 'composer'}, tray, blocked, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, waitBtn, latestBtn, ideasBtn, attached, hint));
+  const chapterStatus=h('section',{class:'composer-blocked',hidden:true});
+  const updateChapter=mountChapterSettlement(chapterStatus,{onRetry:()=>actions.retryChapterSettlement()});
+  const form = h('form', {class: 'composer'}, tray, blocked, chapterStatus, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, waitBtn, latestBtn, ideasBtn, attached, hint));
   const compass=mountCompass({document,composerElement:form,actionsElement:form.querySelector('.composer-tools'),triggerClass:'tool',topSelector:'.stage-bar',
     request:(action,payload,signal)=>call(action,payload,{signal,timeout:action==='compassGenerate'?180000:15000}),
     getContext:()=>{const s=store.get();return s.run?{...s.run,runId:s.runId,head:s.run.head??s.run.lastTurn?.commitId??null,disabled:!!s.op}:null;}});
@@ -1375,7 +1392,8 @@ function createComposer(actions) {
     update(s) {
       if (s.draft !== lastDraft && s.draft !== input.value) { input.value = s.draft; autosize(); }
       lastDraft = s.draft;
-      const busy = !!s.op || !s.run; input.disabled = busy; ideasBtn.disabled = busy; waitBtn.disabled = busy || !s.run?.timeControls && !Object.keys(s.run?.state?.world ?? {}).length;
+      const busy = !!s.op || !s.run || s.run.chapterSettlement?.blocked===true; input.disabled = busy;
+      updateChapter(s.run?.chapterSettlement,s.run?.snapshot?.characters,s.runId); ideasBtn.disabled = busy; waitBtn.disabled = busy || !s.run?.timeControls && !Object.keys(s.run?.state?.world ?? {}).length;
       send.disabled = busy || !input.value.trim();
       latestBtn.disabled=!s.op?.savedBody&&!s.turns.some(t=>t.body?.trim());
       blocked.hidden = !s.op; blocked.textContent = s.op?.phase === 'running' ? '這一輪處理中。' : '請先處理上面這一輪，再寫下一個行動。';
@@ -1504,7 +1522,60 @@ function renderSheet(s, actions) {
 }
 
 // Settings are owned by the same Stage v2 sheet module as the button.
-async function openRuntimeSettings(run,lastTurn) {
+function openArchitectWorkspace(run,actions) {
+  if(!run?.architect?.enabled||document.querySelector('#architect-owner-view'))return;
+  const opener=document.activeElement,dialog=document.createElement('dialog');
+  dialog.id='architect-owner-view';dialog.setAttribute('aria-label','幕後創作（含劇透）');
+  dialog.style.cssText='width:min(94vw,40rem);max-height:85dvh;overflow:auto;padding:1rem;background:Canvas;color:CanvasText';
+  const add=(tag,text,parent=dialog)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;parent.append(el);return el;};
+  const button=(label,fn,parent)=>{const el=add('button',label,parent);el.type='button';el.onclick=fn;return el;};
+  add('h2','幕後創作');add('p','本局已啟用故事架構師。導演可以按需諮詢。');
+  const tabs=add('nav'),output=add('section');output.setAttribute('aria-live','polite');
+  const focused=()=>{const current=actions.store.get();return current.screen==='reader'&&current.runId===run.runId&&current.run?.snapshot?.hash===run.snapshot.hash&&current.run?.version===run.version;};
+  const unsubscribe=actions.store.subscribe(()=>{if(!focused()&&dialog.open)dialog.close();});
+  let ticket=0;
+  dialog.addEventListener('close',()=>{++ticket;unsubscribe();dialog.remove();opener?.focus?.();},{once:true});
+  button('關閉',()=>dialog.close(),dialog);
+  const labels={brief:'創作綱領',records:'作者資料',revisions:'修訂與來源',attempts:'回合與諮詢',consultations:'諮詢紀錄',conditions:'世界現況選材',capacity:'存檔容量'};
+  const kinds={worldbook:'世界書',knowledge:'角色知識',rule:'裁定規則',truth:'幕後真相',possibility:'未定構想',note:'作者筆記',brief:'創作綱領'};
+  const statuses={archived_attempt:'封存的嘗試',active:'有效',inactive:'已停用',withdrawn:'已撤回',committed:'已提交',retired:'已退役',completed:'已完成',pending:'進行中',failed:'失敗',adopted:'舊版已採用',staged:'本輪暫存',unavailable:'無法回覆'};
+  function paragraph(text){const el=add('p',text,output);el.style.whiteSpace='pre-wrap';el.style.overflowWrap='anywhere';}
+  async function show(section,offset=0,attemptId){
+    const id=++ticket;output.replaceChildren();paragraph('讀取中…');
+    try{
+      const data=await actions.call('architectRead',{runId:run.runId,expectedSnapshotHash:run.snapshot.hash,expectedVersion:run.version,
+        expectedLifecycleRevision:run.lifecycleRevision??0,acknowledgement:'read-architect-workspace',section,offset,...(attemptId?{attemptId}:{})});
+      if(!dialog.open||id!==ticket||!focused())return;
+      output.replaceChildren();add('h3',labels[section],output);
+      if(section==='brief'){paragraph('第 '+data.briefRevision+' 版');paragraph(data.brief);add('h4','原始委託',output);paragraph(data.commission);if(data.locks.length){add('h4','鎖定要求',output);data.locks.forEach(paragraph);}}
+      if(section==='capacity'){
+        paragraph('存檔 '+(data.bytes==null?'未計算':(data.bytes/1048576).toFixed(2))+' / '+(data.limits.bytes/1048576).toFixed(0)+' MiB');
+        paragraph('資料節點 '+(data.nodes??'未計算')+' / '+data.limits.nodes+'；已提交 '+data.turns+' 回合，已退役 '+data.retired+' 筆，提交回執 '+data.receipts+' 筆。');
+        if(data.near.length)paragraph('存檔已接近容量上限，請到進階工坊匯出備份。');
+      }
+      if(section==='consultations'){
+        for(const c of data.calls){paragraph([statuses[c.status]??c.status,c.model??c.selection.model,c.startedAt,c.finishedAt,c.error].filter(Boolean).join(' · '));paragraph('用量 '+JSON.stringify(c.usage));}
+        const staged=data.staged??data.adopted??[]; if(staged.length)paragraph('本輪作者變更 '+staged.map(c=>c.id).join('、'));
+        if(data.ruleHandoff.length)paragraph('凍結正文的裁定規則 '+data.ruleHandoff.map(row=>row.title??row.id??row.ref).join('、'));
+        if(data.independentStatRequest.policy)paragraph('PostStat 依明示設定獨立派送同型模型。路由來源 '+data.independentStatRequest.selectionSource+'，正文指紋 '+data.independentStatRequest.bodyHash);
+      }
+      for(const row of data.items??[]){
+        if(section==='records'){add('h4',row.title??row.id,output);paragraph([kinds[row.kind]??row.kind,'v'+row.revision,statuses[row.status]??row.status,row.characterId].filter(Boolean).join(' · '));paragraph(row.text);}
+        if(section==='attempts'){add('h4',row.turn?'第 '+row.turn+' 回合':row.requestId??row.attemptId,output);paragraph(statuses[row.status]??row.status);for(const sub of ['consultations','conditions'])button(labels[sub],()=>show(sub,0,row.attemptId),output);}
+        if(section==='revisions'){add('h4',row.commitId,output);paragraph(statuses[row.status]??row.status);for(const c of row.changes)paragraph([c.action,c.id,'v'+c.expectedRevision+' → v'+(c.expectedRevision+1),c.reason].filter(Boolean).join(' · '));}
+        if(section==='consultations'){add('h4',row.name==='adopt_architect'?'採用作者提案':'導演諮詢',output);paragraph([statuses[row.status]??row.status,row.question,row.proposalId,row.reply?.operationId,row.reply?.status,row.reply?.advice,row.reply?.proposalId,row.stopReason,row.error??row.reply?.code].filter(Boolean).join('\n'));}
+        if(section==='conditions')paragraph([row.stableId??row.ref,row.condition?.groupId,row.condition?.reason??row.reason,'v'+(row.revision??1)].filter(Boolean).join(' · '));
+      }
+      if(data.items&&!data.items.length)paragraph('此頁尚無紀錄。');
+      if(data.offset>0)button('回到第一頁',()=>show(section,0,attemptId),output);
+      if(data.nextOffset!=null)button('下一頁',()=>show(section,data.nextOffset,attemptId),output);
+    }catch(error){if(dialog.open&&id===ticket){output.replaceChildren();paragraph(error.code==='READER_SOURCE_CHANGED'?'演出版本已變更，請關閉後再開啟。':'無法讀取幕後資料。'+(error.code??''));}}
+  }
+  for(const section of ['brief','records','revisions','attempts','capacity'])button(labels[section],()=>show(section),tabs);
+  document.body.append(dialog);dialog.showModal();void show('brief');
+}
+
+async function openRuntimeSettings(run,lastTurn,actions) {
   const api=globalThis.__SCEAN_NATIVE__?.request;
   if(!run?.runId || !api || document.querySelector('#stage-runtime-settings')) return;
   const dialog=document.createElement('dialog'); dialog.id='stage-runtime-settings';
@@ -1522,11 +1593,21 @@ async function openRuntimeSettings(run,lastTurn) {
       const value=lastTurn[key]; add('p',label+'：'+(value==null?'未觀測':((value-lastTurn.sentAt)/1000).toFixed(2)+' 秒'),log);
     }
   }
+  const budget=run.architect?.enabled?add('fieldset'):null;
+  let consultLimit,timeoutSeconds,readLimit;
+  if(budget){
+    add('legend','故事架構師諮詢',budget);
+    const number=(label,min,max)=>{const input=add('input',undefined,add('label',label+' ',budget));input.type='number';input.min=min;input.max=max;input.step='1';input.required=true;input.style.width='5rem';return input;};
+    consultLimit=number('每輪最多次數',1,8);timeoutSeconds=number('每次期限（秒）',1,600);readLimit=number('每次諮詢最多查詢資料次數',1,12);
+    add('p','指定獨立供應商後，該供應商可收到本局的作者資料、相關角色知識與當輪諮詢。',budget);
+  }
   const msg=add('p','正在讀取…'), save=add('button','儲存'), exit=add('button','關閉');
   for(const el of [role,model,effort,policy])el.parentElement.style.display='block';
-  document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>dialog.remove(),{once:true});exit.onclick=()=>dialog.close();
+  const current=()=>!actions||actions.store.get().run?.runId===run.runId&&actions.store.get().run?.snapshot?.hash===run.snapshot?.hash;
+  const unsubscribe=actions?.store.subscribe(()=>{if(!current()&&dialog.open)dialog.close();});
+  document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{unsubscribe?.();dialog.remove();},{once:true});exit.onclick=()=>dialog.close();
   let snapshot,catalog,loading=0; save.disabled=true;
-  const labels={director:'導演',writer:'Writer',character:'角色',stat:'PostStat',adjudicator:'裁定',summary:'章節摘要',calendar:'日曆',forum:'論壇',ideas:'靈感'};
+  const labels={architect:'故事架構師',director:'導演',writer:'Writer',character:'角色',stat:'PostStat',adjudicator:'裁定',summary:'章節摘要',calendar:'日曆',forum:'論壇',ideas:'靈感'};
   const pair=x=>JSON.stringify([x.provider,x.model]);
   async function refreshEfforts(existing) {
     const ticket=++loading;save.disabled=true;effort.replaceChildren();
@@ -1550,15 +1631,19 @@ async function openRuntimeSettings(run,lastTurn) {
   try{
     [catalog,snapshot]=await Promise.all([api('agentModelCatalog',{}),api('agentModels',{runId:run.runId})]);
     if(!dialog.open)return;
-    for(const r of catalog.roles)opt(role,r,labels[r]??r);
+    for(const r of catalog.roles)if(r!=='architect'||run.architect?.enabled)opt(role,r,labels[r]??r);
     opt(model,'','繼承設定');for(const p of catalog.providers)for(const m of p.models)opt(model,JSON.stringify([p.id,m.id]),p.name+' / '+m.name);
     policy.value=snapshot.settings.settlementMode??'legacy';
+    if(budget){consultLimit.value=snapshot.architectPolicy.maxConsultations;timeoutSeconds.value=snapshot.architectPolicy.timeoutMs/1000;readLimit.value=snapshot.architectPolicy.maxReadCalls;}
     role.onchange=roleChanged;model.onchange=()=>refreshEfforts();await roleChanged();
-    save.onclick=async()=>{save.disabled=true;
+    save.onclick=async()=>{if(!current()){dialog.close();return;}save.disabled=true;
       try{
+        if(budget&&(!consultLimit.reportValidity()||!timeoutSeconds.reportValidity()||!readLimit.reportValidity())){save.disabled=false;return;}
+        const bounds=budget?{maxConsultations:Number(consultLimit.value),timeoutMs:Number(timeoutSeconds.value)*1000,maxReadCalls:Number(readLimit.value)}:null;
+        const changed=bounds&&(bounds.maxConsultations!==snapshot.architectPolicy.maxConsultations||bounds.timeoutMs!==snapshot.architectPolicy.timeoutMs||bounds.maxReadCalls!==snapshot.architectPolicy.maxReadCalls);
         const roles={...snapshot.settings.roles};const r=role.value;
         if(model.value){const [provider,id]=JSON.parse(model.value);roles[r]={provider,model:id,...(effort.value?{reasoningEffort:effort.value}:{})};}else roles[r]=null;
-        snapshot=await api('agentModelsSave',{runId:run.runId,roles,settlementMode:policy.value,expectedRevision:snapshot.settings.revision,operationId:crypto.randomUUID()});
+        snapshot=await api('agentModelsSave',{runId:run.runId,roles,...(changed?{architectPolicy:bounds}:{}),settlementMode:policy.value,expectedRevision:snapshot.settings.revision,operationId:crypto.randomUUID()});
         msg.textContent='已儲存。新回合將使用這項設定。';save.disabled=false;
       }catch{msg.textContent='儲存失敗。請關閉後重新讀取設定。';}
     };
@@ -1813,7 +1898,8 @@ const SHEETS = {
     const item = (label, note, fn) => h('li', null, h('button', {class: 'menu-row', type: 'button', onclick: fn}, h('span', null, h('strong', null, label), note ? h('small', null, note) : null), h('span', {'aria-hidden': 'true'}, '›')));
     const run = s.run;
     return {title: run?.snapshot?.card?.name ?? '舞台', sub: run?.playerIdentity?.name ? `${run.playerIdentity.name} 的故事` : null, body: h('ul', {class: 'menu'},
-      item('Agent 與結算設定', null, () => openRuntimeSettings(run,s.lastTurnPerformance)),
+      run?.architect?.enabled ? item('幕後創作（含劇透）', '檢視本局的創作綱領、諮詢與修訂', () => openArchitectWorkspace(run,actions)) : null,
+      item('Agent 與結算設定', null, () => openRuntimeSettings(run,s.lastTurnPerformance,actions)),
       item('查書與靈感', null, () => openSceanReferenceSettings(run)),
       item('此刻', clockText(run?.storyClockLabel), () => actions.sheet('now')),
       item('角色', (run?.snapshot?.characters ?? []).map(c => c.name).join('、'), () => actions.sheet('cast')),
@@ -1836,7 +1922,7 @@ const SHEETS = {
 };
 
 return {renderSheet};})();
-const m0=(()=>{const {h, replace, createStore, createTransport, friendly, sleep}=m1;
+const m0=(()=>{const {h, replace, createStore, createTransport, friendly, sleep, uuid}=m1;
 const {createOperations}=m2;
 const {renderShelf}=m3;
 const {createReader}=m6;
@@ -1893,7 +1979,19 @@ const ops = createOperations({store,call,reload,onRunUnavailable:()=>{void actio
 
 /* RUN_RECYCLE_NEXT */
 const recycle=createRunRecycle({h,call,store,scopeKey:()=>{const c=store.get().context?.cardScope;return JSON.stringify([c?.provider,c?.cardId,c?.authoringSessionId]);},onChanged:async value=>{if(value.runId===store.get().runId){await actions.home();}else await loadShelf();store.set({notice:value.status==='trashed'?'演出已移入回收區，進度保留。':'演出已恢復，可從書架繼續。'});}});
+let sizeChange = 0, sizePending = 0;
 const actions = {
+  async retryChapterSettlement(){
+    const state=store.get(),epoch=selectionEpoch;
+    if(!state.run?.chapterSettlement?.retryable)return;
+    const updated=await call('chapterSettlementRetry',{runId:state.runId,operationId:uuid(),expectedLifecycleRevision:state.run.lifecycleRevision??0,...(state.viewerId?{viewerId:state.viewerId}:{})});
+    if(epoch===selectionEpoch){if(updated?.blocked!==undefined)store.set(s=>({...s,run:{...s.run,chapterSettlement:updated}}));else await actions.refreshChapterSettlement();}
+  },
+  async refreshChapterSettlement(){
+    const s=store.get(),epoch=selectionEpoch;if(!s.runId||!s.run?.chapterSettlement?.required)return;
+    const result=await call('chapterSettlementStatus',{runId:s.runId});
+    if(epoch===selectionEpoch&&store.get().runId===s.runId&&JSON.stringify(store.get().run?.chapterSettlement)!==JSON.stringify(result))store.set(x=>({...x,run:{...x.run,chapterSettlement:result}}));
+  },
   recycleRun(row){const r=store.get().run;recycle.confirm(row.runId===r?.runId?{...row,title:r.snapshot?.card?.name,playerName:r.playerIdentity?.name,revision:r.snapshot?.revision,turnCount:r.turnCount}:row,'runTrash');},
   recycleBin(){void recycle.show();},
   async home() { recycle.reset();selectionEpoch++; ops.stop(); store.set({screen: 'shelf', runId: null, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null}); await loadShelf().catch(error => store.set({error})); },
@@ -1917,7 +2015,17 @@ const actions = {
   nav(screen) { return call('native.navigate', {screen}).catch(error => store.set({notice: friendly(error)})); },
   sheet(kind, arg) { store.set({sheet: {kind, arg}, sheetData: null}); },
   closeSheet() { store.set({sheet: null, sheetData: null}); },
-  setPref(key, value) { store.set(s => ({...s, prefs: {...s.prefs, [key]: value}})); },
+  setPref(key, value) {
+    store.set(s => ({...s, prefs: {...s.prefs, [key]: value}}));
+    if (key !== 'size' || !native) return;
+    const change = ++sizeChange; sizePending = change;
+    const unavailable = () => {
+      if (change === sizeChange) store.set({notice: '這次字級只在目前頁面生效，無法儲存。'});
+    };
+    void call('native.presentationSizeSave', {readingSize: value})
+      .then(result => { if (result?.persistence !== 'saved') unavailable(); }, unavailable)
+      .finally(() => { if (sizePending === change) sizePending = 0; });
+  },
   async startScript(script) {
     store.set({notice: '正在準備開場…'});
     try {
@@ -1968,7 +2076,9 @@ function mount() {
   app.append(screen, sheetHost, live);
   let lifecyclePolling=false;
   const checkLifecycle=async()=>{if(lifecyclePolling||document.visibilityState!=='visible')return;lifecyclePolling=true;const epoch=selectionEpoch;try{const state=store.get();if(state.screen==='shelf'){await loadShelf();}else if(state.run){const value=await call('runLifecycleStatus',{runId:state.runId});if(epoch===selectionEpoch&&(value.status!=='active'||value.lifecycleRevision!==(state.run.lifecycleRevision??0))){await actions.home();store.set({notice:'這場演出的回收狀態已改變，請重新選擇。'});}}}catch{}finally{lifecyclePolling=false;}};
-  setInterval(checkLifecycle,2000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void checkLifecycle();});
+  setInterval(checkLifecycle,2000);
+  let settlementPolling=false;
+  setInterval(async()=>{if(settlementPolling||document.visibilityState!=='visible')return;settlementPolling=true;try{await actions.refreshChapterSettlement();}catch{}finally{settlementPolling=false;}},2200);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void checkLifecycle();});
   let lastFlash = 0, feedVersion = null, lastSheetView = null, readingY = null;
   setInterval(() => { const s = store.get(); if (s.screen === 'reader' && s.runId && document.visibilityState === 'visible' && !s.op) void actions.loadFeed(); }, 45000);
   // A shelf shown without a card scope (Studio still starting, or a record being re-created) heals itself.
@@ -2010,7 +2120,11 @@ function mount() {
 }
 
 mount();
-native?.onPresentation?.(p => store.set(s => ({...s, prefs: {...s.prefs, dark: p.dark === true}})));
+native?.onPresentation?.(p => {
+  const size = p.preferences?.readingSize;
+  store.set(s => ({...s, prefs: {...s.prefs, dark: p.dark === true,
+    ...(!sizePending && ['normal', 'large'].includes(size) ? {size} : {})}}));
+});
 native?.onSelect?.(selection => { if (selection?.runId) void actions.open(selection.runId); else void actions.home(); });
 void (async () => {
   const boot = await call('native.bootstrap').catch(() => null);

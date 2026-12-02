@@ -40,4 +40,4 @@ export class ScriptStore extends DurableStore {
   }
 }
 
-export function scriptSummary(row){return {scriptId:row.scriptId,scriptHash:row.scriptHash,title:String(row.snapshot.card?.data?.name??row.snapshot.card?.name??row.snapshot.cardId).slice(0,500),cardId:row.snapshot.cardId,revision:row.snapshot.revision,sourceSessionId:row.sourceSessionId,createdAt:row.createdAt,review:{status:typeof row.review?.status==='string'?row.review.status:'not_recorded'},receipt:{status:'committed',requestId:row.requestId,scriptId:row.scriptId,scriptHash:row.scriptHash}};}
+export function scriptSummary(row){return {...(row.snapshot.authorBaseline?{architectEnabled:true}:{}),scriptId:row.scriptId,scriptHash:row.scriptHash,title:String(row.snapshot.card?.data?.name??row.snapshot.card?.name??row.snapshot.cardId).slice(0,500),cardId:row.snapshot.cardId,revision:row.snapshot.revision,sourceSessionId:row.sourceSessionId,createdAt:row.createdAt,review:{status:typeof row.review?.status==='string'?row.review.status:'not_recorded'},receipt:{status:'committed',requestId:row.requestId,scriptId:row.scriptId,scriptHash:row.scriptHash}};}

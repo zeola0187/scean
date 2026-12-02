@@ -18,6 +18,9 @@ ACL 在 embedding、DF/BM25、RRF、rerank 之前；owner 只能讀有權記錄�
 
 Blueprint：schemaVersion:1,id,version 正整數,extensionPolicy:allow|deny,variables[]（最多300）。每個變數為 key/displayName/scope/category/type/visibility；character scope 另有 characterId。category 限 locations/tasks/resources/equipment/time/effects/facts；type 限 number/string/boolean/enum/json；visibility=public|restricted。number 可 min/max/unit；enum 用 enumValues；json 可 requiredFields。readOnly 禁止變更；derivedDescription 是說明，不執行公式。
 
+> 時間欄不是普通變數分類：目前第幾天、時段只讀 Host 的 world.time.current；不要把它們存進 InitialState。真正期限／計時使用 temporalKind（duration、deadline、timer）；只供面板顯示的普通計數用 tasks 或 facts。開場、初始值和面板一致，不代表符合開演契約。
+
+
 InitialState：schemaVersion:1,blueprintId,blueprintVersion,values:[{scope,category,key,value,source:{id,version},characterId?}]。不在此塞 visibility；由 Blueprint 決定落點。world restricted 值物化為 {visibility:'private',value}；character restricted 位於 characters[id].private。缺值保持未知，0、false 是已知。初值來源 receipt 不等於已發生事件。
 
 Post-Stat contractVersion:2,stateChanges:[],memories:[],playerHistory?。每個 change 為 scope/category/key/operation(set|remove)，set 有 value；world 禁 characterId/visibility；character 要合法 NPC characterId 與 public|private visibility。現有 Engine 以 publicView:true 驗證；不能由公開 Post-Stat 更新 private。完整 key 替換，json/task 不深合併；tasks 至少 status 非空、assignees 合法 NPC 或 player、progress 0..100。Blueprint 型別範圍、readOnly、extensionPolicy 與 private 目標一起檢查。

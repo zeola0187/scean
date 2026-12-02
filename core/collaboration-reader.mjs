@@ -61,8 +61,12 @@ function recordsFor(run,attempt,canonical){
  else records.push({id:'preparation',kind:'data_reference',title:'公開資料參考',status:attempt.status==='pending'?'source_pending':'not_recorded',note:'此來源尚未保存或舊版未記錄。'});
  const tools=Array.isArray(attempt.tools)?attempt.tools:[];
  records.push({id:'director-tools',kind:'tools_status',title:'Director 主動工具',status:tools.length?'recorded':attempt.directorComplete===true?'not_called':attempt.status==='pending'?'source_pending':'not_recorded',note:tools.length?'以下依實際已保存工具往返列出。':attempt.directorComplete===true?'本輪 Director 已完成，未主動呼叫工具。':'尚未保存工具往返；不能據此斷言沒有呼叫。'});
- for(const [i,t]of tools.entries())records.push(evidenceRecord(t,i,writer,handoff));
- const h=publicHandoff(handoff),delivered=publicHandoff(writer?.prompt?.input?.directorHandoff);
+ const hasAuthor=!!run.snapshot?.authorBaseline;
+ for(const [i,t]of tools.entries()){
+  if(hasAuthor)records.push({id:'tool:'+t.id,kind:t.name,title:t.name,status:t.status??'not_recorded',note:'詳細諮詢內容可在幕後檢視。'});
+  else records.push(evidenceRecord(t,i,writer,handoff));
+ }
+ const h=hasAuthor?null:publicHandoff(handoff),delivered=hasAuthor?null:publicHandoff(writer?.prompt?.input?.directorHandoff);
  records.push({id:'director-handoff',kind:'handoff',title:'Director 公開交接',status:h?'completed':attempt.status==='pending'?'source_pending':'not_recorded',...(h?{answer:fmt(h)}:{}),deliveryStatus:delivered?(writer.status==='completed'?'saved_packet_with_completed_model_result':'assembled_delivery_unconfirmed'):'not_recorded',note:'交接與來源引用不等於語義採納；不包含完整 Prompt、Preset 或文風。'});
  if(writer){records.push({id:'writer',kind:'writer',title:'Writer 候選與正文',status:writer.status??'not_recorded',canonicalStatus:canonical.status,note:canonical.status==='committed'?'僅正式 commit 的最終正文是事件來源。':canonical.status==='retired'?'此結果已回滾或被替換，不是目前正式歷史。':'候選尚未成為正式正文；沒有在此複製原始模型全文。',...(canonical.commitId?{commitId:canonical.commitId}:{} )});}
  else for(const [i,s]of stages.entries())if(['draft','prose'].includes(s.stage))records.push({id:'legacy-stage:'+i,kind:s.stage,title:s.stage==='draft'?'舊流程 Draft':'舊流程 Prose',status:s.status??'not_recorded',note:'按實際保存階段顯示；沒有補造 Single Writer 交接。'});

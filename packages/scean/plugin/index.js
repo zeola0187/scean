@@ -32,7 +32,7 @@ export async function apply(ctx,config={}){
   const store=new DurableStore({root:join(dataRoot,'store')});
   const modelRouting=new AgentModelRouting({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,store,config,chapterSelection:async()=>{const status=await chapterConfiguration.settings.status({transport:false});return {...status.settings.rerank,revision:status.revision};}});
   ctx.on('llm/adapters-updated',()=>{modelRouting.epoch++;});
-  const model=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,routing:modelRouting,usageLedger,selection:config.modelSelection,stageSelections:config.stageModelSelections,maxTokens:config.maxTokens,stageMaxTokens:config.stageMaxTokens,timeoutMs:config.timeoutMs,stageTimeoutMs:{writer:300000},technicalRetries:config.technicalRetries});
+  const model=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,routing:modelRouting,usageLedger,selection:config.modelSelection,stageSelections:config.stageModelSelections,maxTokens:config.maxTokens,stageMaxTokens:config.stageMaxTokens,timeoutMs:config.timeoutMs,stageTimeoutMs:{writer:300000},technicalRetries:config.technicalRetries,promptCachePrefixRoute:config.promptCachePrefixRoute});
   if(config.enableExistingEmbedding===true){
     try{
       const rawEmbed=createOpenRouterEmbedding({usageLedger,caseId:'native-scean-embedding'});
@@ -46,7 +46,7 @@ export async function apply(ctx,config={}){
   chapterConfiguration=createChapterConfiguration({ctx,config,dataRoot,usageLedger,legacyNativeModel:model,modelRouting});
   const ideaModel=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,usageLedger,selection:config.modelSelection,maxTokens:4996,timeoutMs:60000,technicalRetries:0});
   const inspiration=new StageInspiration({store,provider:nativeInspirationProviders({generate:request=>ideaModel.generate({stage:'inspiration',...request})}),topicForRun:inspirationTopic,timeoutMs:85000});
-  const engine=new SceanEngine({store,model,memory,inspiration,directorWorldbookLookup:({run})=>inspiration.loreEnabled(run.runId),recentWindow:config.recentWindow??6});
+  const engine=new SceanEngine({store,model,memory,inspiration,allowIndependentStatRequestOnSameModel:config.allowIndependentStatRequestOnSameModel===true,directorWorldbookLookup:({run})=>inspiration.loreEnabled(run.runId),recentWindow:config.recentWindow??6});
   host=await new SceanHost({engine,modelRouting,root:join(dataRoot,'host'),summaryEnabled:config.summaryEnabled===true,chapterModelsEnabled:config.chapterModelsEnabled===true,chapterRetrievalEnabled:config.chapterRetrievalEnabled===true,
     chapterProviderSettings:chapterConfiguration.settings,chapterRuntimeFactory:chapterConfiguration.runtimeFactory,onChapterConfigurationChanged:()=>status('ready'),maxConcurrentOperations:config.maxConcurrentOperations??4}).init();
   // Credentials may become ready after this independently useful RP service.

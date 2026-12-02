@@ -2,7 +2,7 @@
 name: scean-frontend-authoring
 description: 依 SCEAN W01 實作製作及維護卡片的 HTML/CSS 動態前端，使用公開 Blueprint 綁定、顯示條件與 Host 衍生事實，透過 Card Studio 驗證、預覽、保存及讀回。適用前端製作要求；不負責角色創作方法或整體相容性稽核。
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
   runtime-profile: "scean-html-bindings-v1"
 ---
 
@@ -19,6 +19,9 @@ metadata:
 世界書內容及 selector 編輯由 `scean-worldbook-authoring` 處理，角色語氣與敘事 Prompt 由 `scean-dialogue-authoring` 處理；畫面文字或 Host 規則描述不取代這兩種設計。需要它們時才載入，不為做前端重寫作品內容。
 
 ## 製作與保存
+
+**新面板預設滿版。** 主外框的背景貼齊可用框寬，使用單一主要容器（例如 `width:100%;margin:0`）；不要用固定寬度、主外框的 `max-width` 或居中的外留白把整張面板縮小。留白放在容器內部，窄螢幕自然換行，內容高度隨內容，不撐高到視窗底部。Card Studio 在首次驗證、預覽與保存時為新面板加上可由作者覆寫的頁面零邊距／內距預設。使用者若指定留白，依其要求；局部修訂已有面板時，不順便重排原布局。滿版指填滿面板內框，不是跳出舞台、隱藏平台狀態或取消聊天欄的頁面留白。沒有畫面可看的話，不宣稱已視覺驗收。
+
 
 4. 把需求分成正式 State 值、純顯示條件、Host 衍生事實及無動態資料的裝飾。先決定作者真正要儲存的世界事實，再綁定其公開值。不要為一盞燈另造一份可寫入的世界 State；不要把「顯示」誤作「事件已發生」。需要 Writer 共享的公開確定性規則使用獨立 `derivedFacts`，明確決定 `provideToWriter`。
 5. 建立符合 profile 的前端 JSON：`schemaVersion`、`id`、`runtime`、`html`、`css`、`bindings`、`conditions`、`capabilities`，需要時加 `derivedBindings`。不手工補造 hash。按契約使用文字、布林狀態、條件顯示或進度條；缺值、不可取得及過期資料都要保留可辨識狀態。

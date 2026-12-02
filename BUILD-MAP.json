@@ -47,6 +47,10 @@
       "source": "adapters/store.mjs"
     },
     {
+      "path": "packages/scean/adapters/usage-details.mjs",
+      "source": "adapters/usage-details.mjs"
+    },
+    {
       "path": "packages/scean/authoring/NOTICE.md",
       "source": "authoring/NOTICE.md"
     },
@@ -75,6 +79,22 @@
       "source": "authoring/skills/scean-compatibility-audit/references/tool-and-results.md"
     },
     {
+      "source": "core/ambient-forum.mjs",
+      "path": "packages/scean/core/ambient-forum.mjs"
+    },
+    {
+      "path": "packages/scean/core/architect-consult.mjs",
+      "source": "core/architect-consult.mjs"
+    },
+    {
+      "path": "packages/scean/core/author-workspace.mjs",
+      "source": "core/author-workspace.mjs"
+    },
+    {
+      "path": "packages/scean/core/author-worldbook.mjs",
+      "source": "core/author-worldbook.mjs"
+    },
+    {
       "path": "packages/scean/core/banlist.mjs",
       "source": "core/banlist.mjs"
     },
@@ -85,6 +105,10 @@
     {
       "path": "packages/scean/core/chapter-recall.mjs",
       "source": "core/chapter-recall.mjs"
+    },
+    {
+      "path": "packages/scean/core/chapter-settlement.mjs",
+      "source": "core/chapter-settlement.mjs"
     },
     {
       "path": "packages/scean/core/chapter-summary.mjs",
@@ -99,8 +123,20 @@
       "source": "core/character-advice.mjs"
     },
     {
+      "path": "packages/scean/core/character-portrayal.mjs",
+      "source": "core/character-portrayal.mjs"
+    },
+    {
+      "path": "packages/scean/core/character-recall.mjs",
+      "source": "core/character-recall.mjs"
+    },
+    {
       "path": "packages/scean/core/character-sources.mjs",
       "source": "core/character-sources.mjs"
+    },
+    {
+      "path": "packages/scean/core/character-workspace.mjs",
+      "source": "core/character-workspace.mjs"
     },
     {
       "path": "packages/scean/core/collaboration-reader.mjs",
@@ -113,6 +149,14 @@
     {
       "path": "packages/scean/core/context-budget.mjs",
       "source": "core/context-budget.mjs"
+    },
+    {
+      "path": "packages/scean/core/context-capacity-diagnostics.mjs",
+      "source": "core/context-capacity-diagnostics.mjs"
+    },
+    {
+      "path": "packages/scean/core/context-dedup.mjs",
+      "source": "core/context-dedup.mjs"
     },
     {
       "path": "packages/scean/core/contracts.mjs",
@@ -139,6 +183,14 @@
       "source": "core/engine.mjs"
     },
     {
+      "source": "core/forum-authors.mjs",
+      "path": "packages/scean/core/forum-authors.mjs"
+    },
+    {
+      "source": "core/forum-policy-constants.mjs",
+      "path": "packages/scean/core/forum-policy-constants.mjs"
+    },
+    {
       "path": "packages/scean/core/frontend.mjs",
       "source": "core/frontend.mjs"
     },
@@ -155,12 +207,20 @@
       "source": "core/inspection.mjs"
     },
     {
+      "path": "packages/scean/core/inspiration.mjs",
+      "source": "core/inspiration.mjs"
+    },
+    {
       "path": "packages/scean/core/memory-policy.mjs",
       "source": "core/memory-policy.mjs"
     },
     {
       "path": "packages/scean/core/memory.mjs",
       "source": "core/memory.mjs"
+    },
+    {
+      "source": "core/model-routing.mjs",
+      "path": "packages/scean/core/model-routing.mjs"
     },
     {
       "path": "packages/scean/core/narrative.mjs",
@@ -191,6 +251,14 @@
       "source": "core/player-text.mjs"
     },
     {
+      "path": "packages/scean/core/plot-compass.mjs",
+      "source": "core/plot-compass.mjs"
+    },
+    {
+      "source": "core/post-body-settlement.mjs",
+      "path": "packages/scean/core/post-body-settlement.mjs"
+    },
+    {
       "path": "packages/scean/core/post-stat-output.mjs",
       "source": "core/post-stat-output.mjs"
     },
@@ -219,8 +287,20 @@
       "source": "core/save-bundle.mjs"
     },
     {
+      "path": "packages/scean/core/scene-compat.mjs",
+      "source": "core/scene-compat.mjs"
+    },
+    {
+      "path": "packages/scean/core/scene-snapshot.mjs",
+      "source": "core/scene-snapshot.mjs"
+    },
+    {
       "path": "packages/scean/core/script-store.mjs",
       "source": "core/script-store.mjs"
+    },
+    {
+      "path": "packages/scean/core/settlement-context.mjs",
+      "source": "core/settlement-context.mjs"
     },
     {
       "path": "packages/scean/core/stat-contract.mjs",
@@ -231,8 +311,32 @@
       "source": "core/state-blueprint.mjs"
     },
     {
+      "path": "packages/scean/core/state-operations.mjs",
+      "source": "core/state-operations.mjs"
+    },
+    {
+      "path": "packages/scean/core/story-clock.mjs",
+      "source": "core/story-clock.mjs"
+    },
+    {
+      "path": "packages/scean/core/turn-changes.mjs",
+      "source": "core/turn-changes.mjs"
+    },
+    {
       "path": "packages/scean/core/turn-resume.mjs",
       "source": "core/turn-resume.mjs"
+    },
+    {
+      "path": "packages/scean/core/work-projection.mjs",
+      "source": "core/work-projection.mjs"
+    },
+    {
+      "source": "core/world-routine-context.mjs",
+      "path": "packages/scean/core/world-routine-context.mjs"
+    },
+    {
+      "source": "core/world-routine.mjs",
+      "path": "packages/scean/core/world-routine.mjs"
     },
     {
       "path": "packages/scean/core/worldbook.mjs",
@@ -251,6 +355,10 @@
       "source": "core/writing-style-library.mjs"
     },
     {
+      "path": "packages/scean/isolated/web/body-reading-anchor.mjs",
+      "source": "isolated/web/body-reading-anchor.mjs"
+    },
+    {
       "path": "packages/scean/isolated/web/card-frontend.mjs",
       "source": "isolated/web/card-frontend.mjs"
     },
@@ -259,12 +367,20 @@
       "source": "isolated/web/chapter-settings-ui.mjs"
     },
     {
+      "path": "packages/scean/isolated/web/chapter-settlement-ui.mjs",
+      "source": "isolated/web/chapter-settlement-ui.mjs"
+    },
+    {
       "path": "packages/scean/isolated/web/collaboration-reader-ui.mjs",
       "source": "isolated/web/collaboration-reader-ui.mjs"
     },
     {
       "path": "packages/scean/isolated/web/condition-ast.mjs",
       "source": "isolated/web/condition-ast.mjs"
+    },
+    {
+      "path": "packages/scean/isolated/web/dialogue.mjs",
+      "source": "isolated/web/dialogue.mjs"
     },
     {
       "path": "packages/scean/isolated/web/frontend-runtime.mjs",
@@ -287,6 +403,10 @@
       "source": "core/player-literal.mjs"
     },
     {
+      "path": "packages/scean/isolated/web/plot-compass-ui.mjs",
+      "source": "isolated/web/plot-compass-ui.mjs"
+    },
+    {
       "source": "isolated/web/presentation-panel-ui.mjs",
       "path": "packages/scean/isolated/web/presentation-panel-ui.mjs"
     },
@@ -295,12 +415,20 @@
       "path": "packages/scean/isolated/web/prose-style-ui.mjs"
     },
     {
+      "path": "packages/scean/isolated/web/run-recycle-next.mjs",
+      "source": "isolated/web/run-recycle-next.mjs"
+    },
+    {
       "path": "packages/scean/isolated/web/summary-settings-ui.mjs",
       "source": "isolated/web/summary-settings-ui.mjs"
     },
     {
       "path": "packages/scean/isolated/web/turn-duration.mjs",
       "source": "isolated/web/turn-duration.mjs"
+    },
+    {
+      "source": "isolated/web/world-routine-ui.mjs",
+      "path": "packages/scean/isolated/web/world-routine-ui.mjs"
     },
     {
       "source": "isolated/web/writing-mode-ui.mjs",
@@ -335,6 +463,14 @@
       "source": "plugin/agent-diagnostics.mjs"
     },
     {
+      "source": "plugin/agent-models.mjs",
+      "path": "packages/scean/plugin/agent-models.mjs"
+    },
+    {
+      "path": "packages/scean/plugin/architect-reader.mjs",
+      "source": "plugin/architect-reader.mjs"
+    },
+    {
       "path": "packages/scean/plugin/card-scope.mjs",
       "source": "plugin/card-scope.mjs"
     },
@@ -361,6 +497,10 @@
     {
       "path": "packages/scean/plugin/index.js",
       "source": "plugin/index.js"
+    },
+    {
+      "path": "packages/scean/plugin/inspiration-providers.mjs",
+      "source": "plugin/inspiration-providers.mjs"
     },
     {
       "path": "packages/scean/plugin/job-host.mjs",
@@ -399,8 +539,16 @@
       "source": "plugin/player-native-bridge.mjs"
     },
     {
+      "path": "packages/scean/plugin/player-notes.mjs",
+      "source": "plugin/player-notes.mjs"
+    },
+    {
       "source": "plugin/presentation-host.mjs",
       "path": "packages/scean/plugin/presentation-host.mjs"
+    },
+    {
+      "path": "packages/scean/plugin/prompt-cache-layout.mjs",
+      "source": "plugin/prompt-cache-layout.mjs"
     },
     {
       "path": "packages/scean/plugin/protocol.mjs",
@@ -411,12 +559,28 @@
       "source": "plugin/reader-host.mjs"
     },
     {
+      "path": "packages/scean/plugin/reference-settings-ui.mjs",
+      "source": "plugin/reference-settings-ui.mjs"
+    },
+    {
       "path": "packages/scean/plugin/studio-handoff.mjs",
       "source": "plugin/studio-handoff.mjs"
     },
     {
       "path": "packages/scean/plugin/version.mjs",
       "source": "plugin/version.mjs"
+    },
+    {
+      "path": "packages/scean/plugin/world-feed.mjs",
+      "source": "plugin/world-feed.mjs"
+    },
+    {
+      "source": "plugin/world-routine-host.mjs",
+      "path": "packages/scean/plugin/world-routine-host.mjs"
+    },
+    {
+      "source": "plugin/world-routine-reader.mjs",
+      "path": "packages/scean/plugin/world-routine-reader.mjs"
     },
     {
       "path": "packages/scean/release-source.json",
@@ -435,8 +599,28 @@
       "path": "packages/scean/runtime-skills/single-director/SKILL.md"
     },
     {
+      "source": "runtime-skills/single-director/v2.md",
+      "path": "packages/scean/runtime-skills/single-director/v2.md"
+    },
+    {
+      "source": "runtime-skills/single-director/v3.md",
+      "path": "packages/scean/runtime-skills/single-director/v3.md"
+    },
+    {
       "source": "runtime-skills/single-writer/SKILL.md",
       "path": "packages/scean/runtime-skills/single-writer/SKILL.md"
+    },
+    {
+      "source": "runtime-skills/single-writer/v2.md",
+      "path": "packages/scean/runtime-skills/single-writer/v2.md"
+    },
+    {
+      "path": "packages/scean/runtime-skills/single-writer/v3.md",
+      "source": "runtime-skills/single-writer/v3.md"
+    },
+    {
+      "source": "runtime-skills/single-writer/v4.md",
+      "path": "packages/scean/runtime-skills/single-writer/v4.md"
     },
     {
       "path": "packages/studio/COPYRIGHT",
@@ -483,6 +667,10 @@
       "source": "sources/card-studio/cardstudio-bundle/index.js"
     },
     {
+      "path": "packages/studio/lib/architect-workspace.js",
+      "source": "sources/card-studio/cardstudio-bundle/lib/architect-workspace.js"
+    },
+    {
       "path": "packages/studio/lib/archive-lifecycle.js",
       "source": "sources/card-studio/cardstudio-bundle/lib/archive-lifecycle.js"
     },
@@ -503,6 +691,10 @@
       "source": "sources/card-studio/cardstudio-bundle/lib/authoring-fixture.js"
     },
     {
+      "source": "sources/card-studio/cardstudio-bundle/lib/authoring-navigation.js",
+      "path": "packages/studio/lib/authoring-navigation.js"
+    },
+    {
       "path": "packages/studio/lib/authoring-scope.js",
       "source": "sources/card-studio/cardstudio-bundle/lib/authoring-scope.js"
     },
@@ -521,10 +713,6 @@
     {
       "path": "packages/studio/lib/card-service.js",
       "source": "sources/card-studio/cardstudio-bundle/lib/card-service.js"
-    },
-    {
-      "path": "packages/studio/lib/samples/scean-sample-campus.json",
-      "source": "sources/card-studio/cardstudio-bundle/lib/samples/scean-sample-campus.json"
     },
     {
       "path": "packages/studio/lib/character-method.js",
@@ -631,6 +819,10 @@
       "source": "sources/card-studio/cardstudio-bundle/lib/preview-projection.js"
     },
     {
+      "source": "sources/card-studio/cardstudio-bundle/lib/samples/scean-sample-campus.json",
+      "path": "packages/studio/lib/samples/scean-sample-campus.json"
+    },
+    {
       "path": "packages/studio/lib/saved-panel.js",
       "source": "sources/card-studio/cardstudio-bundle/lib/saved-panel.js"
     },
@@ -691,6 +883,10 @@
       "source": "sources/card-studio/cardstudio-bundle/lib/w01/authoring/frontend-html.mjs"
     },
     {
+      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/ambient-forum.mjs",
+      "path": "packages/studio/lib/w01/core/ambient-forum.mjs"
+    },
+    {
       "path": "packages/studio/lib/w01/core/character-sources.mjs",
       "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/character-sources.mjs"
     },
@@ -707,6 +903,14 @@
       "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/derived-facts.mjs"
     },
     {
+      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/forum-authors.mjs",
+      "path": "packages/studio/lib/w01/core/forum-authors.mjs"
+    },
+    {
+      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/forum-policy-constants.mjs",
+      "path": "packages/studio/lib/w01/core/forum-policy-constants.mjs"
+    },
+    {
       "path": "packages/studio/lib/w01/core/frontend.mjs",
       "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/frontend.mjs"
     },
@@ -721,6 +925,18 @@
     {
       "path": "packages/studio/lib/w01/core/state-blueprint.mjs",
       "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/state-blueprint.mjs"
+    },
+    {
+      "path": "packages/studio/lib/w01/core/state-operations.mjs",
+      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/state-operations.mjs"
+    },
+    {
+      "path": "packages/studio/lib/w01/core/story-clock.mjs",
+      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/story-clock.mjs"
+    },
+    {
+      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/world-routine.mjs",
+      "path": "packages/studio/lib/w01/core/world-routine.mjs"
     },
     {
       "path": "packages/studio/lib/w01/isolated/web/condition-ast.mjs",
@@ -927,6 +1143,10 @@
       "source": "sources/card-studio/cardstudio-bundle/skills/scean-native-authoring/references/validation.md"
     },
     {
+      "source": "sources/card-studio/cardstudio-bundle/skills/scean-native-authoring/references/world-routine.md",
+      "path": "packages/studio/skills/scean-native-authoring/references/world-routine.md"
+    },
+    {
       "path": "packages/studio/skills/scean-opening-authoring/SKILL.md",
       "source": "sources/card-studio/cardstudio-bundle/skills/scean-opening-authoring/SKILL.md"
     },
@@ -945,6 +1165,10 @@
     {
       "path": "packages/studio/skills/scean-opening-authoring/references/studio-contract.md",
       "source": "sources/card-studio/cardstudio-bundle/skills/scean-opening-authoring/references/studio-contract.md"
+    },
+    {
+      "path": "packages/studio/skills/scean-story-architect/SKILL.md",
+      "source": "sources/card-studio/cardstudio-bundle/skills/scean-story-architect/SKILL.md"
     },
     {
       "path": "packages/studio/skills/scean-worldbook-authoring/SKILL.md",
@@ -985,166 +1209,6 @@
     {
       "path": "packages/studio/skills/tavern-card-format-preservation/references/worldbook-and-edits.md",
       "source": "sources/card-studio/cardstudio-bundle/skills/tavern-card-format-preservation/references/worldbook-and-edits.md"
-    },
-    {
-      "source": "core/model-routing.mjs",
-      "path": "packages/scean/core/model-routing.mjs"
-    },
-    {
-      "source": "plugin/agent-models.mjs",
-      "path": "packages/scean/plugin/agent-models.mjs"
-    },
-    {
-      "path": "packages/scean/core/story-clock.mjs",
-      "source": "core/story-clock.mjs"
-    },
-    {
-      "path": "packages/scean/core/turn-changes.mjs",
-      "source": "core/turn-changes.mjs"
-    },
-    {
-      "path": "packages/scean/core/state-operations.mjs",
-      "source": "core/state-operations.mjs"
-    },
-    {
-      "path": "packages/studio/lib/w01/core/story-clock.mjs",
-      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/story-clock.mjs"
-    },
-    {
-      "path": "packages/studio/lib/w01/core/state-operations.mjs",
-      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/state-operations.mjs"
-    },
-    {
-      "source": "core/world-routine.mjs",
-      "path": "packages/scean/core/world-routine.mjs"
-    },
-    {
-      "source": "core/world-routine-context.mjs",
-      "path": "packages/scean/core/world-routine-context.mjs"
-    },
-    {
-      "source": "plugin/world-routine-host.mjs",
-      "path": "packages/scean/plugin/world-routine-host.mjs"
-    },
-    {
-      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/world-routine.mjs",
-      "path": "packages/studio/lib/w01/core/world-routine.mjs"
-    },
-    {
-      "source": "plugin/world-routine-reader.mjs",
-      "path": "packages/scean/plugin/world-routine-reader.mjs"
-    },
-    {
-      "source": "plugin/world-feed.mjs",
-      "path": "packages/scean/plugin/world-feed.mjs"
-    },
-    {
-      "source": "plugin/player-notes.mjs",
-      "path": "packages/scean/plugin/player-notes.mjs"
-    },
-    {
-      "source": "isolated/web/world-routine-ui.mjs",
-      "path": "packages/scean/isolated/web/world-routine-ui.mjs"
-    },
-    {
-      "source": "core/ambient-forum.mjs",
-      "path": "packages/scean/core/ambient-forum.mjs"
-    },
-    {
-      "source": "core/forum-authors.mjs",
-      "path": "packages/scean/core/forum-authors.mjs"
-    },
-    {
-      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/ambient-forum.mjs",
-      "path": "packages/studio/lib/w01/core/ambient-forum.mjs"
-    },
-    {
-      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/forum-authors.mjs",
-      "path": "packages/studio/lib/w01/core/forum-authors.mjs"
-    },
-    {
-      "source": "sources/card-studio/cardstudio-bundle/lib/authoring-navigation.js",
-      "path": "packages/studio/lib/authoring-navigation.js"
-    },
-    {
-      "source": "core/forum-policy-constants.mjs",
-      "path": "packages/scean/core/forum-policy-constants.mjs"
-    },
-    {
-      "source": "sources/card-studio/cardstudio-bundle/lib/w01/core/forum-policy-constants.mjs",
-      "path": "packages/studio/lib/w01/core/forum-policy-constants.mjs"
-    },
-    {
-      "source": "sources/card-studio/cardstudio-bundle/skills/scean-native-authoring/references/world-routine.md",
-      "path": "packages/studio/skills/scean-native-authoring/references/world-routine.md"
-    },
-    {
-      "source": "core/post-body-settlement.mjs",
-      "path": "packages/scean/core/post-body-settlement.mjs"
-    },
-    {
-      "source": "runtime-skills/single-director/v2.md",
-      "path": "packages/scean/runtime-skills/single-director/v2.md"
-    },
-    {
-      "source": "runtime-skills/single-writer/v2.md",
-      "path": "packages/scean/runtime-skills/single-writer/v2.md"
-    },
-    {
-      "path": "packages/scean/isolated/web/dialogue.mjs",
-      "source": "isolated/web/dialogue.mjs"
-    },
-    {
-      "path": "packages/scean/adapters/usage-details.mjs",
-      "source": "adapters/usage-details.mjs"
-    },
-    {
-      "path": "packages/scean/core/character-portrayal.mjs",
-      "source": "core/character-portrayal.mjs"
-    },
-    {
-      "path": "packages/scean/core/inspiration.mjs",
-      "source": "core/inspiration.mjs"
-    },
-    {
-      "path": "packages/scean/core/plot-compass.mjs",
-      "source": "core/plot-compass.mjs"
-    },
-    {
-      "path": "packages/scean/core/scene-compat.mjs",
-      "source": "core/scene-compat.mjs"
-    },
-    {
-      "path": "packages/scean/core/scene-snapshot.mjs",
-      "source": "core/scene-snapshot.mjs"
-    },
-    {
-      "path": "packages/scean/core/settlement-context.mjs",
-      "source": "core/settlement-context.mjs"
-    },
-    {
-      "path": "packages/scean/isolated/web/plot-compass-ui.mjs",
-      "source": "isolated/web/plot-compass-ui.mjs"
-    },
-    {
-      "path": "packages/scean/plugin/inspiration-providers.mjs",
-      "source": "plugin/inspiration-providers.mjs"
-    },
-    {
-      "path": "packages/scean/plugin/reference-settings-ui.mjs",
-      "source": "plugin/reference-settings-ui.mjs"
-    },
-    {
-      "path": "packages/scean/runtime-skills/single-writer/v3.md",
-      "source": "runtime-skills/single-writer/v3.md"
-    },
-    {
-      "path": "packages/scean/isolated/web/body-reading-anchor.mjs",
-      "source": "isolated/web/body-reading-anchor.mjs"
-    },
-    {
-      "path": "packages/scean/isolated/web/run-recycle-next.mjs",
-      "source": "isolated/web/run-recycle-next.mjs"
     }
   ]
 }

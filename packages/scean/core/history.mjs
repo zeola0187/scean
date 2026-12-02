@@ -1,7 +1,10 @@
+import {pruneCharacterWorkspaces} from './character-workspace.mjs';
+import {invalidateSettlementForHistory} from './chapter-settlement.mjs';
+import {retireAuthorChanges} from './author-workspace.mjs';
 import {retireWorldRoutine} from './world-routine.mjs';
 import {temporalRestore} from './state-operations.mjs';
 import {invalidateNarrative} from './narrative.mjs';
-import {SceanError,clone,hash,safeId,checkAbort,json} from './contracts.mjs';
+import {SceanError,clone,hash,safeId,checkAbort,json,validProvenanceSpan} from './contracts.mjs';
 
 export const HISTORY_LIMITS=Object.freeze({turns:1000,retired:256,receipts:4096,operationReceipts:4096});
 export const headOf=run=>run.head===undefined?(run.turns?.at(-1)?.commitId??null):run.head;
@@ -44,7 +47,10 @@ export function retireHead(run,{operationId,reason,replacedBy=null,version=run.v
   next.playerHistory=owns(next.playerHistory??[],target.playerHistoryIds??[]);
   next.state=clone(target.stateBefore);next.turns.pop();next.head=next.turns.at(-1)?.commitId??null;
   if(next.stateProvenance!==undefined){
-    const prior=next.stateProvenance.filter(row=>row.source?.id!==target.commitId);
+    const span=target.stateProvenanceSpan;
+    if(span && !validProvenanceSpan(span,next.stateProvenance,target.commitId,
+        next.stateProvenance.length-span.count,next.stateProvenance.filter(row=>row.source?.id===target.commitId).length))fail('HISTORY_INCONSISTENT');
+    const prior=span ? next.stateProvenance.slice(0,span.offset) : next.stateProvenance.filter(row=>row.source?.id!==target.commitId);
     if(target.stateProvenanceBefore&&json(prior)!==json(target.stateProvenanceBefore))fail('HISTORY_INCONSISTENT');
     next.stateProvenance=prior;
   }
@@ -54,7 +60,9 @@ export function retireHead(run,{operationId,reason,replacedBy=null,version=run.v
     row.result={...Object.fromEntries(['kind','runId','operationId','version','head','retiredCommitId','requestId','commitId'].filter(k=>row.result[k]!==undefined).map(k=>[k,row.result[k]])),status:'retired',retiredBy:operationId,retiredAtVersion:version};
   }
   next.retired=[...(next.retired??[]),{commitId:target.commitId,requestId:target.requestId,attemptId:target.attemptId,turn:target.turn,...(run.storyClock?{worldActivityBefore:clone(target.worldActivityBefore),worldActivityAfter:clone(target.worldActivityAfter),...(target.timeResolution?.calendarCut?{calendarCut:clone(target.timeResolution.calendarCut)}:{})}:{}),...(target.timeResolution?.receiptVersion===2?{postBodyPolicy:'post-body-v1'}:{}),bodyHash:target.bodyHash,reason,operationId,retiredAtVersion:version,replacedBy}];
+  retireAuthorChanges(run,next,target);
   temporalRestore(run,next,target,operationId);retireWorldRoutine(next,operationId);
+  pruneCharacterWorkspaces(next);invalidateSettlementForHistory(next);
   return invalidateNarrative(next);
 }
 export async function publishHistory(engine,run,next,operationId,signal){

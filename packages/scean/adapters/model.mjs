@@ -2,7 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 
 // Provider maximum is a validation ceiling, not a request default or a price limit.
 export const MODEL_OUTPUT_LIMIT = 384000;
-export const DEFAULT_STAGE_MAX_TOKENS = Object.freeze({ calendar_plan:4096,forum_post:2048,forum_reply:2048,diary:3072,director:4096, character:4096, adjudicate:4096, draft:4096, prose:8192, writer:8192, writer_repair:4096, post_stat:4096, summary:4096, chapter_analysis:4096, chapter_summary:4096, chapter_rerank:4096, ideas:1536 });
+export const DEFAULT_STAGE_MAX_TOKENS = Object.freeze({ calendar_plan:4096,forum_post:2048,forum_reply:2048,diary:3072,architect:4096,director:4096, character:4096, adjudicate:4096, draft:4096, prose:8192, writer:8192, writer_repair:4096, post_stat:4096, summary:4096, chapter_analysis:4096, chapter_summary:4096, chapter_rerank:4096, ideas:1536 });
 export const VERIFIED_PRICING = Object.freeze({ verifiedAt:'2026-10-15', source:'https://api-docs.deepseek.com/quick_start/pricing/', model:'deepseek-flash', servedModel:'DeepSeek-V4.1-Flash', maxOutput:MODEL_OUTPUT_LIMIT, billing:'provider-reported-only; unknown remains null' });
 export function outputLimits({maxTokens,stageMaxTokens={},providerOutputLimit}={}) {
   if(!stageMaxTokens||typeof stageMaxTokens!=='object'||Array.isArray(stageMaxTokens))throw safeError('INVALID_MAX_TOKENS');
@@ -44,6 +44,10 @@ function boundedDispatchBudget({signal,timeoutMs=180000,onReserve=async()=>{},li
   };
 }
 export const createDispatchBudget=options=>boundedDispatchBudget(options,2);
+// Three optional read-only recalls plus one final answer and one format repair.
+// Physical retries draw from this same limit, not from a fresh budget per model request.
+export const createCharacterDispatchBudget=options=>boundedDispatchBudget({...options,limit:5},5);
+export const createArchitectDispatchBudget=options=>boundedDispatchBudget({...options,limit:6},6);
 // Five Director rounds, at most two physical SDK dispatches per round. One
 // A Director round can refresh its clock without resetting dispatch count or pinned route.
 export const createDirectorDispatchBudget=options=>boundedDispatchBudget({...options,limit:10,suspendable:true},10);
@@ -56,7 +60,7 @@ export function safeFailure(error,signal){
 }
 export function reportedCost(usage){return Number.isFinite(usage?.cost)&&usage.cost>=0?usage.cost:null;}
 export function safeUsage(usage){return usage?Object.fromEntries(['prompt_tokens','completion_tokens','total_tokens','inputTokens','outputTokens','totalTokens','cacheReadTokens','cacheWriteTokens','cacheReadInputTokens','cacheWriteInputTokens'].filter(k=>Number.isFinite(usage[k])&&usage[k]>=0).map(k=>[k,usage[k]])):null;}
-export function safeContext(context={}){return Object.fromEntries(['runId','attemptId','requestId','operationId'].filter(k=>typeof context[k]==='string').map(k=>[k,context[k].slice(0,160)]));}
+export function safeContext(context={}){return {...Object.fromEntries(['runId','attemptId','requestId','operationId'].filter(k=>typeof context[k]==='string').map(k=>[k,context[k].slice(0,160)])),...(['consultation','remember','compaction'].includes(context.characterWorkKind)?{characterWorkKind:context.characterWorkKind}:{})};}
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function validateBase(base){const url=new URL(base);if(url.protocol!=='https:'||url.username||url.password||url.hostname!=='api.deepseek.com')throw safeError('UNAUTHORIZED_DEEPSEEK_ENDPOINT');return url.toString().replace(/\/$/,'');}
 export function parseCompletion(data){

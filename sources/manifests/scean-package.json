@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-scean",
-  "version": "1.7.2-local.stagev2.recycle-reading.3.dsh022.3",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "description": "SCEAN Runtime: automatic chapters, 3+8 hybrid chapter context and complete authorized packets",
@@ -31,15 +31,15 @@
     "authoring/NOTICE.md"
   ],
   "engines": {
-    "node": ">=24",
-    "dsh": "0.2.0-rc.2 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.2-rc.1 || 0.2.2-rc.3"
+    "node": ">=24.22.3 <25 || >=26.13.1",
+    "dsh": "0.2.2-rc.5"
   },
   "os": [
     "win32"
   ],
   "peerDependencies": {
-    "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.2-rc.1 || 0.2.2-rc.3",
-    "@deepseek-ai/dsh-home-paths": "0.2.0-rc.2 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.2-rc.1 || 0.2.2-rc.3"
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-typert-protocol": {

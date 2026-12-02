@@ -5,11 +5,15 @@ import {playerName,bindPlayerIdentity} from '../core/player-identity.mjs';
 import {headOf} from '../core/history.mjs';
 import {VERSION} from './version.mjs';
 import {normalizeStudioHandoffSnapshot} from './studio-handoff.mjs';
+import {validateInitialTemporal} from '../core/state-operations.mjs';
+import {materializeInitialState} from '../core/state-blueprint.mjs';
 import {OpeningSelections,savedOpenings} from './opening-selection.mjs';
 import {snapshotCardScope,sameCardScope,sameCardContext} from './card-scope.mjs';
 import {updateSummary,closeChapter,recoverNarrative,narrativeView,selectNarrative,invalidateNarrative} from '../core/narrative.mjs';
 import {updateChapterSettings,chapterEligibility,autoChapter,backfillChapterSummary,chapterSummaryView,legacyChapterEligibility} from '../core/chapter-summary.mjs';
+import {beginSettlement,executeSettlement,recoverSettlement,settlementBlocks,settlementStatus} from '../core/chapter-settlement.mjs';
 import {chapterContextSources} from '../core/chapter-recall.mjs';
+import {chapterCapacity} from '../core/context-capacity-diagnostics.mjs';
 import {searchHistory,readHistory,pageHistory} from '../core/history-recall.mjs';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {mkdir,readFile,rename,open,unlink} from 'node:fs/promises';
@@ -19,7 +23,7 @@ import {safeId,hash} from '../core/contracts.mjs';
 import {AgentDiagnostics} from './agent-diagnostics.mjs';
 import {publicInspection,publicSnapshot,publicTurnResult,publicRunView} from '../core/inspection.mjs';
 import {playerHistoryForView} from '../core/memory-policy.mjs';
-import {encodeRunBundle,validateRunBundle} from '../core/save-bundle.mjs';
+import {encodeRunBundle,validateRunBundle,runSaveCapacity} from '../core/save-bundle.mjs';
 import {worldFeed,markFeedSeen,readFeedCursor} from './world-feed.mjs';
 import {playerNotes,addPlayerNote,deletePlayerNote} from './player-notes.mjs';
 import {HostJobs,JOB_OWNER} from './job-host.mjs';
@@ -57,16 +61,17 @@ function terminalDraft(run,draft){
   return {runId:run.runId,input:'',requestId:null,status:outcome.status,...(outcome.status==='retired'?{retiredRequestId:draft.requestId}:{})};
 }
 export class SceanHost {
-  constructor({engine,root,now=()=>Date.now(),bindingTtlMs=86400000,summaryEnabled=false,chapterModelsEnabled=false,chapterRetrievalEnabled=false,chapterProviderSettings,chapterRuntimeFactory,modelRouting,onChapterConfigurationChanged,maxConcurrentOperations=4,jobLedgerOptions={},notificationOptions={},worldRoutineAutomatic=true,worldRoutineTrace}) {
+  constructor({engine,root,now=()=>Date.now(),bindingTtlMs=86400000,summaryEnabled=false,chapterModelsEnabled=false,chapterRetrievalEnabled=false,chapterProviderSettings,chapterRuntimeFactory,modelRouting,onChapterConfigurationChanged,maxConcurrentOperations=4,jobLedgerOptions={},notificationOptions={},worldRoutineAutomatic=true,worldRoutineTrace,characterWorkspaceLimits}) {
     this.routineRunIds=new Set();this.worldRoutine=new WorldRoutineHost(this,{automatic:worldRoutineAutomatic,onTrace:worldRoutineTrace});
     this.summaryEnabled=summaryEnabled===true;this.summaryRunning=new Map();
     this.chapterModelsEnabled=chapterModelsEnabled===true;this.chapterRunning=new Map();this.chapterAutoArmed=new Set();this.closing=false;
     this.writerSummaryArmed=new Set();this.automaticSummaryFailures=new Map();this.chapterSchedule=new Map();
     this.chapterRetrievalEnabled=chapterModelsEnabled===true;this.chapterContextArmed=new Set();
-    this.modelRouting=modelRouting;this.routingSaves=new Set();this.chapterProviderSettings=chapterProviderSettings;this.chapterRuntimeFactory=chapterRuntimeFactory;this.onChapterConfigurationChanged=onChapterConfigurationChanged;this.globalSettingsUpdating=false;this.globalSettingsRevision=null;
+    this.capacityWarnings=new Map();this.modelRouting=modelRouting;this.routingSaves=new Set();this.chapterProviderSettings=chapterProviderSettings;this.chapterRuntimeFactory=chapterRuntimeFactory;this.onChapterConfigurationChanged=onChapterConfigurationChanged;this.globalSettingsUpdating=false;this.globalSettingsRevision=null;
     this.engine=engine;this.root=root;this.now=now;this.bindingTtlMs=bindingTtlMs;this.openings=new OpeningSelections(this);this.scripts=new ScriptStore({root});this.scriptSaves=new Set();
     this.presentations=engine.store?.root?new PresentationHost({store:engine.store,now}):null;this.presentationSaves=new Set();this.ideaJobs=new Map();
     if(!Number.isSafeInteger(maxConcurrentOperations)||maxConcurrentOperations<1||maxConcurrentOperations>16)fail('HOST_CONCURRENCY','Use a Host concurrency limit between 1 and 16.');
+    this.characterWorkspaceLimits=characterWorkspaceLimits;
     this.maxConcurrentOperations=maxConcurrentOperations;this.auxRunning=new Map();this.jobs=new HostJobs(this,jobLedgerOptions);this.notifications=new HostNotifications(this,notificationOptions);
     this.agentDiagnostics=new AgentDiagnostics(this);this.diagnosticGrants=new Map();this.running=new Map();this.activeOperations=new Map();this.usedOperations=new Set();this.progressByRun=new Map();this.draftQueues=new Map();this.metadata={schemaVersion:1,runs:[],bindings:[],drafts:{}};this.writeQueue=Promise.resolve();
     this.playerReaders=new PlayerReaders(this);
@@ -88,6 +93,7 @@ export class SceanHost {
         try{
           await this.engine.store.withRunLock(row.runId,()=>this.engine.store.recoverAttempts(row.runId));
           await recoverNarrative(this.engine,row.runId);
+          await recoverSettlement(this.engine.store,row.runId);
           const run=await this.engine.store.read(row.runId),draft=this.metadata.drafts[row.runId];if(run.worldRoutine)this.routineRunIds.add(row.runId);
           for(const [viewerId,pageDraft]of Object.entries(this.metadata.pageDrafts[row.runId]??{})){const terminal=terminalDraft(run,pageDraft);if(terminal)this.metadata.pageDrafts[row.runId][viewerId]=terminal;}
           if(draft?.requestId&&run.receipts?.[draft.requestId]?.inputHash===hash(draft.input)){
@@ -100,6 +106,10 @@ export class SceanHost {
       await this.persist();
     }
     await this.jobs.init();await this.notifications.init();await this.worldRoutine.init();
+    for(const row of this.metadata.runs){
+      const run=await this.ensureRequiredChapterSettlement(row.runId);
+      if(run.chapterSettlement?.active?.status==='pending')this.scheduleChapterAfterTurn(row.runId,headOf(run));
+    }
     if(this.chapterProviderSettings){
       try{this.applyChapterProviderConfiguration(await this.chapterProviderSettings.status({transport:false}),false);}
       catch{this.chapterModelsEnabled=false;this.chapterRetrievalEnabled=false;this.engine.chapterRecall=undefined;this.globalSettingsRevision=null;}
@@ -161,7 +171,7 @@ export class SceanHost {
   requireModelAuthority(authority){if(!authority.principal||authority.allowGlobalSettings!==true)fail('MODEL_SETTINGS_DENIED','模型設定只供已驗證的舞臺操作者使用。');}
   async saveAgentModels(request,signal){
     if(this.closing)fail('HOST_CLOSING');
-    const work=this.modelRouting.save({scope:request.scope,roles:request.roles,settlementMode:request.settlementMode,expectedRevision:request.expectedRevision,operationId:request.operationId,signal});this.routingSaves.add(work);
+    const work=this.modelRouting.save({scope:request.scope,roles:request.roles,settlementMode:request.settlementMode,architectPolicy:request.architectPolicy,expectedRevision:request.expectedRevision,operationId:request.operationId,signal});this.routingSaves.add(work);
     try{await work;return await this.modelRouting.status(request.scope);}finally{this.routingSaves.delete(work);}
   }
   async playerDefaultsAction(request,signal,authority){
@@ -304,13 +314,21 @@ export class SceanHost {
     safeId(requestId);
     // A published receipt is readable even while subsequent derived work is
     // finishing. This path never reserves, drafts, schedules or calls a model.
-    if(this.mutationBusy(runId,job)){
-      const run=await this.engine.store.read(runId),receipt=run.receipts?.[requestId];
+    const admissionRun=await this.engine.store.read(runId);
+    if(this.mutationBusy(runId,job)||admissionRun.chapterSettlement){
+      const run=admissionRun,receipt=run.receipts?.[requestId];
       if(receipt){
         if(receipt.inputHash!==hash(input)||hash(receipt.timeConfirmation??null)!==hash(timeConfirmation??null))fail('IDEMPOTENCY_CONFLICT','Use a new requestId for changed input or time confirmation.');
         if(receipt.status==='retired')fail('REQUEST_RETIRED','This request belongs to a retired turn.');
         if(!run.turns.some(turn=>turn.requestId===requestId&&turn.commitId===receipt.commitId))fail('COMMIT_OUTCOME_UNKNOWN','The canonical receipt is inconsistent.');
         return publicTurnResult(receipt.result,run);
+      }
+    }
+    if(admissionRun.chapterSettlement){
+      const ready=await this.ensureRequiredChapterSettlement(runId);
+      if(settlementBlocks(ready)){
+        if(ready.chapterSettlement.active.status==='pending')this.scheduleChapterAfterTurn(runId,headOf(ready));
+        fail('CHAPTER_SETTLEMENT_REQUIRED','The required chapter settlement is incomplete. Committed prose remains readable.');
       }
     }
     this.assertMutationAvailable(runId,job);
@@ -331,6 +349,7 @@ export class SceanHost {
       const projected=publicTurnResult(result,result.storyClock?await this.engine.store.read(runId):undefined);
       // Finish projection IO before arming the existing background callback:
       // finally must release the foreground owner before its next microtask.
+      await this.ensureRequiredChapterSettlement(runId).catch(()=>{});
       this.engine.inspiration?.schedule(runId,result.commitId);this.scheduleChapterAfterTurn(runId,result.commitId);if(this.routineRunIds.has(runId))this.worldRoutine.schedule(runId);
       return projected;
     }catch(error){const failure=error.sceanFailure??safeFailure(error,progress.stage);Object.assign(progress,{status:failure.code==='COMMIT_OUTCOME_UNKNOWN'?'unknown':failure.category==='cancelled'?'cancelled':'failed',lastFailure:failure});throw error;}
@@ -369,7 +388,22 @@ export class SceanHost {
     this.requireRun(request.runId);if(request.requestId!==undefined)safeId(request.requestId);
     const run=await this.engine.store.read(request.runId),progress=this.progressByRun.get(request.runId);
     const view=this.presentations?await this.presentations.decorate(run,publicRunView(run,request)):publicRunView(run,request);
-    return {...view,...runSource(run),lastFailure:progress?.lastFailure??null,host:{pending:this.mutationBusy(request.runId),capabilities:this.capabilities()}};
+    if(run.author){
+      const key=JSON.stringify([run.runId,run.snapshot.hash,run.version,run.head,run.updatedAt]);
+      if(!this.capacityWarnings.has(key)){
+        if(this.capacityWarnings.size>=32)this.capacityWarnings.delete(this.capacityWarnings.keys().next().value);
+        try{this.capacityWarnings.set(key,runSaveCapacity(run).level);}
+        catch(error){
+          if(!error.code?.startsWith('SAVE_'))throw error;
+          this.capacityWarnings.set(key,'unavailable');
+        }
+      }
+      const level=this.capacityWarnings.get(key);
+      if(level==='unavailable')view.backupCapacityUnavailable=true;
+      else if(level!=='ok')view.saveCapacityWarning=true;
+    }
+    return {...view,...runSource(run),...(run.chapterSettlement?{chapterSettlement:this.chapterSettlementProjection(run)}:{}),
+      lastFailure:progress?.lastFailure??null,host:{pending:this.mutationBusy(request.runId),capabilities:this.capabilities()}};
   }
   async readSavedPlayerIdeas(request,signal){
     const {runId,expectedHead,expectedVersion}=request;safeId(runId);this.requireRun(runId);
@@ -438,8 +472,8 @@ export class SceanHost {
     if(!owner||owner.operationId!==request.operationId)return job??{status:'not_called',cancelRequested:false};
     owner.controller.abort();return {status:'pending',cancelRequested:true,operationId:request.operationId};
   }
-  chapterContextReadiness(run){
-    const sources=chapterContextSources(run),ports=this.engine.chapterRecall?.capabilities()??{},hybridRequired=sources.older.length>8;
+  chapterContextReadiness(run,sources=chapterContextSources(run)){
+    const ports=this.engine.chapterRecall?.capabilities()??{},hybridRequired=sources.older.length>8;
     if(run.narrative?.chapterSettings?.autoEnabled!==true)return{status:'off',reason:'saved_run_preference_off'};
     if(hybridRequired&&!this.chapterModelsEnabled)return{status:'configuration_required',reason:'CHAPTER_SERVICE_DISABLED',originalsPreserved:true};
     if(hybridRequired&&!ports.embedding)return{status:'configuration_required',reason:'CHAPTER_EMBEDDING_UNAVAILABLE',originalsPreserved:true};
@@ -451,7 +485,10 @@ export class SceanHost {
     const attempts=await this.engine.store.readAttempts(run.runId),lastRecall=attempts.at(-1)?.assemblyDiagnostics?.chapterRecall??null;
     const latestJob=this.jobs.ledger.records.findLast(row=>row.runId===run.runId&&['chapterAuto','chapterSummarize'].includes(row.kind)),jobView=latestJob?await this.jobs.view(latestJob,run):null;
     const chapterFailure=jobView&&!jobView.pending&&!['completed','committed'].includes(jobView.status)&&jobView.failure?{operationId:jobView.operationId,chapterId:latestJob.input?.chapterId??null,status:jobView.status,code:jobView.failure.code}:null;
-    return {...chapterSummaryView(run,request.chapterId),chapterFailure,chapterWork:this.chapterRunning.get(run.runId)?.batching??null,enabled:this.chapterModelsEnabled,autoArmed:run.narrative?.chapterSettings?.autoEnabled===true&&!this.automaticSummaryFailures.has(request.runId),writerSummaryEnabled:this.summaryEnabled,writerSummaryArmed:this.writerSummaryArmed.has(request.runId),chapterRetrievalEnabled:this.chapterRetrievalEnabled,chapterContextArmed:run.narrative?.chapterSettings?.autoEnabled===true,integratedContextEnabled:run.narrative?.chapterSettings?.autoEnabled===true,contextAuthority:'saved_run_autoEnabled',chapterPorts:this.engine.chapterRecall?.capabilities()??{embedding:false,rerank:false},contextReadiness:this.chapterContextReadiness(run),lastRecall,scheduleDecision:this.chapterSchedule.get(request.runId)??null,automaticFailure:this.automaticSummaryFailures.get(request.runId)??null};
+    const view=chapterSummaryView(run,request.chapterId),sources=chapterContextSources(run);
+    const capacity=chapterCapacity(view,sources.diagnostics,lastRecall,{armed:run.narrative?.chapterSettings?.autoEnabled===true,
+      active:this.chapterRunning.has(run.runId)||jobView?.pending===true,pausedAfterFailure:this.automaticSummaryFailures.has(run.runId)});
+    return {...view,capacity,chapterFailure,chapterWork:this.chapterRunning.get(run.runId)?.batching??null,enabled:this.chapterModelsEnabled,autoArmed:run.narrative?.chapterSettings?.autoEnabled===true&&!this.automaticSummaryFailures.has(request.runId),writerSummaryEnabled:this.summaryEnabled,writerSummaryArmed:this.writerSummaryArmed.has(request.runId),chapterRetrievalEnabled:this.chapterRetrievalEnabled,chapterContextArmed:run.narrative?.chapterSettings?.autoEnabled===true,integratedContextEnabled:run.narrative?.chapterSettings?.autoEnabled===true,contextAuthority:'saved_run_autoEnabled',chapterPorts:this.engine.chapterRecall?.capabilities()??{embedding:false,rerank:false},contextReadiness:this.chapterContextReadiness(run,sources),lastRecall,scheduleDecision:this.chapterSchedule.get(request.runId)??null,automaticFailure:this.automaticSummaryFailures.get(request.runId)??null};
   }
   async chapterSettings(request,signal){
     const result=await this.auxiliaryMutation(request,async()=>{
@@ -475,6 +512,23 @@ export class SceanHost {
   }
   async chapterStart(action,request,signal){
     this.requireRun(request.runId);safeId(request.operationId);
+    const run=await this.engine.store.read(request.runId);
+    if(run.chapterSettlement){
+      if(run.chapterSettlement.last?.retryIds.includes(request.operationId))return settlementStatus(run);
+      if(run.version!==request.expectedVersion||headOf(run)!==request.expectedHead)fail('VERSION_CONFLICT','Chapter sources changed; refresh before starting.');
+      if(action==='chapterAuto'){
+        const found=await this.ensureRequiredChapterSettlement(request.runId);
+        if(!found.chapterSettlement.active)fail('CHAPTER_NOT_ELIGIBLE','The committed story has not reached the next chapter yet.');
+      }else{
+        const chapter=run.narrative?.chapters.find(c=>c.id===request.chapterId&&c.current&&c.status==='completed');
+        if(!chapter)fail('CHAPTER_STALE','Select a current chapter before rebuilding its summary.');
+        const existing=run.chapterSettlement.active;
+        if(existing&&existing.chapter?.id!==chapter.id)fail('CHAPTER_SETTLEMENT_REQUIRED','Complete the current chapter settlement first.');
+        if(!existing)await beginSettlement(this.engine.store,request.runId,{candidate:chapter,mode:'backfill',chapterId:chapter.id,expectedHead:headOf(run),signal});
+      }
+      this.launchRequiredChapterSettlement(request.runId,{retryId:request.operationId});
+      return settlementStatus(await this.engine.store.read(request.runId));
+    }
     if(this.closing)fail('HOST_CLOSING','Host is closing.');
     const fingerprint=hash({action,runId:request.runId,operationId:request.operationId,expectedVersion:request.expectedVersion,expectedHead:request.expectedHead,chapterId:request.chapterId??null,detail:request.detail??null});
     const existing=this.chapterRunning.get(request.runId);
@@ -531,9 +585,74 @@ export class SceanHost {
       if(result.status!=='completed')fail(result.code??'AUTOMATIC_SUMMARY_INCOMPLETE','Automatic Writer compression requires explicit recovery.');
     }finally{if(this.summaryRunning.get(runId)===owner)this.summaryRunning.delete(runId);}
   }
+  async ensureRequiredChapterSettlement(runId){
+    const run=await this.engine.store.read(runId);
+    if(!run.chapterSettlement||run.chapterSettlement.active)return run;
+    const eligible=chapterEligibility(run);
+    return eligible.eligible?beginSettlement(this.engine.store,runId,{candidate:eligible,expectedHead:headOf(run)}):run;
+  }
+  launchRequiredChapterSettlement(runId,{retryId}={}){
+    if(this.closing||this.chapterRunning.has(runId))return null;
+    const reserved=new Set([...this.running.keys(),...this.summaryRunning.keys(),...this.chapterRunning.keys(),...this.auxRunning.keys(),...this.jobs.active.keys()]);
+    if(!reserved.has(runId)&&reserved.size>=this.maxConcurrentOperations)return null;
+    const controller=new AbortController(),owner={controller,operationId:retryId??'required-chapter',fingerprint:null,promise:null};
+    this.chapterRunning.set(runId,owner);
+    const work=(async()=>{
+      try{
+        const cognitive=await import('../core/character-workspace.mjs');
+        return await executeSettlement(this.engine.store,runId,{
+          signal:controller.signal,retryId,
+          summarize:async(run,active)=>{
+            const operationId=active.summary.operationId;
+            const previous=run.narrative?.operations?.[operationId];
+            if(previous?.status==='completed'&&previous.result?.created)return previous.result;
+            if(!this.chapterModelsEnabled)fail('CHAPTER_MODELS_DISABLED','Chapter models are unavailable; settlement remains required.');
+            let chapterId=active.chapter?.id??null;
+            if(active.mode==='manual'&&!chapterId){
+              const closeId=active.id+'-close';
+              const existing=run.narrative?.operations?.[closeId];
+              const result=existing?.status==='completed'?existing.result:await closeChapter(this.engine,{
+                runId,operationId:closeId,title:active.title,expectedVersion:run.version,expectedHead:headOf(run),signal:controller.signal});
+              chapterId=result.chapterId;
+              run=await this.engine.store.read(runId);
+            }
+            const request={runId,operationId,expectedVersion:run.version,expectedHead:headOf(run),signal:controller.signal,
+              onProgress:event=>{owner.batching=plain(event.batching);}};
+            const options={enabled:true,summaryTimeoutMs:180000};
+            return chapterId?backfillChapterSummary(this.engine,{...request,chapterId},options):
+              autoChapter(this.engine,request,{...options,requiredSettlement:active.id});
+          },
+          requiredActors:cognitive.requiredCharacterWork,
+          maintain:args=>cognitive.maintainChapterCognition({...args,model:this.engine.model,limits:this.characterWorkspaceLimits}),
+          apply:cognitive.applyChapterWorkspaceResults,
+        });
+      }catch(error){return {error:error.code??'CHAPTER_SETTLEMENT_FAILED'};}
+      finally{if(this.chapterRunning.get(runId)===owner)this.chapterRunning.delete(runId);await this.refreshRuns().catch(()=>{});}
+    })();
+    owner.promise=work;this.chapterBackground??=new Set();this.chapterBackground.add(work);work.finally(()=>this.chapterBackground.delete(work));return work;
+  }
+  chapterSettlementProjection(run){
+    const status=settlementStatus(run);
+    if(!run.chapterSettlement||run.chapterSettlement.active)return status;
+    const eligible=chapterEligibility(run);
+    return eligible.eligible?{...status,blocked:true,status:'pending',boundaryConfirmed:false,
+      chapter:{id:null,startTurn:eligible.startTurn,endTurn:eligible.endTurn},summary:{status:'pending'},characters:[],failure:null,retryable:true}:status;
+  }
+  async chapterSettlementStatus(request){
+    this.requireRun(request.runId);return this.chapterSettlementProjection(await this.engine.store.read(request.runId));
+  }
+  async chapterSettlementRetry(request){
+    this.requireRun(request.runId);safeId(request.operationId);
+    if(this.closing)fail('HOST_CLOSING','Host is closing.');
+    const run=await this.ensureRequiredChapterSettlement(request.runId);
+    if(run.chapterSettlement?.last?.retryIds.includes(request.operationId))return settlementStatus(run);
+    if(!run.chapterSettlement?.active)fail('CHAPTER_SETTLEMENT_NOT_PENDING','No chapter work needs recovery.');
+    this.launchRequiredChapterSettlement(request.runId,{retryId:request.operationId});
+    return settlementStatus(await this.engine.store.read(request.runId));
+  }
   scheduleChapterAfterTurn(runId,commitId){
     const mark = reason => this.chapterSchedule.set(runId, {reason, at:new Date().toISOString()});
-    if(!this.chapterModelsEnabled||this.closing){mark('service_unavailable');return;}
+    if(this.closing){mark('service_unavailable');return;}
     let dispatchedRoute = null;
     // Work starts after the RP controller has released ownership. Its result is
     // independent from the already committed RP response and uses a stable ID.
@@ -542,7 +661,12 @@ export class SceanHost {
       // owning turn finish that bookkeeping before checking background capacity.
       const finishing=this.jobs.active.get(runId);if(['turn','chapterSettings','regenerate','settlementResume','stageResume'].includes(finishing?.row.kind))await finishing.promise;
       if(this.closing||this.mutationBusy(runId)){mark('busy');return;}
-      const run=await this.engine.store.read(runId);
+      const run=await this.ensureRequiredChapterSettlement(runId);
+      if(run.chapterSettlement){
+        if(run.chapterSettlement.active?.status==='pending')await this.launchRequiredChapterSettlement(runId);
+        return;
+      }
+      if(!this.chapterModelsEnabled){mark('service_unavailable');return;}
       if(run.narrative?.chapterSettings?.autoEnabled!==true){mark('disabled');return;}
       if(headOf(run)!==commitId){mark('head_changed');return;}
       const failure=this.automaticSummaryFailures.get(runId);
@@ -571,7 +695,22 @@ export class SceanHost {
     });
     this.chapterBackground??=new Set();this.chapterBackground.add(work);work.finally(()=>this.chapterBackground.delete(work));
   }
-  async chapterClose(request,signal){return this.auxiliaryMutation(request,async()=>{const result=await closeChapter(this.engine,{...request,signal});await this.refreshRuns();return result;});}
+  async chapterClose(request,signal){
+    this.requireRun(request.runId);safeId(request.operationId);
+    const run=await this.engine.store.read(request.runId);
+    if(run.chapterSettlement){
+      if(run.chapterSettlement.last?.retryIds.includes(request.operationId))return settlementStatus(run);
+      if(run.version!==request.expectedVersion||headOf(run)!==request.expectedHead)fail('VERSION_CONFLICT','Chapter sources changed; refresh before closing.');
+      if(typeof request.title!=='string'||!request.title.trim()||request.title.length>200)fail('INVALID_CHAPTER_TITLE','Enter a bounded chapter title.');
+      if(run.chapterSettlement.active)fail('CHAPTER_SETTLEMENT_REQUIRED','Complete the current chapter settlement first.');
+      const startTurn=(run.narrative?.chapters.filter(c=>c.current&&c.status==='completed').at(-1)?.endTurn??0)+1,endTurn=run.turns.length;
+      if(endTurn<startTurn)fail('CHAPTER_RANGE_EMPTY','The next chapter has no committed story yet.');
+      await beginSettlement(this.engine.store,request.runId,{candidate:{startTurn,endTurn},mode:'manual',title:request.title,expectedHead:headOf(run),signal});
+      this.launchRequiredChapterSettlement(request.runId,{retryId:request.operationId});
+      return settlementStatus(await this.engine.store.read(request.runId));
+    }
+    return this.auxiliaryMutation(request,async()=>{const result=await closeChapter(this.engine,{...request,signal});await this.refreshRuns();return result;});
+  }
   async historyMutation(action,request,signal){
     this.requireRun(request.runId);safeId(request.operationId);
     if(action==='rollback'&&request.confirmation!=='rollback-last-committed-turn')fail('HISTORY_CONFIRMATION_REQUIRED','Confirm removal of the last committed turn.');
@@ -582,6 +721,7 @@ export class SceanHost {
     try{
       const result=await this.engine[action]({...request,chapterContextEnabled:undefined,signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,onProgress:event=>{owner.attemptId=event.attemptId;Object.assign(progress,event,{operationId:request.operationId});progress.events.push({...event,provisional:true});if(progress.events.length>100)progress.events.shift();}});
       Object.assign(progress,{status:result.status,stage:action,version:result.version});
+      if(action==='regenerate'&&result.status==='committed'){await this.ensureRequiredChapterSettlement(request.runId).catch(()=>{});this.scheduleChapterAfterTurn(request.runId,result.commitId);}
       await this.refreshRuns();await this.persist().catch(()=>{});
       return {...publicTurnResult(result,result.storyClock?await this.engine.store.read(request.runId):undefined),...Object.fromEntries(['kind','operationId','head','retiredCommitId','retiredBy','retiredAtVersion'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]))};
     }catch(error){Object.assign(progress,{status:controller.signal.aborted?'cancelled':'failed',lastFailure:safeFailure(error,action)});throw error;}
@@ -628,7 +768,8 @@ export class SceanHost {
     const row=this.diagnosticGrantRow(request,authority),run=await this.engine.inspect(request.runId);
     signal?.throwIfAborted();
     this.diagnosticGrantRow(request,authority);
-    return {...run,playerHistoryView:playerHistoryForView(run.playerHistory??[],{runId:run.runId,audience:'player-history'}),diagnostics:{scope:'operator-private',expiresAt:row.expiresAt,sharedExportAllowed:false}};
+    const canonical=await this.engine.store.read(request.runId);this.diagnosticGrantRow(request,authority);
+    return {...run,...(canonical.characterWorkspaces?{characterWorkspaces:canonical.characterWorkspaces}:{}),...(canonical.chapterSettlement?{chapterSettlement:canonical.chapterSettlement}:{}),playerHistoryView:playerHistoryForView(run.playerHistory??[],{runId:run.runId,audience:'player-history'}),diagnostics:{scope:'operator-private',expiresAt:row.expiresAt,sharedExportAllowed:false}};
   }
   diagnosticsRevoke(request,authority){this.diagnosticGrantRow(request,authority);this.diagnosticGrants.delete(request.grantToken);return {runId:request.runId,revoked:true};}
   async startFromStudio({snapshot,authoringSessionId,generation,initialState,playerName,requestId,signal}){
@@ -642,6 +783,7 @@ export class SceanHost {
   async publishFromStudio({snapshot,authoringSessionId,generation,requestId,review,signal}){
     signal?.throwIfAborted();this.validateOwner(authoringSessionId,generation);if(this.closing)fail('HOST_CLOSING');
     const fixed=normalizeStudioHandoffSnapshot(snapshot);if(!snapshotCardScope(fixed))fail('SCRIPT_CARD_SCOPE');
+    validateInitialTemporal(fixed,materializeInitialState(fixed.stateBlueprint,fixed.initialState,fixed.characters).state);
     if(review!==undefined){
       if(!review||typeof review!=='object'||Array.isArray(review)||review.snapshotHash!==snapshot.hash||review.documentId!==fixed.cardId||review.revision!==fixed.revision||!['pending','completed','not_recorded'].includes(review.status))fail('SCRIPT_REVIEW_MISMATCH');
       if(review.status==='completed'&&(review.coverage!=='complete'||!['pass','needs_changes'].includes(review.verdict)||typeof review.receiptId!=='string'||!/^[a-f0-9]{64}$/.test(review.evidenceFingerprint??'')))fail('SCRIPT_REVIEW_MISMATCH');
@@ -775,7 +917,7 @@ export class SceanHost {
           const run=await this.engine.store.read(request.runId);value=worldFeed(run,await readFeedCursor(this.engine.store,request.runId));break;}
         case 'worldRoutinePulse':case 'worldRoutineRetry':case 'diaryRequest':{if(!authority.principal||authority.allowGlobalSettings!==true||request.action==='diaryRequest'&&authority.allowPrivateDiagnostics!==true)fail('WORLD_ROUTINE_DENIED');this.requireRun(request.runId);value=request.action==='worldRoutinePulse'?await this.worldRoutine.drain({...request,signal}):request.action==='worldRoutineRetry'?await this.worldRoutine.retry(request):await this.worldRoutine.diaryRequest(request);break;}
         case 'scriptList':case 'scriptGet':case 'scriptStart':case 'scriptStatus':value=await this.scriptAction(request,scope,authority,signal);break;
-        case 'playerCollaboration':case 'ownerWorldbook':value=await this.playerReaders.read(request,signal,authority,scope);break;
+        case 'playerCollaboration':case 'architectRead':case 'ownerWorldbook':value=await this.playerReaders.read(request,signal,authority,scope);break;
         case 'runRecycleList':case 'runLifecycleStatus':case 'runTrash':case 'runRestore':{const work=this.runLifecycleAction(request,signal,authority,scope);this.lifecycleSaves??=new Set();this.lifecycleSaves.add(work);try{value=await work;}finally{this.lifecycleSaves.delete(work);}break;}
         case 'agentModels':case 'agentModelsSave':
           this.requireModelAuthority(authority);this.requireRun(request.runId);if(!this.modelRouting)fail('MODEL_ROUTING_UNAVAILABLE');
@@ -843,6 +985,8 @@ export class SceanHost {
         case 'summaryStart':value=await this.summaryStart(request,signal);break;
         case 'summaryCancel':value=this.summaryCancel(request);break;
         case 'chapterStatus':value=await this.chapterStatus(request);break;
+        case 'chapterSettlementStatus':value=await this.chapterSettlementStatus(request);break;
+        case 'chapterSettlementRetry':value=await this.chapterSettlementRetry(request);break;
         case 'chapterSettings':value=await this.chapterSettings(request,signal);break;
         case 'chapterSummarize':case 'chapterAuto':value=await this.chapterStart(request.action,request,signal);break;
         case 'chapterCancel':value=this.chapterCancel(request);break;

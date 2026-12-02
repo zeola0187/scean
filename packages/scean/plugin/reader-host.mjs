@@ -1,12 +1,13 @@
 import {safeId,SceanError} from '../core/contracts.mjs';
 import {collaborationView,attemptCanonical} from '../core/collaboration-reader.mjs';
+import {readArchitectPage} from './architect-reader.mjs';
 import {ownerWorldbook} from '../core/owner-worldbook.mjs';
 import {runLifecycle} from '../core/run-lifecycle.mjs';
 import {sameCardContext,sameCardScope,snapshotCardScope} from './card-scope.mjs';
 const fail=code=>{throw new SceanError(code);};
-export const OPERATOR_READ_ACTIONS=new Set(['playerCollaboration','ownerWorldbook','settlementBody']);
+export const OPERATOR_READ_ACTIONS=new Set(['playerCollaboration','ownerWorldbook','architectRead','settlementBody']);
 export function requireReaderAuthority(action,authority){
- if(!authority.principal||authority.allowGlobalSettings!==true||action==='ownerWorldbook'&&authority.allowPrivateDiagnostics!==true)fail('PLAYER_READER_DENIED');
+ if(!authority.principal||authority.allowGlobalSettings!==true||['ownerWorldbook','architectRead'].includes(action)&&authority.allowPrivateDiagnostics!==true)fail('PLAYER_READER_DENIED');
 }
 const generation=row=>['turn','regenerate','settlementResume','stageResume'].includes(row?.kind);
 const stamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?v:null;
@@ -36,6 +37,14 @@ export class PlayerReaders {
     if(authority.requireCardScope&&!sameCardScope(scope,snapshotCardScope(latest.snapshot)))fail('CARD_SCOPE_MISMATCH');
     return final;
    };
+   if(request.action==='architectRead'){
+    if(request.acknowledgement!=='read-architect-workspace')fail('ARCHITECT_OWNER_ACK_REQUIRED');
+    if(!before.snapshot.authorBaseline)fail('ARCHITECT_DISABLED');
+    if(request.expectedSnapshotHash!==before.snapshot.hash||request.expectedVersion!==before.version||request.expectedLifecycleRevision!==life.revision)fail('READER_SOURCE_CHANGED');
+    const value=await readArchitectPage(before,request,host),final=await confirm();
+    if(final.version!==before.version||final.head!==before.head)fail('READER_SOURCE_CHANGED');
+    return value;
+   }
    if(request.action==='ownerWorldbook'){const value=ownerWorldbook(before,request);await confirm();return value;}
    const rows=(host.jobs?.ledger?.records??[]).filter(row=>row.runId===request.runId&&generation(row));
    const progress=host.progressByRun?.get(request.runId);
