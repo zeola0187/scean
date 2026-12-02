@@ -67,3 +67,23 @@ test('PostStat commits an untrimmed task status over 200 without a retry and can
  assert.equal(r.turns.length,1);
  validateRunBundle(encodeRunBundle(r));
 });
+
+test('shared Writer and PostStat default works on fresh turns and resumes frozen prose',async()=>{
+ const shared={requested:{provider:'synthetic',model:'one'},selectionSource:'dsh_current_selection'};
+ const pin={hash:'z'.repeat(64),globalRevision:1,runRevision:1,routes:{writer:shared,post_stat:shared}};
+ for(const resume of [false,true]){
+  let interrupted=resume;
+  const f=await fixture({post:async a=>{
+   assert(a.input.bodyHash);assert.equal(a.input.conversation,undefined);
+   if(interrupted)throw Object.assign(Error('Synthetic interruption'),{code:'MODEL_TRANSPORT_ERROR'});
+   return {text:JSON.stringify({time:{elapsedMinutes:1},stateChanges:[]})};
+  }});
+  f.model.captureRoutes=async()=>pin;
+  let old;
+  if(resume){await assert.rejects(f.turn());[old]=await f.store.readAttempts(f.run.runId);assert(old.bodyCheckpoint);interrupted=false;}
+  const committed=await f.turn(old?{resumeAttemptId:old.attemptId}:{});
+  assert.equal((await f.store.read(f.run.runId)).turns.length,1);
+  if(old)assert.equal(committed.body,old.bodyCheckpoint.body);
+  assert.deepEqual(f.calls,resume?['director','writer','post_stat','post_stat']:['director','writer','post_stat']);
+ }
+});

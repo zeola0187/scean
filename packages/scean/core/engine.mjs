@@ -77,7 +77,7 @@ export function safeFailure(error, stage = 'request', fallback = 'TURN_FAILED') 
     CHAPTER_RECALL_UNAVAILABLE: '章節檢索未配置；尚未送出 Director。',
     CONTEXT_PACKET_TOO_LARGE: '授權資料封包超過 16MiB 傳輸安全上限；未裁剪內容，本輪未提交。',
     NARRATIVE_COVERAGE_REQUIRED: '未摘要正文超出 50 回合或 200KB 保護上限；本輪未生成。請啟用自動長篇摘要或用手動摘要補齊，再繼續故事。全文仍可從歷史查回。',
-    STAT_INDEPENDENT_MODEL_REQUIRED:'請替「狀態 Stat」明確選擇不同於正文 Writer 的模型；正文已保留。',
+    STAT_INDEPENDENT_MODEL_REQUIRED:'無法確認正文 Writer 或整理世界 Stat 的模型路由；正文已保留。',
  POST_STATE_FORMAT:'世界結算格式不符；合法正文已保存，本輪尚未提交。可繼續結算已保存正文。',
     POST_TIME_INVALID:'世界結算的時間表示不合法或早於已知時間；合法正文已保存，尚未提交。',
     POST_STATE_REPAIR_INTENT_CHANGED:'格式修正改變了原本有效的時間裁定；已停止結算並保存正文，尚未提交。',
@@ -441,8 +441,8 @@ export class SceanEngine {
         if(sceneEnabled&&this.postBody&&stage==='post_stat'&&routePin){
           const stat=routePin.routes.post_stat,writer=routePin.routes.writer;
           const sameModel=stat?.requested.model.toLowerCase()===writer?.requested.model.toLowerCase();
-          if(!stat||!['run_agent','run_stage','global_agent','plugin_stage'].includes(stat.selectionSource)||!writer||sameModel&&!this.allowIndependentStatRequestOnSameModel)throw new SceanError('STAT_INDEPENDENT_MODEL_REQUIRED');
-          if(sameModel)attempt.independentStatRequest={policy:'explicit_same_model_separate_request',selectionSource:stat.selectionSource,bodyHash:payload.bodyHash};
+          if(!stat||!writer)throw new SceanError('STAT_INDEPENDENT_MODEL_REQUIRED');
+          if(sameModel)attempt.independentStatRequest={policy:'same_model_separate_request',selectionSource:stat.selectionSource,bodyHash:payload.bodyHash};
         }
         const inputDigest=capture?hash([systemFor(stage,payload),payload,tools??null]):null;
         if(saved && saved.inputDigest!==inputDigest)throw new SceanError('STAGE_SOURCE_STALE');
