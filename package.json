@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-scean-suite",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "SCEAN: native Card Studio, dynamic fronts, durable stories and 3+8 chapter memory",
@@ -10,7 +10,7 @@
     "README.md",
     "THIRD-PARTY-NOTICES.md",
     "dsh-compatibility.json",
-    "docs",
+    "docs/RELEASE-1.9.0.zh-TW.md",
     "LICENSE",
     "COPYRIGHT",
     "LICENSE-SCOPE.md",
@@ -56,7 +56,7 @@
     "url": "https://github.com/zeola0187/scean/issues"
   },
   "sceanRelease": {
-    "acceptedRuntimeVersion": "1.8.0",
+    "acceptedRuntimeVersion": "1.9.0",
     "basis": "Windows DSH official stable channel"
   }
 }

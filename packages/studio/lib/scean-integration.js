@@ -6,6 +6,7 @@ import { canonical, sha, fail } from './codec.js';
 import { validateCharacterSources } from './character-sources.js';
 import { validateRoster, validateCharacterCognitionSeeds } from './w01/core/contracts.mjs';
 import {createWorkReview} from './work-review.js';
+import {workReadiness} from './work-readiness.js';
 import {inspectFrontend} from './frontend-authoring.js';
 import {createPresetStore} from './preset-store.js';
 import {DEFAULT_PRESET} from './preset-default.js';
@@ -140,6 +141,16 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
     if(!request?.claim)fail('STALE_LEASE','SCEAN handoff requires a current human page lease.');
     await loader.validate(agent,r,request.claim);
     const identity={authoringSessionId:agent.id,generation:r.generation};
+    if(request.mode==='worksIndex'){
+      // R2: shelf of every conversation-bound work and its runs/scripts. Human
+      // page only (current lease), read-only, summaries only; works in any
+      // conversation of this workspace, including one with no card yet.
+      const works=await loader.workspace.service.worksIndex();
+      const summarize=getService()?.worksSummaryFromStudio;
+      const details=summarize?await summarize({cardIds:works.map(w=>w.documentId),signal}).catch(()=>null):null;
+      await loader.validate(agent,r,request.claim);
+      return {currentSessionId:agent.id,stageAvailable:!!details,works:works.map(w=>{const d=details?.find(x=>x.cardId===w.documentId);return {...w,runs:d?.runs??[],scripts:d?.scripts??[]};})};
+    }
     const selected=await loader.workspace.service.selectedDocument(agent.id);
     if(selected?.type!=='card')fail('SCEAN_SELECTION','請先在目前對話選取角色卡。');
     const cardScope={provider:'@local/dsh-card-studio-scean-test',cardId:selected.document_id};
@@ -173,6 +184,21 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         if(!result.ok)fail(result.error.code,result.error.message);
         return result.value;
       }
+      if(request.mode==='readiness'){
+        // R1: read-only readiness of the newest saved version for the 開演 checklist.
+        // No preparation is recorded, nothing is published and no model is called.
+        await presetCheck();
+        const read=await loader.call(agent,r,request.claim,'read',{document_id:request.document_id},combined);
+        if(!read.ok)fail(read.error.code,read.error.message);
+        let seeds=null;
+        if(read.value.character_cognition?.present){
+          const cognition=await loader.call(agent,r,request.claim,'character_cognition',{action:'read',document_id:read.value.id,expected_revision:read.value.revision},combined);
+          if(!cognition.ok)fail(cognition.error.code,cognition.error.message);
+          seeds=cognition.value.seeds??null;
+        }
+        await loader.validate(agent,r,request.claim);
+        return {documentId:read.value.id,revision:read.value.revision,readiness:workReadiness(read.value,{seeds})};
+      }
       const service=getService();
       if(!service?.startFromStudio||!service?.inspectFromStudio)fail('SCEAN_UNAVAILABLE','SCEAN is not enabled. Card Studio authoring, save and export remain available.');
       if(request.mode==='inspect'){
@@ -194,7 +220,7 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         const value=await service.startScriptFromStudio({...identity,cardScope,scriptId:request.script_id,scriptHash:request.script_hash,expectedRevision:request.expected_revision,operationId:request.request_id,signal:combined});
         await loader.validate(agent,r,request.claim);return value;
       }
-      if(!['start','prepare','publish'].includes(request.mode))fail('SCEAN_ACTION','Choose prepare, publish, prepareStatus, startScript, start, inspect or attach.');
+      if(!['start','prepare','publish','inspectPreparation'].includes(request.mode))fail('SCEAN_ACTION','Choose prepare, publish, prepareStatus, startScript, start, inspect or attach.');
       if(selected.document_id!==request.document_id||r.selected?.document_id!==request.document_id)fail('SCEAN_SELECTION','Only the selected saved working copy can be sent to SCEAN.');
       const read=await loader.call(agent,r,request.claim,'read',{document_id:request.document_id},combined);
       if(!read.ok)fail(read.error.code,read.error.message);
@@ -226,9 +252,22 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         if(!cognition.ok)fail(cognition.error.code,cognition.error.message);
         characterCognitionSeeds=cognition.value.seeds;
       }
+      // R1: the same deterministic readiness contract the Agent tool reads. A
+      // preparation with gaps reports them instead of failing on the first one;
+      // publishing still runs every original validation below.
+      const readinessSource=request.characters===undefined?read.value:{...read.value,card:{...read.value.card,data:{...read.value.card.data,extensions:{...read.value.card.data.extensions,scean:{...read.value.card.data.extensions?.scean,characters:request.characters}}}}};
+      const readiness=workReadiness(readinessSource,{seeds:characterCognitionSeeds??null});
+      if(['prepare','inspectPreparation'].includes(request.mode)&&!readiness.ready)return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
       const snapshot=buildSavedSnapshot(read.value,{authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision},worldbook,characters:request.characters});
       await loader.validate(agent,r,request.claim);combined.throwIfAborted();
       if((await loader.workspace.service.selectedDocument(agent.id))?.document_id!==request.document_id)fail('SCEAN_SELECTION','Selected card changed during handoff. Refresh before opening a Run.');
+      if(request.mode==='inspectPreparation'){
+        const previous=await workReview.inspect(agent,r,{snapshot},request.claim,combined);
+        const published=previous&&service.publishedSnapshotFromStudio?await service.publishedSnapshotFromStudio({...identity,cardScope,snapshotHash:snapshot.hash,signal:combined}):null;
+        await presetCheck();
+        const review=previous?.review;
+        return {documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,readiness,...previous,prepared:review?.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete',published};
+      }
       if(request.mode==='prepare'||request.mode==='publish'){
         if(!service.auditSavedSnapshot||!service.publishFromStudio)fail('SCEAN_UNSUPPORTED','Work preparation requires saved script and compatibility audit services.');
         const data=snapshot.card.data;
@@ -242,7 +281,7 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         if(checked.value.overall==='FAIL'||audit.items?.some(item=>item.status==='FAIL'))fail('SCEAN_PREPARATION_BLOCKED','Saved source checks failed; review the check details.',{check:checked.value,audit});
         const review=await workReview.prepare(agent,r,{snapshot,checks},request.claim,combined);
         const prepared=review.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete';
-        if(request.mode==='prepare')return {prepared,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,checks};
+        if(request.mode==='prepare')return {prepared,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,checks,readiness};
         if(!prepared)fail('SCEAN_REVIEW_PENDING','Current Agent semantic review is incomplete or requests changes. Return to the conversation to finish this exact review.');
         // The persisted receipt is looked up by the Host; no UI review claim is trusted.
         return service.publishFromStudio({...identity,snapshot,requestId:request.request_id,review,signal:combined});
@@ -251,5 +290,54 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
       return service.startFromStudio({...identity,snapshot,requestId:request.request_id,signal:combined});
     })();
     r.jobs.add(job);try{return await job;}finally{r.jobs.delete(job);}
+  };
+}
+
+/**
+ * R1: the creation Agent prepares the exact saved work for semantic review
+ * itself, with the same checks the human preparation page runs (readiness,
+ * saved Preset, initial cognition, structure check, compatibility audit). It
+ * never publishes: saving a fixed script and opening a performance stay the
+ * author's explicit action. The prepared target is keyed by the same snapshot
+ * fingerprint, so the author's 準備開演 reuses this review instead of asking
+ * for another one.
+ */
+export function createAgentStagePrepare(loader,getService,workReview=createWorkReview(loader)){
+  const presets=createPresetStore({root:loader.root,defaultPreset:DEFAULT_PRESET});
+  return async (agent,r,args,signal)=>{
+    if(!args||typeof args.document_id!=='string'||!Number.isSafeInteger(args.expected_revision)||Object.keys(args).some(k=>!['document_id','expected_revision'].includes(k)))fail('STAGE_PREPARE_ARGUMENT','Provide the selected card document_id and its exact saved expected_revision.');
+    await loader.validate(agent,r,null);
+    const combined=AbortSignal.any([r.controller.signal,r.scopeController.signal,...signal?[signal]:[]]);
+    const selected=await loader.workspace.service.selectedDocument(agent.id);
+    if(selected?.type!=='card'||selected.document_id!==args.document_id||r.selected?.document_id!==args.document_id)fail('SCEAN_SELECTION','Only this conversation\'s selected working card can be prepared.');
+    const read=await loader.call(agent,r,null,'read',{document_id:args.document_id},combined);
+    if(!read.ok)fail(read.error.code,read.error.message);
+    if(read.value.revision!==args.expected_revision)fail('SCEAN_REVISION','The saved card changed. Read it again and prepare the newest revision.');
+    const check=()=>loader.validate(agent,r,null);
+    const storedPreset=await presets.read({documentId:args.document_id,signal:combined,check});
+    let authorBaseline;
+    if(read.value.architect?.enabled){
+      const source=await loader.call(agent,r,null,'architect_owner',{action:'read',document_id:read.value.id,expected_revision:read.value.revision},combined);
+      if(!source.ok)return {prepared:false,documentId:read.value.id,revision:read.value.revision,author:'required',reason:'這部作品啟用了故事架構師；請作者在創作頁按「準備開演」。'};
+      authorBaseline=publishedAuthorBaseline(source.value.workspace);
+    }
+    let characterCognitionSeeds;
+    if(read.value.character_cognition?.present){
+      const cognition=await loader.call(agent,r,null,'character_cognition',{action:'read',document_id:read.value.id,expected_revision:read.value.revision},combined);
+      if(!cognition.ok)fail(cognition.error.code,cognition.error.message);
+      characterCognitionSeeds=cognition.value.seeds;
+    }
+    const readiness=workReadiness(read.value,{seeds:characterCognitionSeeds??null});
+    if(!readiness.ready)return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
+    const snapshot=buildSavedSnapshot(read.value,{authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision}});
+    const service=getService();
+    if(!service?.auditSavedSnapshot)fail('SCEAN_UNAVAILABLE','The stage is not available; Card Studio authoring still works.');
+    const checked=await loader.call(agent,r,null,'check',{document_id:read.value.id,expected_revision:read.value.revision,export_action:'export_backup'},combined);
+    if(!checked.ok)fail(checked.error.code,checked.error.message);
+    const audit=await service.auditSavedSnapshot({snapshot,saved:{id:read.value.id,revision:read.value.revision,sha256:read.value.sha256,format:read.value.format},entryIds:read.value.entryIds,frontend:inspectFrontend(read.value.card,[],read.value.entryIds),cases:[]});
+    const checks={preflight:checked.value,audit};
+    if(checked.value.overall==='FAIL'||audit.items?.some(item=>item.status==='FAIL'))return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness,blocked:{preflight:checked.value.overall,auditFailures:(audit.items??[]).filter(i=>i.status==='FAIL').map(i=>i.code).slice(0,20)}};
+    const review=await workReview.prepare(agent,r,{snapshot,checks},null,combined);
+    return {prepared:true,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,readiness,next:review.status==='completed'&&review.verdict==='pass'?'Review already passed for this exact version. Tell the author the work is ready: they press 準備開演.':'Now run cardstudio_scean_work_review begin/read/complete on this exact revision.'};
   };
 }

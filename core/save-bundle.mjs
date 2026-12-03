@@ -1,3 +1,4 @@
+import {validateStoredPlayerView} from './player-view.mjs';
 import {validateCharacterWorkspaces} from './character-workspace.mjs';
 import {validateSettlementState} from './chapter-settlement.mjs';
 import {validateAuthorHistory} from './author-workspace.mjs';
@@ -156,11 +157,11 @@ function validateRun(run, { narrative=false, player=false }={}) {
   if(!same(normalizeBanList(run.banList),run.banList)||typeof run.createdAt!=='string'||typeof run.updatedAt!=='string'||!Number.isFinite(Date.parse(run.createdAt))||!Number.isFinite(Date.parse(run.updatedAt)))fail('SAVE_RUN_METADATA');
   const turns=new Map(),requests=new Set(),attempts=new Set();let previous;
   for(let index=0;index<run.turns.length;index++) {
-    const t=run.turns[index];fields(t,['authorChangeHash','clockBefore','clockAfter','worldActivityBefore','worldActivityAfter','timeResolution','timeConfirmation','turn','requestId','commitId','input','body','bodyHash','dialoguePresentation','sceneSnapshot','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt','commitVersion','stateProvenanceBefore','stateProvenanceAfter','stateProvenanceSpan'],['turn','requestId','commitId','input','body','bodyHash','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt']);
+    const t=run.turns[index];fields(t,['authorChangeHash','clockBefore','clockAfter','worldActivityBefore','worldActivityAfter','timeResolution','timeConfirmation','turn','requestId','commitId','input','body','bodyHash','dialoguePresentation','playerView','sceneSnapshot','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt','commitVersion','stateProvenanceBefore','stateProvenanceAfter','stateProvenanceSpan'],['turn','requestId','commitId','input','body','bodyHash','stateBefore','stateAfter','memoryIds','playerHistoryIds','attemptId','committedAt']);
     for(const key of ['requestId','commitId','attemptId'])safeId(t[key]);
     if(t.turn!==index+1 || turns.has(t.commitId)||requests.has(t.requestId)||attempts.has(t.attemptId)||typeof t.input!=='string'||!t.input.trim()||t.input.length>20000||typeof t.body!=='string'||!t.body.trim()||t.body.length>200000||t.bodyHash!==hash(t.body)||typeof t.committedAt!=='string'||!Number.isFinite(Date.parse(t.committedAt)))fail('SAVE_TURN');
     if(t.sceneSnapshot!==undefined&&!validScene(t.sceneSnapshot,snap.characters))fail('SAVE_SCENE_SNAPSHOT');
-    validateBlueprintState(bp,t.stateBefore,snap.characters);validateBlueprintState(bp,t.stateAfter,snap.characters);
+    if(t.playerView!==undefined&&!validateStoredPlayerView(t.playerView))fail('SAVE_TURN');validateBlueprintState(bp,t.stateBefore,snap.characters);validateBlueprintState(bp,t.stateAfter,snap.characters);
     if(t.commitVersion!==undefined&&(!integer(t.commitVersion,1)||t.commitVersion>run.version||(index&&run.turns[index-1].commitVersion>=t.commitVersion)))fail('SAVE_TURN_VERSION');
     if(previous&&!same(previous,t.stateBefore))fail('SAVE_STATE_CHAIN');previous=t.stateAfter;turns.set(t.commitId,t);requests.add(t.requestId);attempts.add(t.attemptId);
   }

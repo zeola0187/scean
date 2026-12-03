@@ -57,7 +57,7 @@ export function assertScopeOperation(policy,action,args={}) {
     return;
   }
   if(action==='rollback')return; // Candidate and sidecar must still preserve all protected state.
-  if(['book_list','book_search','book_read','book_config'].includes(action))return;
+  if(['book_list','book_search','book_read','book_config','scean_readiness'].includes(action))return;
   const reads={character_cognition:['read'],architect_owner:['read'],architect_workspace:['read'],frontend:['inspect','read','dynamic_read','dynamic_validate','dynamic_preview','derived_read','derived_validate'],fixture:['read'],visual_contract:['read','validate'],target:['read','check','dryrun'],target_source:['list','read'],gating:['inspect','read','evaluate'],asset:['list','generated_status','cancel_generated']};
   if(reads[action]?.includes(args.action))return;
   deny('This operation changes protected authoring/runtime structure.',{operation:action,action:args.action??null});

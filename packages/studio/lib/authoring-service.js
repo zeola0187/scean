@@ -23,6 +23,7 @@ import {savedPanelArtifact,renderSavedPanel,boundPanelWriteReceipt} from './save
 
 import {emptyArchitectWorkspace,checkArchitectWorkspace,workspaceDigest,editArchitectWorkspace,ownerTerms} from './architect-workspace.js';
 import {validateCharacterCognitionSeeds} from './w01/core/contracts.mjs';
+import {workReadiness} from './work-readiness.js';
 
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const idOK=v=>typeof v==='string'&&/^[a-z][a-z0-9_-]{0,79}$/.test(v)&&!['constructor','prototype','__proto__'].includes(v);
@@ -498,6 +499,13 @@ export class AuthoringCardService extends CardService {
     return {ok:true,value};
   }
   async performOperation(action,args,signal,context={}){
+    if(action==='scean_readiness'){
+      if(!object(args)||Object.keys(args).some(k=>!['action','document_id'].includes(k))||typeof args.document_id!=='string')fail('READINESS_ARGUMENT','Provide the selected card document_id.');
+      aborted(signal);await this.lifecycle.assertReady(context.sessionId);
+      await this.assertBoundDocument(context.sessionId,args.document_id);
+      const saved=await this.read(args.document_id),{record}=await this.load(args.document_id);
+      return {ok:true,value:workReadiness(saved,{seeds:record.characterCognitionSeeds??null})};
+    }
     if(action==='character_cognition'){
       if(!object(args)||!['read','save'].includes(args.action)||Object.keys(args).some(k=>!['action','document_id','expected_revision','seeds'].includes(k))||!Number.isSafeInteger(args.expected_revision))fail('CHARACTER_COGNITION_ARGUMENT','Provide selected card and exact expected revision.');
       aborted(signal);await this.lifecycle.assertReady(context.sessionId);

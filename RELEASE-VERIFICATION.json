@@ -1,18 +1,12 @@
 {
-  "version": "1.7.1-local.stagev2.1.dsh022.3",
-  "status": "OFFLINE_STAGE_RESUME_RELEASE_CANDIDATE",
-  "paidModelCalls": 0,
-  "hostControlFixVerifiedInProduction": false,
-  "mainSuite": {
-    "tests": 1713,
-    "passed": 1697,
-    "failed": 15,
-    "skipped": 1
+  "version": "1.9.0",
+  "windowsDsh": "0.2.2-rc.5",
+  "targetedOffline": {
+    "passed": 163,
+    "failed": 0
   },
-  "failuresAlsoObservedOnBaseline": true,
-  "stageResumeFaultMatrix": {
-    "passed": 23,
-    "skipped": 0
-  },
-  "note": "This fixture-free release keeps corresponding-source hashes in the detached receipt."
+  "legacyReaderFixture": "not included",
+  "runtimeFiles": 307,
+  "modelCalls": 0,
+  "physicalPhoneGameplayTested": false
 }

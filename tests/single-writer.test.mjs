@@ -33,9 +33,9 @@ test('Writer receives full applicable method, preset, public sources and pinned 
  const f=await fixture({describe:()=>({contextWindow:64})});await select(f);
  await f.engine.updateProseStyle({runId:f.run.runId,text:'Use a calm direct style.',expectedRevision:0,operationId:'style-one'});await turn(f);
  const w=f.calls.find(c=>c.stage==='writer'),attempt=(await f.engine.inspect(f.run.runId)).attempts.at(-1),event=attempt.stages.find(s=>s.stage==='writer');
- assert.equal(w.input.preset.style,'PRESET_MUST_REACH_WRITER');assert.equal(w.input.proseStyle.text,'Use a calm direct style.');assert.equal(w.input.writingSkill.id,'single-writer');assert(w.input.writingSkill.text.includes('There is no subsequent full Prose rewrite'));
+ assert.equal(w.input.context.sources.preset.style,'PRESET_MUST_REACH_WRITER');assert.equal(w.input.preset,undefined);assert.equal(w.input.proseStyle.text,'Use a calm direct style.');assert.equal(w.input.writingSkill.id,'single-writer');assert(w.input.writingSkill.text.includes('There is no subsequent full Prose rewrite'));
  assert.equal(w.input.context.playerInput,'Please put the finished parcel on the table.');assert.equal(w.input.context.worldState.world.facts.task,'A parcel is ready.');
- assert(event.contextBudget.sources.some(s=>s.path==='/input/preset'&&s.mandatory&&s.included));assert(event.contextBudget.sources.some(s=>s.path==='/input/writingSkill'&&s.mandatory&&s.included));assert.equal(event.contextBudget.estimatedOverflow,true);
+ assert(event.contextBudget.sources.some(s=>s.path==='/input/context/sources/preset'&&s.mandatory&&s.included));assert(event.contextBudget.sources.some(s=>s.path==='/input/writingSkill'&&s.mandatory&&s.included));assert.equal(event.contextBudget.estimatedOverflow,true);
  for(const canary of ['OWNER_CHARACTER_CANARY','OWNER_STATE_CANARY'])assert(!JSON.stringify(w.input).includes(canary));
  assert.equal(attempt.contextPreflights.find(p=>p.stage==='writer').stage,'writer');
 });
@@ -52,6 +52,10 @@ test('Director can still choose history, state query and private Character consu
  const w=f.calls.find(c=>c.stage==='writer'),e=w.input.directorHandoff.evidence;
  assert.deepEqual(e.map(x=>x.kind),['historical_reference','stat_advice','character_advice']);assert.equal(e[1].mode,'query');assert.equal(e[1].result.resolution,'not_structurally_classified');assert.equal(e[2].status,'candidate_not_event');assert.equal(e[2].source.characterId,'lin');assert.equal(e[2].advice.publicUtterances[0],'I prefer leaving it on the table.');
  assert(w.input.directorHandoff.sourceCatalog.some(r=>r.id==='tool:character-one'));
+ const sent=f.calls.filter(c=>c.stage==='director').at(-1).input.conversation.find(t=>t.toolCallId==='character-one').result;
+ assert.equal(sent.text,undefined);assert.deepEqual(sent.advice,e[2].advice);
+ const audit=(await f.engine.inspect(f.run.runId)).attempts.at(-1).tools.find(t=>t.id==='character-one');
+ assert.deepEqual(JSON.parse(audit.result.text),sent.advice);
  for(const secret of ['WITHHELD_CANARY','INTERNAL_CANARY','OWNER_STATE_CANARY','OWNER_CHARACTER_CANARY'])assert(!JSON.stringify(w.input).includes(secret));
  const run=await f.store.read(f.run.runId);assert.deepEqual(run.memories,[]);assert(!run.turns[0].body.includes('I prefer leaving'));
 });

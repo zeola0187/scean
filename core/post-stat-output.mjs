@@ -1,5 +1,6 @@
 import { SceanError, safeId } from './contracts.mjs';
 import { STAT_LIMITS } from './stat-contract.mjs';
+import { PLAYER_VIEW_RULE, PLAYER_VIEW_SCHEMA } from './player-view.mjs';
 
 // A generation contract, not provider-enforced structured output. The existing
 // applyStatProposal remains the authoritative mechanical/atomic validator.
@@ -34,11 +35,13 @@ export function postStatOutputContract(characters,candidateRef) {
       'memory characterIds and knowers are identical NPC-only sets. world_public requires visibility public, epistemic fact and credibility confirmed; other access kinds require nonempty knowers and visibility characters.',
       'Quotes must be exact substrings of finalBody. No duplicate state target, unsafe JSON keys, unbounded JSON, or overwrite of hidden prior data. Existing Host validation enforces these additional constraints.',
       ...(candidateRef?['Return the supplied candidateRef and temporalCheck.status. Check finalBody against the already settled Host clock and ordered public events: consistent/conflict/uncertain. Do not recalculate time. Do not write current time or effects.story_events; those are read-only Host projections. Typed duration/deadline/timer data are distinct from current time.']:[]),
-      'Invalid output rejects the whole turn; Host does not silently drop, retarget or repair invalid changes.',
+      'Invalid output rejects the whole turn; Host does not silently drop, retarget or repair invalid changes. (The optional presentation-only playerView is the single exception: unusable notes are dropped.)',
+      PLAYER_VIEW_RULE,
     ],
     schema: { $schema: 'https://json-schema.org/draft/2020-12/schema', ...object({ ...(candidateRef?{candidateRef:{const:candidateRef},temporalCheck:object({status:{enum:['consistent','conflict','uncertain']},quote:text},['status'])}:{}),contractVersion: { const: 2 }, stateChanges,
       memories: { type: 'array', maxItems: STAT_LIMITS.memories, items: memory },
       playerHistory: { type: 'array', maxItems: STAT_LIMITS.memories, items: playerEntry },
+      playerView: JSON.parse(JSON.stringify(PLAYER_VIEW_SCHEMA)),
     }, ['contractVersion', 'stateChanges', 'memories',...(candidateRef?['candidateRef','temporalCheck']:[])]) },
   };
 }

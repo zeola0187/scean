@@ -148,6 +148,21 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .receipt summary::after { content: "展開"; margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; flex: none; } .receipt[open] summary::after { content: "收合"; }
 .receipt-title { font-weight: 700; flex: none; } .receipt-peek { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .receipt[open] .receipt-peek { visibility: hidden; }
 .changes { display: grid; gap: 2px; padding: 0 12px 10px; }
+.chapter-divider { text-align: center; margin: 28px 0 8px; font-size: 13px; opacity: .8; } .chapter-divider::before, .chapter-divider::after { content: ''; display: inline-block; width: 18%; border-top: 1px solid var(--line); vertical-align: middle; margin: 0 10px; }
+.chapter-highlights { margin: 4px 0 0; padding-left: 18px; font-size: 13px; opacity: .85; } .recap-block { margin: 10px 0; } .recap-ai { margin-top: 14px; }
+.guide-card { margin: 18px 0; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; line-height: 1.75; } .guide-card ul { margin: 6px 0 8px; padding-left: 18px; }
+.pin-btn { border: 0; background: none; cursor: pointer; opacity: .35; font-size: 12px; padding: 0 2px; } .pin-btn:hover, .pin-btn:focus { opacity: 1; }
+.m-group.pinned { border-left: 2px solid var(--accent, #c9a227); padding-left: 6px; }
+.truth { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; opacity: .85; }
+.truth-established { color: #2f7d4f; } .truth-subjective { color: #9a6a12; } .truth-proposal { color: #6b5aa8; }
+pre.raw { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 50vh; overflow: auto; background: color-mix(in srgb, currentColor 6%, transparent); padding: 8px; border-radius: 6px; }
+.m-items.notes li span { white-space: normal; }
+.m-next { display: grid; gap: 1px; text-align: left; width: 100%; margin: 2px 0 8px; padding: 6px 8px; border-radius: var(--radius-sm, 6px); border: 1px dashed var(--line); text-decoration: none; } .m-next span { color: inherit; }
+.m-items li > span:first-child { flex: 0 0 auto; max-width: 9em; }
+.m-items li.stack { display: block; } .m-items li.stack > span:first-child { display: block; max-width: none; font-size: 12px; color: var(--muted, inherit); opacity: .85; } .m-items li.stack > strong { display: block; text-align: left; font-family: inherit; }
+.m-items.notes li > span:first-child { flex: 1 1 auto; max-width: none; }
+.m-items li > .meta, .m-items li > a.meta, .m-items li > .pin-btn { flex: none; white-space: nowrap; }
+.m-group.pinned .m-items li { flex-wrap: wrap; row-gap: 2px; } .m-group.pinned .m-items li > span:first-child { flex: 1 1 100%; } .m-group.pinned .m-items li small, .m-group.pinned .m-items li button { white-space: nowrap; } .m-group.pinned .m-items li small { margin-right: auto; }
 .change { display: grid; grid-template-columns: 52px minmax(0, auto) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 3px 0; }
 .change-kind { font-size: 12px; color: var(--muted); font-weight: 700; } .change-label { font-weight: 600; }
 .change-value { font-variant-numeric: tabular-nums; font-family: var(--font-num); overflow-wrap: anywhere; }
@@ -216,7 +231,28 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .sheet-layer { position: fixed; inset: 0; z-index: 40; }
 .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 36%, transparent); }
 .sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(460px, 100%); display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 32px color-mix(in srgb, var(--ink) 14%, transparent); animation: slide-in .22s ease-out; }
-.sheet.is-wide { width: min(620px, 100%); } .sheet.no-anim { animation: none; }
+.sheet.is-wide { width: min(620px, 100%); }
+.sheet.sheet-backstage { width: min(1120px, 96vw); }
+.bs { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: start; }
+.bs-nav { position: sticky; top: 0; display: grid; gap: 4px; }
+.bs-nav button { text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: inherit; font: inherit; }
+.bs-nav button.on { background: color-mix(in srgb, var(--ink) 9%, transparent); font-weight: 600; }
+.bs-search { margin-top: 8px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; }
+.bs-main { min-width: 0; display: grid; gap: 14px; line-height: 1.75; }
+.bs-section { display: grid; gap: 8px; }
+.bs-entry { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.bs-entry > summary { cursor: pointer; }
+.bs-key { font-weight: 600; }
+.bs-body { padding-top: 8px; display: grid; gap: 6px; }
+.bs-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.bs-dl dt { opacity: .7; } .bs-dl dd { margin: 0; min-width: 0; }
+.bs-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.bs-mem { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .bs-mem li { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; } .bs-mem li small { grid-column: 2; }
+.bs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.bs-sub { margin: 4px 0; font-weight: 600; } .bs-text { white-space: pre-wrap; } .bs-code { font-size: 12px; word-break: break-all; }
+.bs-raw > summary { font-size: 12px; opacity: .7; cursor: pointer; }
+pre.raw.tall { max-height: 70vh; }
+@media (max-width: 760px) { .bs { grid-template-columns: 1fr; } .bs-nav { position: static; grid-auto-flow: column; overflow-x: auto; } .bs-cols { grid-template-columns: 1fr; } } .sheet.no-anim { animation: none; }
 @keyframes slide-in { from { transform: translateX(24px); opacity: .4; } } @keyframes rise { from { transform: translateY(40px); opacity: .4; } }
 .grabber { display: none; }
 .sheet-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
@@ -238,7 +274,7 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 .opening-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .opening-choice > span { display: grid; gap: 4px; } .opening-text { font-size: 14px; color: var(--muted); line-height: 1.7; }
 .opening-preview { margin: 0; padding: 12px 14px; background: var(--raised); border-radius: var(--radius-sm); } .opening-preview figcaption { font-size: 12px; font-weight: 700; color: var(--muted); }
-.opening-preview .opening-text { color: var(--ink); font-family: var(--font-read); font-size: 15px; }
+.opening-preview .opening-text { color: var(--ink); font-family: var(--font-read); font-size: 15px; white-space: pre-wrap; line-height: 1.85; }
 .field { display: grid; gap: 6px; font-weight: 700; }
 .field input { font-weight: 400; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
 .field input:focus { border-color: var(--accent); outline: 0; } .field small { font-weight: 400; color: var(--muted); }
@@ -467,7 +503,7 @@ function createTransport(native, {onContext,getRun=()=>null,getEpoch=()=>0,onRun
   async function call(action, payload = {}, {timeout = 15000, signal} = {}) {
     if (!native) throw Object.assign(new Error('新版舞台只在 DSH 內使用；請從 DSH 的舞台入口開啟。'), {code: 'NATIVE_REQUIRED'});
     const epoch=getEpoch(),run=getRun();
-    if(payload.runId&&run?.runId===payload.runId&&['draftSave','compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','worldFeedSeen'].includes(action))payload={expectedLifecycleRevision:run.lifecycleRevision??0,...payload};
+    if(payload.runId&&run?.runId===payload.runId&&['draftSave','compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen'].includes(action))payload={expectedLifecycleRevision:run.lifecycleRevision??0,...payload};
     try { const value=await raw(action,payload,timeout,signal);if(payload.runId&&epoch!==getEpoch())throw Object.assign(Error('已切換演出，舊回應已忽略。'),{code:'NATIVE_CONTEXT_STALE'});return value; }
     catch (error) {
       const code = error?.code;
@@ -485,6 +521,7 @@ function createTransport(native, {onContext,getRun=()=>null,getEpoch=()=>0,onRun
 }
 
 // Player-language errors. Codes stay available in diagnostics, not headlines.
+const ALIASES_EXTRA = {};
 const MESSAGES = {
   RUNTIME_ATTEMPT_CONTRACT_CHANGED:'這一輪使用舊版流程，無法續跑；可用保留的原輸入重新演出。',
   ARCHITECT_CONTEXT_REQUIRED:'導演判斷目前資料不足以繼續。你的行動仍保留，可重試這一輪。',
@@ -503,16 +540,33 @@ const MESSAGES = {
   RATE_LIMIT: '模型服務暫時太忙。這一輪沒有保存，稍等一下再試一次。',
   MODEL_SERVER: '模型服務沒有正常回應。這一輪沒有保存，可以再試一次。',
   CONTEXT_WINDOW_EXCEEDED: '這一輪需要的內容超過模型能處理的長度。這一輪沒有保存；可以在「進階工坊」換用上下文更大的模型，或開啟章節摘要。',
+  // Grouped codes (R4): each says what happened, whether anything was saved and what to do next.
+  BUSY: '舞台正在處理這場演出的其他工作（例如章節整理或世界例行）。你的行動沒有送出，仍留在輸入框；稍等幾秒再送。',
+  CHAPTER_SETTLEMENT_REQUIRED: '這一章還在整理摘要與角色記憶。之前的正文都已保存；你的行動沒有送出，仍留在輸入框，整理完成後再按送出。',
+  STALE: '故事剛剛在其他地方更新過（例如回朔、重寫或另一個視窗）。這次沒有改動任何內容；重新整理後再試一次。',
+  MODEL_OUTPUT: '模型這次的回覆無法使用。這一輪沒有保存；你的行動仍保留，可以直接再試一次，或換個寫法。',
+  DENIED: '這個操作目前不允許，故事沒有被改動。如果你剛換過作品或對話，請回到舞台書架重新開啟演出。',
+  HOST_CLOSING: '舞台正在重新載入或關閉。已保存的故事不受影響；等舞台重新開啟後再試。',
+  REQUEST_RETIRED: '這個行動屬於已經被回朔或重寫的回合，不會再套用。請在目前的故事末端重新送出。',
 };
+const GROUPS = {BUSY: ['HOST_BUSY','HOST_CONCURRENCY','CHAPTER_BUSY','SUMMARY_BUSY','PLAYER_SETTINGS_BUSY','CHAPTER_SETTINGS_BUSY','RUN_LIFECYCLE_UNRESOLVED'],
+  STALE: ['HISTORY_HEAD_CONFLICT','STAGE_SOURCE_STALE','SETTLEMENT_SOURCE_STALE','PLAYER_CONTEXT_CHANGED','PRESENTATION_SOURCE_CHANGED','CHAPTER_STALE','TIME_OPERATION_CONFLICT','SCRIPT_VERSION_CONFLICT','CHAPTER_CONTEXT_REQUEST_CHANGED','TIME_CONFIRMATION_REQUEST_CHANGED','POST_STATE_REPAIR_INTENT_CHANGED'],
+  MODEL_OUTPUT: ['INVALID_MODEL_RESPONSE','INCOMPLETE_MODEL_RESPONSE','MODEL_RESPONSE_TOO_LARGE','BANLIST_REPAIR_EXHAUSTED','DIRECTOR_TOOL_LIMIT','HISTORY_TOOL_LIMIT','CHARACTER_RECALL_LIMIT','ARCHITECT_BUDGET_EXHAUSTED','POST_EVIDENCE_LIMIT','MISSING_DIRECTOR_BRIEF','ARCHITECT_QUESTION_INVALID','INVALID_HISTORY_TOOL_ARGUMENTS','INVALID_TOOL_ID','TOOL_NOT_ALLOWED','STAGE_TOOL_FORBIDDEN'],
+  MODEL_SETUP: ['INVALID_MODEL_SELECTION','MODEL_ROUTING_UNAVAILABLE','STAT_INDEPENDENT_MODEL_REQUIRED','INVALID_MODEL_STAGE'],
+  DENIED: ['PLAYER_ACTION_DENIED','SCRIPT_START_DENIED','RUN_LIFECYCLE_DENIED','TRUSTED_CLIENT_REQUIRED','SAVE_AUTHORIZATION_REQUIRED','CARD_SCOPE_MISMATCH','SCRIPT_CARD_SCOPE']};
+for (const [group, codes] of Object.entries(GROUPS)) for (const c of codes) ALIASES_EXTRA[c] = group;
 const ALIASES = {AUTH: 'MODEL_SETUP', HTTP_401: 'MODEL_SETUP', HTTP_403: 'MODEL_SETUP', NO_ADAPTER: 'MODEL_SETUP', UNKNOWN_MODEL: 'MODEL_SETUP', INVALID_CONFIG: 'MODEL_SETUP', MODEL_SELECTION_REQUIRED: 'MODEL_SETUP', MODEL_UNSUPPORTED: 'MODEL_SETUP',
   ACCOUNT_QUOTA: 'QUOTA', HTTP_429: 'RATE_LIMIT', SERVER: 'MODEL_SERVER', TRANSPORT: 'MODEL_SERVER', MODEL_TRANSPORT_ERROR: 'MODEL_SERVER'};
 function friendly(error) {
   if (!error) return '';
-  const raw = error.code ?? error.failure?.code, code = ALIASES[raw] ?? (/^HTTP_5\d\d$/.test(raw ?? '') ? 'MODEL_SERVER' : raw);
-  return MESSAGES[code] ?? (typeof error.message === 'string' && /[一-鿿]/.test(error.message) ? error.message : '操作沒有完成。') ;
+  const raw = error.code ?? error.failure?.code, code = ALIASES[raw] ?? ALIASES_EXTRA[raw] ?? (/^HTTP_5\d\d$/.test(raw ?? '') ? 'MODEL_SERVER' : raw);
+  return MESSAGES[code] ?? (typeof error.message === 'string' && /[一-鿿]/.test(error.message) ? error.message : '操作沒有完成。已保存的故事沒有被改動；可以再試一次，若一直發生請到「進階工坊 › 診斷」查看。') ;
 }
+// Codes that mean "nothing was sent", as opposed to "a turn ran and was not saved".
+function notSent(error) { const raw = error?.code ?? error?.failure?.code; return raw === 'CHAPTER_SETTLEMENT_REQUIRED' || raw === 'RUN_BUSY' || ALIASES_EXTRA[raw] === 'BUSY' || raw === 'HOST_CLOSING'; }
+function diagnosticCode(error) { const raw = error?.code ?? error?.failure?.code; return typeof raw === 'string' && /^[A-Z][A-Z0-9_]{1,80}$/.test(raw) ? raw : null; }
 
-return {h,appendKids,replace,createStore,uuid,sleep,createTransport,friendly};})();
+return {h,appendKids,replace,createStore,uuid,sleep,createTransport,friendly,notSent,diagnosticCode};})();
 const m2=(()=>{const {uuid, sleep}=m1;
 
 // Host-owned operations for Stage v2. Same identity rules as the legacy client:
@@ -532,7 +586,7 @@ const PENDING = new Set(['accepted', 'queued', 'running', 'pending', 'admitted']
 const DONE = new Set(['committed', 'completed']);
 const BODY_KINDS = new Set(['turn', 'settlementResume','stageResume']);
 
-function createOperations({store, call, reload, getViewerId = () => null,onRunUnavailable=()=>{}}) {
+function createOperations({store, call, reload, syncDraftWrites=async()=>{}, getViewerId = () => null,onRunUnavailable=()=>{}}) {
   let polling = 0;
   const op = () => store.get().op;
   const patch = p => store.set(s => ({...s, op: s.op ? {...s.op, ...p} : null}));
@@ -573,7 +627,7 @@ function createOperations({store, call, reload, getViewerId = () => null,onRunUn
     try {
       const fresh = await call('runView', {runId: r.runId});if((fresh.lifecycleRevision??0)!==(r.lifecycleRevision??0)){onRunUnavailable();return;}if(my!==polling)return;store.set(x => x.runId === r.runId ? {...x, run: fresh} : x);
       if (kind === 'regenerate' && (store.get().runId !== r.runId || !expectedRewriteHead || fresh.lastTurn?.commitId !== expectedRewriteHead)) throw Object.assign(Error('最後一段已變更，請重新確認要修改的正文。'),{code:'STALE_HISTORY_TARGET'});
-      if (kind === 'turn') await call('draftSave', {runId: r.runId, input, requestId: payload.requestId, ...(viewerId ? {viewerId} : {}), expectedLifecycleRevision: fresh.lifecycleRevision ?? 0});
+      if(kind==='turn'){await syncDraftWrites();if(my!==polling)return;await call('draftSave',{runId:r.runId,input,requestId:payload.requestId,...(viewerId?{viewerId}:{}),expectedLifecycleRevision:fresh.lifecycleRevision??0});if(my!==polling)return;}
       const receipt = await call('operationSubmit', {...payload, kind, runId: r.runId, operationId, ...(viewerId ? {viewerId} : {}), ...base(fresh)});
       if(my===polling) patch({acceptedAt:receipt?.acceptedAt??null,receiptAt:Date.now()});
       if (receipt?.operationId && receipt.operationId !== operationId) patch({operationId: receipt.operationId});
@@ -696,7 +750,7 @@ function createOperations({store, call, reload, getViewerId = () => null,onRunUn
         const receipt = await call('operationStatus', {runId});
         if ((store.get().runId ?? run()?.runId) !== runId) return;
         if(['failed','cancelled','interrupted'].includes(receipt?.status) && (receipt.failure?.stageAvailable||receipt.failure?.bodyAvailable)){
-          store.set(s=>({...s,op:{kind:receipt.kind,operationId:receipt.operationId,requestId:receipt.requestId,input:null,adopted:true}}));
+          store.set(s=>({...s,op:{kind:receipt.kind,operationId:receipt.operationId,requestId:receipt.requestId,input:receipt.kind==='turn'&&s.draft?s.draft:null,adopted:true}}));
           return settle(receipt);
         }
         if ((PENDING.has(receipt?.status) || receipt?.status === 'cancel-requested') && ['turn', 'regenerate', 'settlementResume', 'stageResume', 'rollback'].includes(receipt.kind)) {
@@ -828,7 +882,9 @@ function valueText(v, unit) {
   if (typeof v === 'string') return v;
   if (typeof v === 'object' && typeof v.status === 'string') return v.status + (Number.isFinite(v.progress) && v.progress > 0 && v.progress < 100 ? `（${v.progress}%）` : '');
   if (typeof v === 'object' && typeof v.summary === 'string') return v.summary;
-  const text = JSON.stringify(v); return text.length > 80 ? text.slice(0, 80) + '…' : text;
+  if (typeof v === 'object' && typeof v.description === 'string') return v.description;
+  if (typeof v === 'object' && typeof v.text === 'string') return v.text;
+  return '已更新（細節見舞台後台）';
 }
 
 // Body → paragraphs; validated speech spans become speaker-tagged quotes.
@@ -872,17 +928,15 @@ function proseNodes(turn, run, {onSpeaker, draft = false} = {}) {
 }
 
 // Declared public variables (Blueprint) or the public world projection.
+function playerGroups(run) { const g = run?.playerNow?.groups; return Array.isArray(g) ? g.filter(x => x && typeof x.label === 'string' && Array.isArray(x.items) && x.items.length) : []; }
 function stateGroups(run) {
   const groups = new Map(), add = (category, row) => { if (!groups.has(category)) groups.set(category, []); groups.get(category).push(row); };
   const declared = run.worldView?.declared;
   if (Array.isArray(declared)) {
     for (const v of declared) if (v.scope === 'world' && v.category !== 'time') add(v.category, {label: v.displayName, value: v.known ? v.value : undefined, unit: v.unit, key: v.key});
-  } else {
-    for (const [category, rows] of Object.entries(run.state?.world ?? {})) {
-      if (category === 'time' || !rows || typeof rows !== 'object') continue;
-      for (const [key, value] of Object.entries(rows)) if (key !== 'story_events') add(category, {label: key, value, key});
-    }
   }
+  // Without a Blueprint the raw world (machine keys, truths the player has not
+  // learned) stays in the backstage; the player sees playerNow notes instead.
   return [...groups.entries()].sort((a, b) => Object.keys(CATEGORY).indexOf(a[0]) - Object.keys(CATEGORY).indexOf(b[0]));
 }
 function sceneCard(run) {
@@ -903,6 +957,7 @@ function changeRows(turn, run) {
   const names = new Map((run.snapshot?.characters ?? []).map(a => [a.id, a.name]));
   const rows = [];
   if (c.clock?.changed) rows.push({kind: 'time', label: '時間', value: `${clockText(c.clock.beforeLabel)} → ${clockText(c.clock.afterLabel)}`, note: c.clock.confirmedByPlayer ? '依你確認的時間' : null});
+  for (const p of Array.isArray(c.player) ? c.player : []) rows.push({kind: 'note', kindLabel: p.label, label: '', value: p.text, pin: {commitId: turn.commitId, index: p.index, thread: !!p.thread}});
   for (const r of c.rows) {
     const before = r.before === undefined ? null : valueText(r.before, r.unit), after = r.after === undefined ? null : valueText(r.after, r.unit);
     const tone = typeof r.before === 'number' && typeof r.after === 'number' ? (r.after > r.before ? 'up' : 'down') : null;
@@ -911,13 +966,20 @@ function changeRows(turn, run) {
   return rows;
 }
 function changeSummary(rows) {
-  const parts = rows.slice(0, 3).map(r => r.kind === 'time' ? r.value.split(' → ').pop() : r.tone ? `${r.label}${r.tone === 'up' ? '↑' : '↓'}` : r.label);
+  const parts = rows.slice(0, 3).map(r => r.kind === 'time' ? r.value.split(' → ').pop() : r.kind === 'note' ? (r.value.length > 14 ? r.value.slice(0, 14) + '…' : r.value) : r.tone ? `${r.label}${r.tone === 'up' ? '↑' : '↓'}` : r.label);
   return rows.length > 3 ? parts.join('　') + `　＋${rows.length - 3}` : parts.join('　');
 }
 function renderChanges(rows) {
   return h('ul', {class: 'changes'}, rows.map(r => h('li', {class: `change kind-${r.kind}${r.tone ? ' tone-' + r.tone : ''}`},
-    h('span', {class: 'change-kind'}, r.kind === 'time' ? '時間' : CATEGORY[r.kind] ?? r.kind), h('span', {class: 'change-label'}, r.kind === 'time' ? '' : r.label),
-    h('span', {class: 'change-value'}, r.value), r.note ? h('span', {class: 'change-note'}, r.note) : null)));
+    h('span', {class: 'change-kind'}, r.kind === 'time' ? '時間' : r.kindLabel ?? CATEGORY[r.kind] ?? '變化'), h('span', {class: 'change-label'}, r.kind === 'time' ? '' : r.label),
+    h('span', {class: 'change-value'}, r.value), r.note ? h('span', {class: 'change-note'}, r.note) : null,
+    r.pin && pinAction ? pinButton(r.pin, pinAction) : null)));
+}
+// 釘選: the player decides what matters. A thread pin keeps following later notes about the same thing.
+let pinAction = null;
+function setPinAction(fn) { pinAction = fn; }
+function pinButton(pin, act) {
+  return h('button', {class: 'pin-btn', type: 'button', title: pin.thread ? '釘選：之後這件事有變化會跟著更新' : '釘選這一則', 'aria-label': '釘選', onclick: e => { e.stopPropagation(); act(pin); }}, '📌');
 }
 // Compact Host clock labels for reading; the Host label stays the authority.
 function clockText(label) {
@@ -927,7 +989,7 @@ function clockText(label) {
   return t.replace(/(\d{4})年 (\d{1,2})月 (\d{1,2})日/g, '$1年$2月$3日');
 }
 
-return {CATEGORY,castIndex,avatar,valueText,proseNodes,stateGroups,sceneCard,placeOf,changeRows,changeSummary,renderChanges,clockText};})();
+return {CATEGORY,castIndex,avatar,valueText,proseNodes,stateGroups,playerGroups,setPinAction,pinButton,sceneCard,placeOf,changeRows,changeSummary,renderChanges,clockText};})();
 const m3=(()=>{const {h}=m1;
 const {clockText}=m4;
 
@@ -942,7 +1004,7 @@ function productNav(actions, current) {
   return h('nav', {class: 'product-nav', 'aria-label': 'SCEAN'},
     h('span', {class: 'brand'}, h('span', {class: 'brand-mark'}, 'S'), h('span', {class: 'brand-name'}, 'SCEAN')),
     h('div', {class: 'nav-tabs', role: 'tablist'},
-      [['home', '作品'], ['studio', '創作'], ['stage', '舞台']].map(([id, label]) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(id === current), class: id === current ? 'on' : '', onclick: () => id === 'stage' ? actions.home() : actions.nav(id)}, label))));
+      [['home', '書架'], ['studio', '創作'], ['stage', '舞台']].map(([id, label]) => h('button', {type: 'button', role: 'tab', 'aria-selected': String(id === current), class: id === current ? 'on' : '', onclick: () => id === 'stage' ? actions.home() : actions.nav(id)}, label))));
 }
 
 function renderShelf(s, actions) {
@@ -952,9 +1014,9 @@ function renderShelf(s, actions) {
   const head = h('header', {class: 'shelf-bar'}, productNav(actions, 'stage'),
     h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('settings')}, '顯示'));
   if (!scoped) return h('div', {class: 'shelf'}, head, h('main', {class: 'shelf-main'},
-    h('section', {class: 'empty-state big'}, h('p', {class: 'eyebrow'}, '舞台'), h('h1', null, '這個對話還沒有作品'),
-      h('p', null, '舞台會演出「創作」裡保存好的劇本。先到創作選一張角色卡，或請 AI 從一個想法開始。'),
-      h('div', {class: 'row'}, h('button', {class: 'primary', type: 'button', 'data-autofocus': true, onclick: () => actions.nav('studio')}, '前往創作'), h('button', {class: 'ghost', type: 'button', onclick: () => actions.nav('home')}, '看所有作品'))),
+    h('section', {class: 'empty-state big'}, h('p', {class: 'eyebrow'}, '舞台'), h('h1', null, '這裡還沒有演出'),
+      h('p', null, '你的故事和演出都在「書架」。從書架選一部作品繼續，或開始一個新故事。'),
+      h('div', {class: 'row'}, h('button', {class: 'primary', type: 'button', 'data-autofocus': true, onclick: () => actions.nav('home')}, '回到書架'), h('button', {class: 'ghost', type: 'button', onclick: () => actions.nav('studio')}, '前往創作'))),
     s.error ? h('p', {class: 'error'}, s.error.message ?? '') : null));
 
   const latest = s.latest, lastRow = s.runs[0];
@@ -1072,9 +1134,9 @@ function renderFrontendDocument(frontend,projection,{authoringInitial=false,fit=
 }
 
 return {evaluateDisplay,FRONTEND_API,frontendError,escapeHtml,displayValues,renderFrontendDocument};})();
-const m6=(()=>{const {h, replace, friendly}=m1;
+const m6=(()=>{const {h, replace, friendly, notSent, diagnosticCode}=m1;
 const {PHASES, phaseIndex}=m2;
-const {proseNodes, changeRows, changeSummary, renderChanges, stateGroups, placeOf, valueText, avatar, castIndex, CATEGORY, clockText}=m4;
+const {proseNodes, changeRows, changeSummary, renderChanges, stateGroups, playerGroups, setPinAction, pinButton, placeOf, valueText, avatar, castIndex, CATEGORY, clockText}=m4;
 const {renderFrontendDocument}=m7;
 
 // Reading screen: one story column, a quiet "此刻" margin, a sticky composer.
@@ -1091,6 +1153,7 @@ const timeIssue = f => TIME_CODES.has(f?.code);
 const nearBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 180;
 
 function createReader(actions) {
+  setPinAction(pin => actions.pin(pin));
   const {store, ops} = actions;
   const bar = h('header', {class: 'reader-bar'}), flow = h('div', {class: 'flow', role: 'log', 'aria-label': '故事正文'});
   const pending = h('div', {class: 'pending-zone', 'aria-live': 'polite'}), composer = createComposer(actions);
@@ -1130,7 +1193,7 @@ function createReader(actions) {
     if(lastScope!==scopeOf(s))hiddenAnchor=null;
     const identity=previewIdentity(s),promoted=committed(identity,s),direct=committed(operationIdentity(s)??lastOperation,s);
     if (changed('bar', [s.run.version, s.run.storyClockLabel, s.op?.phase])) replace(bar, renderBar(s, actions));
-    const flowChanged = changed('flow', [s.run.version, s.turns.length, s.turns[0]?.commitId, s.highlight, s.confirm, !!s.op, s.op?.kind === 'regenerate' && s.op.phase, s.notice, s.history?.hasMore]);
+    const flowChanged = changed('flow', [s.run.version, s.turns.length, s.turns[0]?.commitId, s.highlight, s.confirm, !!s.op, s.op?.kind === 'regenerate' && s.op.phase, s.notice, s.history?.hasMore, s.guide?.seen?.length ?? -1, (s.recapIndex?.chapters ?? []).length, s.run?.chapterSettlement?.blocked === true]);
     if (flowChanged) replace(flow, renderFlow(s, actions));
     // The author's work panel follows the newest committed section only; earlier sections never show it.
     const panelChanged = changed('panel', [s.run.cardFrontend?.status ?? null, s.run.cardFrontend?.projection?.canonical ?? null]);
@@ -1149,7 +1212,7 @@ function createReader(actions) {
       replace(pendingInput, input); replace(pending, status);
     }
     if (s.op?.phase === 'running') { const at = phaseIndex(s.op.stage); pending.querySelectorAll('.phases li').forEach((li, i) => { li.className = i < at ? 'done' : i === at ? 'now' : ''; if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); }); }
-    const marginChanged = changed('margin', [s.run.version, s.run.cardFrontend?.projection?.canonical ?? null]);
+    const marginChanged = changed('margin', [s.run.version, s.run.cardFrontend?.projection?.canonical ?? null, (s.pins?.pins ?? []).map(p => p.id + ':' + p.turn).join(',')]);
     if (marginChanged) replace(margin, renderMargin(s, actions));
     if (feedChanged || marginChanged) { feedMargin?.remove(); feedMargin = renderFeed(s, actions, 'feed-margin'); if (feedMargin) margin.prepend(feedMargin); }
     composer.update(s);
@@ -1199,6 +1262,25 @@ function renderBar(s, actions) {
   ];
 }
 
+// R7: one-time tips, each tied to a deterministic product event (never to what or how the
+// player writes). Dismissed tips are remembered by the Host, so they do not come back.
+const GUIDE = [
+  {id: 'stage-intro', when: s => true, title: '開始之前，三件小事',
+    lines: ['在下方寫你的行動或對話，按「送出」。故事會接著寫下一段。', '每一段下面可以「重寫這段」或「收回這一步」，故事不會被你弄壞。', '右側「此刻」記著你在故事裡知道的事；按 📌 可以把重要的事釘在最上面。']},
+  {id: 'ideas-time', when: s => (s.run?.turnCount ?? 0) >= 3, title: '卡住的時候',
+    lines: ['輸入框旁的「想法」會給你幾個下一步的方向，選了只會放進輸入框，不會自動送出。', '「時間…」可以讓角色等待，或替下一個行動指定時間。']},
+  {id: 'first-chapter', when: s => (s.recapIndex?.chapters ?? []).length >= 1, title: '第一章整理好了',
+    lines: ['故事裡出現了章節標記；選單的「回顧」可以看每一章你做過的選擇和還沒有結果的事。']},
+  {id: 'world-life', when: s => (s.recapIndex?.chapters ?? []).length >= 1, title: '世界有自己的節奏',
+    lines: ['選單的「日曆」和「論壇」是故事世界裡正在發生的事。你可以去看看，也可以不理它。']},
+  {id: 'backstage', when: s => (s.run?.turnCount ?? 0) >= 10, title: '想知道幕後？',
+    lines: ['選單的「舞台後台」可以看完整的世界狀態、角色心裡的想法和作者的計畫。裡面有劇透，只有你主動打開才會看到。']},
+];
+function guideTip(s) { if (!s.guide || s.op || s.run?.chapterSettlement?.blocked) return null; return GUIDE.find(g => !s.guide.seen.includes(g.id) && g.when(s)) ?? null; }
+function guideCard(tip, actions) {
+  return h('aside', {class: 'guide-card', role: 'note', 'aria-label': tip.title}, h('strong', null, tip.title), h('ul', null, tip.lines.map(l => h('li', null, l))),
+    h('div', {class: 'row'}, h('button', {class: 'ghost small', type: 'button', onclick: () => actions.guideSeen(tip.id)}, '知道了'), h('button', {class: 'link', type: 'button', onclick: () => actions.guideSeen('all')}, '不要再提示')));
+}
 function renderFlow(s, actions) {
   const run = s.run, out = [], onSpeaker = id => actions.sheet('character', id);
   if (s.history?.hasMore) out.push(h('div', {class: 'earlier'}, h('button', {class: 'ghost small', type: 'button', onclick: () => actions.earlier()}, '載入更早的段落')));
@@ -1214,12 +1296,16 @@ function renderFlow(s, actions) {
       regenerating ? h('p', {class: 'replacing-note'}, '正在重寫這一段；新版本保存前，這段仍是故事的一部分。') : null,
       rows.length ? h('details', {class: 'receipt', open: last || null}, h('summary', null, h('span', {class: 'receipt-title'}, '這一步之後'), h('span', {class: 'receipt-peek'}, changeSummary(rows))), renderChanges(rows)) : null,
       last && !s.op ? lastTools(s, actions) : null));
+    // R6: a quiet chapter marker in the story flow — never a popup.
+    const ch = (s.recapIndex?.chapters ?? []).find(c => c.endTurn === t.turn);
+    if (ch) out.push(h('div', {class: 'chapter-divider', role: 'separator'}, h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('recap', {chapterId: ch.id})}, `第 ${ch.order} 章「${ch.title}」到這裡 · 看回顧`)));
     if (t.changes?.clock?.changed) out.push(h('div', {class: `time-divider${t.changes.clock.dayChanged ? ' is-day' : ''}`, role: 'separator'}, h('span', null, clockText(t.changes.clock.afterLabel))));
   });
   if (!s.turns.length && !s.op) out.push(h('p', {class: 'first-hint'}, '寫下你想說的話或想做的事，故事就會從這裡繼續。'));
   if(s.run?.backupCapacityUnavailable)out.push(h('p',{class:'notice warn',role:'status'},'目前無法核對備份容量，可在進階工坊檢查匯出狀態。'));
   if(s.run?.saveCapacityWarning)out.push(h('p',{class:'notice warn',role:'status'},'本局存檔已接近容量上限，可前往進階工坊匯出備份。'));
   if (s.notice) out.push(h('p', {class: 'notice', role: 'status'}, s.notice, h('button', {class: 'link', type: 'button', onclick: () => actions.store.set({notice: null})}, '知道了')));
+  const tip = guideTip(s); if (tip) out.push(guideCard(tip, actions));
   return out;
 }
 
@@ -1254,8 +1340,11 @@ function renderPending(s, actions) {
     case 'needs_time': status = card('ask', '這一步需要你確認時間', '故事無法判斷這個行動從何時開始或做到何時。確認只套用在這一次送出。', btn('確認時間', () => actions.sheet('time', 'needs'), 'primary'), btn('修改行動', () => ops.dismiss())); break;
     case 'stage_failed': {
       const name={character:'角色諮詢',director:'導演',writer:'Writer',adjudicate:'裁定',writer_repair:'正文修補'}[op.failure.resumeStage]??'原步驟';
-      status=card('neutral','已保存本輪進度',op.failure.canStageResume?'沿用已完成的回覆與查詢。':'此檢查點無法繼續，請檢查失敗原因與剩餘次數。',
-        op.failure.canStageResume?btn('繼續'+name,()=>ops.resumeStage(),'primary'):null,btn('關閉',()=>ops.dismiss()));break;
+      const resumable=op.failure.canStageResume===true,code=diagnosticCode(op.failure),detail=typeof op.failure.message==='string'?op.failure.message:null;
+      status=card('neutral',resumable?'已保存本輪進度':'這一輪沒有完成',resumable?'「'+name+'」這一步沒有完成，但前面已完成的回覆與查詢都保存著。按「繼續'+name+'」會從這一步接著做，不會重來。':'「'+name+'」這一步重試後仍沒有成功（通常是模型這次的回覆格式不符）。故事沒有被改動，你的行動還在輸入框；按「關閉」後可以直接再送一次。',
+        resumable?btn('繼續'+name,()=>ops.resumeStage(),'primary'):null,btn('關閉',()=>ops.dismiss()));
+      if(code||detail)status.append(h('details',{class:'diagnostic-code'},h('summary',null,'技術細節'),detail?h('p',{class:'meta'},detail):null,code?h('p',{class:'meta'},'診斷代碼：'+code):null));
+      break;
     }
     case 'settlement_failed':
       status = h('div', {class: 'status-card tone-warn', role: 'alert'}, h('strong', {class: 'status-title'}, '正文寫好了，世界還沒有更新'),
@@ -1267,7 +1356,11 @@ function renderPending(s, actions) {
     case 'unknown': status = card('busy', op.checking ? '正在確認是否已保存…' : '還無法確認是否已保存', op.checking ? '連線在送出途中中斷。正在向存檔查詢這一輪的結果；確認前不會顯示正文。' : '暫時查不到結果。原本的操作可能仍在進行。', op.checking ? null : btn('再查一次', () => ops.recheck(), 'primary')); break;
     case 'not_saved': status = card('bad', '確認結果：這一輪沒有保存', '存檔裡沒有這一輪。可以用同一段行動再試一次，不會重複保存。', op.kind === 'settlementResume' ? null : btn('再試一次', () => ops.retry(), 'primary'), btn('修改行動', () => ops.dismiss())); break;
     case 'cancelled': status = card('neutral', '已取消，沒有保存任何內容', null, op.kind === 'settlementResume' ? null : btn('再送一次', () => ops.retry(), 'primary'), btn('修改行動', () => ops.dismiss())); break;
-    default: status = card('bad', '這一輪沒有保存', friendly(op.failure) || '操作沒有完成。', ['rollback', 'settlementResume'].includes(op.kind) ? null : btn('再試一次', () => ops.retry(), 'primary'), btn(op.kind === 'turn' ? '修改行動' : '關閉', () => ops.dismiss()));
+    default: {
+      const unsent = notSent(op.failure), code = diagnosticCode(op.failure);
+      status = card(unsent ? 'neutral' : 'bad', unsent ? '還沒有送出' : '這一輪沒有保存', friendly(op.failure) || '操作沒有完成。', ['rollback', 'settlementResume'].includes(op.kind) ? null : btn(unsent ? '再送一次' : '再試一次', () => ops.retry(), 'primary'), btn(op.kind === 'turn' ? '修改行動' : '關閉', () => ops.dismiss()));
+      if (code) status.append(h('details', {class: 'diagnostic-code'}, h('summary', null, '技術細節'), h('p', {class: 'meta'}, '診斷代碼：' + code)));
+    }
   }
   return [input, status];
 }
@@ -1309,12 +1402,34 @@ function renderWorkPanel(run) {
   return section;
 }
 
+// Long values or labels stack (label above value) so a narrow margin never wraps one character per line.
+function kvRow(r) { const v = valueText(r.value, r.unit); const long = String(v ?? '').length > 10 || String(r.label ?? '').length > 6; return h('li', long ? {class: 'stack'} : null, h('span', null, r.label), h('strong', null, v)); }
+
+// R6 8.2: the world's announced arrangements sit beside 此刻 as plans (not tasks), from the feed the page already loads; no extra reads.
+function nextArrangement(s, actions) {
+  const notices = (s.feed?.items ?? []).filter(i => i.kind === 'calendar_event'); if (!notices.length) return null;
+  const n = notices[0];
+  return h('button', {class: 'm-next link', type: 'button', title: '已公告的安排；是否真的發生，以故事正文為準', onclick: () => actions.sheet('calendar', {day: n.day})},
+    h('small', null, '世界的安排'), h('span', null, n.title), h('small', {class: 'meta'}, clockText(n.startLabel ?? '') + (notices.length > 1 ? ` · 另有 ${notices.length - 1} 件` : '')));
+}
+function pinnedList(s, actions) {
+  const pins = s.pins?.pins ?? [];
+  if (!pins.length) return null;
+  return h('div', {class: 'm-group pinned'}, h('p', {class: 'm-cat'}, '📌 釘選'), h('ul', {class: 'm-items notes'}, pins.map(p => h('li', null,
+    h('span', null, (p.label ? p.label + '：' : '') + p.text, p.ended ? '（已結束）' : ''),
+    h('small', {class: 'meta'}, p.kind === 'thread' && p.updates ? `第 ${p.turn} 段更新` : `第 ${p.turn} 段`),
+    h('button', {class: 'link pin-off', type: 'button', 'aria-label': '取消釘選', onclick: () => actions.unpin(p.id)}, '取消')))));
+}
 function renderMargin(s, actions) {
   const run = s.run, groups = stateGroups(run), cast = run.snapshot?.characters ?? [], idx = castIndex(cast);
   return [
     h('section', {class: 'm-card now'}, h('p', {class: 'eyebrow'}, '此刻'),
       run.storyClockLabel ? h('p', {class: 'm-clock'}, clockText(run.storyClockLabel)) : null,
-      ...groups.slice(0, 5).map(([category, rows]) => h('div', {class: 'm-group'}, h('p', {class: 'm-cat'}, CATEGORY[category] ?? category), h('ul', {class: 'm-items'}, rows.slice(0, 6).map(r => h('li', null, h('span', null, r.label), h('strong', null, valueText(r.value, r.unit))))))),
+      nextArrangement(s, actions),
+      pinnedList(s, actions),
+      ...groups.slice(0, 5).map(([category, rows]) => h('div', {class: 'm-group'}, h('p', {class: 'm-cat'}, CATEGORY[category] ?? category), h('ul', {class: 'm-items'}, rows.slice(0, 6).map(r => kvRow(r))))),
+      ...playerGroups(run).slice(0, 5).map(g => h('div', {class: 'm-group'}, h('p', {class: 'm-cat'}, g.label), h('ul', {class: 'm-items notes'}, g.items.slice(0, 4).map(i => h('li', null, h('span', null, i.text), i.commitId ? pinButton({commitId: i.commitId, index: i.index, thread: !!i.thread}, pin => actions.pin(pin)) : null))))),
+      !groups.length && !playerGroups(run).length ? h('p', {class: 'meta'}, run.turnCount ? '目前沒有需要特別記住的變化。' : '故事開始後，你拿到的東西、做過的約定和進行中的事會出現在這裡。') : null,
       h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('now')}, '完整狀態與變化紀錄')),
     cast.length ? h('section', {class: 'm-card'}, h('p', {class: 'eyebrow'}, '角色'), h('ul', {class: 'm-cast'}, cast.map(c => h('li', null, h('button', {class: 'cast-row', type: 'button', onclick: () => actions.sheet('character', c.id)}, avatar(c, idx.get(c.id)), h('span', null, h('strong', null, c.name))))))) : null,
     h('section', {class: 'm-card'}, h('p', {class: 'eyebrow'}, '故事世界'), h('div', {class: 'row'}, h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('calendar')}, '日曆'), h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('forum')}, '論壇'))),
@@ -1324,7 +1439,7 @@ function renderMargin(s, actions) {
 /* CHAPTER_SETTLEMENT_UI */
 /* PLOT_COMPASS_UI */
 function createComposer(actions) {
-  const {store, ops, call} = actions;
+  const {store, ops, call, draftKeeper} = actions;
   const input = h('textarea', {id: 'composer-input', rows: 1, maxlength: 20000, placeholder: '你要說什麼、做什麼？', 'aria-label': '你的行動或對話', 'aria-keyshortcuts': 'Control+Enter Meta+Enter'});
   const send = h('button', {class: 'send', type: 'submit', 'aria-label': '送出行動'}, h('span', {class: 'send-label'}, '送出'), h('span', {'aria-hidden': 'true'}, '↑'));
   const ideasBtn = h('button', {class: 'tool', type: 'button', 'aria-expanded': 'false'}, '想法'), waitBtn = h('button', {class: 'tool', type: 'button', 'aria-expanded': 'false'}, '時間…');
@@ -1339,10 +1454,10 @@ function createComposer(actions) {
     getContext:()=>{const s=store.get();return s.run?{...s.run,runId:s.runId,head:s.run.head??s.run.lastTurn?.commitId??null,disabled:!!s.op}:null;}});
   let trayKind = null, lastDraft = null;
   const autosize = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, Math.max(120, innerHeight * .28)) + 'px'; };
-  input.addEventListener('input', () => { store.set({draft: input.value}); autosize(); });
+  input.addEventListener('input', () => { draftKeeper.edited();store.set({draft: input.value}); autosize(); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-  form.addEventListener('submit', e => { e.preventDefault(); const s = store.get(); if (!input.value.trim() || s.op) return; close(); const text = input.value, time = s.attachedTime?.value; store.set({draft: '', attachedTime: null}); input.value = ''; autosize(); ops.send(text, time); });
-  const insert = text => { input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; store.set({draft: input.value}); autosize(); input.focus(); close(); };
+  form.addEventListener('submit', e => { e.preventDefault(); const s = store.get(); if (!input.value.trim() || s.op) return; close(); const text = input.value, time = s.attachedTime?.value; draftKeeper.edited();draftKeeper.discardPending();draftKeeper.accept(s,'');store.set({draft: '', attachedTime: null}); input.value = ''; autosize(); ops.send(text,time); });
+  const insert = text => { draftKeeper.edited();input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; store.set({draft: input.value}); autosize(); input.focus(); close(); };
   const close = () => { trayKind = null; tray.hidden = true; ideasBtn.setAttribute('aria-expanded', 'false'); waitBtn.setAttribute('aria-expanded', 'false'); };
   const open = (kind, btn) => { trayKind = kind; tray.hidden = false; ideasBtn.setAttribute('aria-expanded', String(btn === ideasBtn)); waitBtn.setAttribute('aria-expanded', String(btn === waitBtn)); };
   let ideaEpoch = 0;
@@ -1379,9 +1494,11 @@ function createComposer(actions) {
   });
   waitBtn.addEventListener('click', () => {
     if (trayKind === 'wait') return close(); open('wait', waitBtn);
-    const s = store.get(), periods = Object.entries(s.run.timeControls?.definition?.periods ?? {}), place = placeOf(s.run) || '這裡';
+    const s = store.get(), periods = Object.entries(s.run.timeControls?.definition?.periods ?? {}).sort((a, b) => (a[1]?.start ?? 0) - (b[1]?.start ?? 0)), place = placeOf(s.run) || '這裡';
     const current = s.run.storyClock?.periodId, i = periods.findIndex(([id]) => id === current), next = periods[i + 1], first = periods[0];
-    const label = p => p?.[1]?.label ?? p?.[0];
+    // S1: never show a raw period id (e.g. "morning") to the player.
+    const PERIOD_ZH = {dawn: '清晨', early_morning: '清晨', morning: '早上', forenoon: '上午', noon: '中午', midday: '中午', afternoon: '下午', evening: '傍晚', dusk: '黃昏', night: '晚上', late_night: '深夜', midnight: '午夜'};
+    const label = p => { const v = p?.[1] ?? {}; const t = v.label ?? v.name ?? v.displayName; return typeof t === 'string' && t.trim() ? t : PERIOD_ZH[String(p?.[0] ?? '').toLowerCase()] ?? '下一個時段'; };
     const options = [['稍等片刻', `我在${place}稍等一下，看看接下來會發生什麼。`], next ? [`等到${label(next)}`, `我在${place}等到${label(next)}。`] : null, first ? [`等到隔天${label(first)}`, `今天先到這裡，我等到隔天${label(first)}再行動。`] : null].filter(Boolean);
     replace(tray, h('p', {class: 'tray-note'}, '等待會寫成你的一個行動放進輸入框；實際經過多久由故事判斷，不會直接撥動時鐘。'),
       h('ul', {class: 'ideas'}, options.map(([l, text]) => h('li', null, h('button', {class: 'idea', type: 'button', onclick: () => insert(text)}, h('span', {class: 'idea-cat'}, l), h('span', null, text))))),
@@ -1392,7 +1509,10 @@ function createComposer(actions) {
     update(s) {
       if (s.draft !== lastDraft && s.draft !== input.value) { input.value = s.draft; autosize(); }
       lastDraft = s.draft;
-      const busy = !!s.op || !s.run || s.run.chapterSettlement?.blocked===true; input.disabled = busy;
+      // R5: while a chapter settles the reader may pre-write the next action;
+      // it is kept as a draft and never sent without an explicit send.
+      const settling = s.run?.chapterSettlement?.blocked===true, busy = !!s.op || !s.run || settling; input.disabled = !!s.op || !s.run;
+      input.placeholder = settling ? '章節整理中…可以先寫下一步，整理完再按送出。' : '你要說什麼、做什麼？';
       updateChapter(s.run?.chapterSettlement,s.run?.snapshot?.characters,s.runId); ideasBtn.disabled = busy; waitBtn.disabled = busy || !s.run?.timeControls && !Object.keys(s.run?.state?.world ?? {}).length;
       send.disabled = busy || !input.value.trim();
       latestBtn.disabled=!s.op?.savedBody&&!s.turns.some(t=>t.body?.trim());
@@ -1405,7 +1525,7 @@ function createComposer(actions) {
   };
 }
 
-return {createReader};})();
+return {createReader,kvRow};})();
 const m10=(()=>{
 // Shared with the opaque UI. No parser, DOM, code or recursive macro evaluation.
 function resolvePlayerText(value,name){
@@ -1422,7 +1542,8 @@ function resolveTemplateSegments(value,name,segments){
 
 return {resolvePlayerText,resolveTemplateSegments};})();
 const m9=(()=>{const {h, friendly}=m1;
-const {stateGroups, sceneCard, changeRows, renderChanges, valueText, avatar, castIndex, CATEGORY, clockText}=m4;
+const {kvRow}=m6;
+const {stateGroups, playerGroups, pinButton, sceneCard, changeRows, renderChanges, valueText, avatar, castIndex, CATEGORY, clockText}=m4;
 const {resolveTemplateSegments}=m10;
 
 // Read-only and confirmation sheets: right drawer on desktop, bottom sheet on phones.
@@ -1729,14 +1850,74 @@ const SHEETS = {
       h('p', {class: 'fine'}, '只顯示作品標為公開的角色介紹與已保存的正文。角色的私人狀態與記憶不會出現在玩家畫面。')]};
   },
 
+  // R3 舞台後台: read-only, spoiler-inclusive view of the same canonical Run.
+  // Opening it never changes Agent cognition or story state.
+  backstage(s, actions, tab = 'world') {
+    const acked = s.spoilerOk.backstage === true; // once per stage session; the sandbox has no storage
+    if (!acked) return {title: '舞台後台', wide: true, body: h('div', {class: 'empty-state is-warn'}, h('strong', null, '這裡會顯示劇透'),
+      h('p', null, '舞台後台列出系統追蹤的全部資料：你還不知道的真相、角色心裡的想法與記憶、架構師的計畫和原始資料。這只是觀看，不會改變故事或角色的認知。'),
+      h('button', {class: 'primary', type: 'button', onclick: () => { actions.store.set(x => ({...x, spoilerOk: {...x.spoilerOk, backstage: true}})); }}, '我了解，打開舞台後台'))};
+    const d = useData(s, actions, ['backstage'], () => actions.call('backstageRead', {runId: s.runId, acknowledgement: 'show-backstage-spoilers'}));
+    if (!d) return {title: '舞台後台', wide: true, body: wait()}; if (d.error) return {title: '舞台後台', wide: true, body: failed(d, () => actions.sheet('backstage', tab))};
+    const v = d.value, TRUTH = v.legend ?? {}, tag = t => h('span', {class: `truth truth-${t}`}, TRUTH[t] ?? t);
+    const q = (s.backstageQuery ?? '').trim().toLowerCase(), hit = x => !q || JSON.stringify(x).toLowerCase().includes(q);
+    const label = k => String(k).replace(/[_-]+/g, ' ');
+    // Readable value: text as prose, objects as nested definition lists, raw JSON one click away.
+    const kv = (x, depth = 0) => x === null || x === undefined ? h('span', {class: 'meta'}, '—')
+      : typeof x !== 'object' ? h('span', {class: 'bs-text'}, String(x))
+      : depth > 2 ? h('code', {class: 'bs-code'}, JSON.stringify(x))
+      : Array.isArray(x) ? (x.length ? h('ul', {class: 'bs-list'}, x.map(y => h('li', null, kv(y, depth + 1)))) : h('span', {class: 'meta'}, '（空）'))
+      : Object.keys(x).length ? h('dl', {class: 'bs-dl'}, Object.entries(x).flatMap(([k, y]) => [h('dt', null, label(k)), h('dd', null, kv(y, depth + 1))])) : h('span', {class: 'meta'}, '（空）');
+    const entry = (title, value, extra = null) => h('details', {class: 'bs-entry', open: !!q || undefined}, h('summary', null, h('span', {class: 'bs-key'}, title), extra), h('div', {class: 'bs-body'}, kv(value), h('details', {class: 'bs-raw'}, h('summary', null, '原始 JSON'), h('pre', {class: 'raw'}, JSON.stringify(value, null, 2)))));
+    const TABS = [['world', '世界'], ['characters', '角色'], ['turns', '變化紀錄'], ['plans', '計畫與章節'], ['raw', '原始資料']];
+    const nav = h('nav', {class: 'bs-nav', 'aria-label': '後台分頁'}, TABS.map(([k, l]) => h('button', {type: 'button', class: k === tab ? 'on' : '', 'aria-current': k === tab ? 'page' : undefined, onclick: () => actions.sheet('backstage', k)}, l)),
+      h('input', {class: 'bs-search', type: 'search', placeholder: '搜尋這一頁，按 Enter', value: s.backstageQuery ?? '', 'aria-label': '搜尋後台', onchange: e => actions.store.set({backstageQuery: e.target.value})}),
+      h('p', {class: 'fine'}, tag('established'), ' ', tag('subjective'), ' ', tag('proposal')));
+    let body;
+    if (tab === 'world') {
+      const cats = Object.entries(v.world?.data ?? {}).filter(([c]) => c !== 'time');
+      const names = new Map((s.run?.worldView?.declared ?? []).filter(d => d.scope === 'world' && d.displayName).map(d => [`${d.category}/${d.key}`, d.displayName]));
+      body = [h('p', {class: 'fine'}, tag('established'), ' 世界狀態是唯一的權威資料；導演與各角色依各自的權限讀取其中一部分。'),
+        ...cats.map(([category, rows]) => { const items = Object.entries(rows && typeof rows === 'object' ? rows : {}).filter(([k, val]) => k !== 'story_events' && hit([k, val]));
+          return items.length ? h('section', {class: 'bs-section'}, h('h3', {class: 'sheet-h'}, `${CATEGORY[category] ?? category}`, h('small', {class: 'meta'}, ` ${items.length} 項`)), items.map(([k, val]) => entry(names.get(`${category}/${k}`) ?? label(k), val, names.has(`${category}/${k}`) ? h('small', {class: 'meta'}, ' ' + k) : null))) : null; }),
+        (v.publicMemories ?? []).filter(hit).length ? h('section', {class: 'bs-section'}, h('h3', {class: 'sheet-h'}, '公開事件'), h('ul', {class: 'bs-list'}, v.publicMemories.filter(hit).map(m => h('li', null, m.text, m.turn ? h('small', {class: 'meta'}, ` 第 ${m.turn} 段`) : null)))) : null,
+        (v.playerHistory ?? []).filter(hit).length ? h('section', {class: 'bs-section'}, h('h3', {class: 'sheet-h'}, '你的角色的經歷'), h('ul', {class: 'bs-list'}, v.playerHistory.filter(hit).map(m => h('li', null, m.text)))) : null];
+    } else if (tab === 'characters') {
+      const shown = (v.characters ?? []).filter(hit);
+      body = !shown.length ? [h('p', {class: 'meta'}, q ? '沒有符合搜尋的角色資料。' : '這場演出還沒有角色資料。')] : shown.map(c => h('section', {class: 'bs-section bs-char'}, h('h3', {class: 'sheet-h'}, c.name),
+        h('div', {class: 'bs-cols'}, h('div', null, h('p', {class: 'bs-sub'}, tag('established'), ' 公開狀態'), kv(c.public)), h('div', null, h('p', {class: 'bs-sub'}, tag('subjective'), ' 私人狀態'), kv(c.private))),
+        h('p', {class: 'bs-sub'}, '記憶與認知 ', h('small', {class: 'meta'}, `${(c.memories ?? []).length} 則`)),
+        h('ul', {class: 'bs-mem'}, (c.memories ?? []).filter(hit).map(m => h('li', null, tag(m.truth), h('span', null, m.text), h('small', {class: 'meta'}, [m.turn ? `第 ${m.turn} 段` : null, m.epistemic, m.credibility].filter(Boolean).join(' · '))))),
+        c.workspace ? h('details', {class: 'bs-raw'}, h('summary', null, '角色認知工作區（原始）'), h('pre', {class: 'raw'}, JSON.stringify(c.workspace, null, 2))) : null));
+    } else if (tab === 'turns') {
+      body = [h('p', {class: 'fine'}, '每一段提交時，世界與角色狀態的完整變化（新的在上）。'), ...(v.turns ?? []).filter(hit).map(t => h('details', {class: 'bs-entry'},
+        h('summary', null, h('span', {class: 'bs-key'}, `第 ${t.turn} 段`), h('small', {class: 'meta'}, ` ${t.world.length} 項世界變化${t.characters.length ? ' · ' + t.characters.length + ' 位角色' : ''}`)),
+        h('div', {class: 'bs-body'}, t.input ? h('p', {class: 'bs-sub'}, '你的行動：', t.input) : null,
+          t.world.length ? h('ul', {class: 'bs-list'}, t.world.map(r => h('li', null, h('strong', null, `${CATEGORY[r.category] ?? r.category}・${label(r.key)}`), ' ', r.kind === 'removed' ? '（移除）' : kv(r.after)))) : null,
+          t.characters.length ? h('details', {class: 'bs-raw'}, h('summary', null, '角色狀態變化'), h('pre', {class: 'raw'}, JSON.stringify(t.characters, null, 2))) : null,
+          h('button', {class: 'link', type: 'button', onclick: () => { actions.closeSheet(); location.hash = `turn-${t.turn}`; }}, '跳到這一段'))))];
+    } else if (tab === 'plans') {
+      body = [h('p', {class: 'fine'}, tag('proposal'), ' 架構師與作者的計畫不是已發生的事；只有寫進正文並提交後才算數。'),
+        v.architect?.plans?.length ? h('ul', {class: 'bs-mem'}, v.architect.plans.filter(hit).map(p => h('li', null, tag(p.truth), h('span', null, h('strong', null, p.title ?? p.kind ?? ''), ' ', p.text ?? '')))) : h('p', {class: 'meta'}, '這場演出沒有架構師計畫。'),
+        s.run?.architect?.enabled ? h('button', {class: 'ghost small', type: 'button', onclick: () => openArchitectWorkspace(s.run, actions)}, '打開幕後創作') : null,
+        h('h3', {class: 'sheet-h'}, '章節摘要（導演用，含劇透）'), (v.chapters ?? []).length ? h('ul', {class: 'bs-list'}, v.chapters.filter(hit).map(c => h('li', null, h('strong', null, `${c.title ?? '章節'}（第 ${c.startTurn}–${c.endTurn} 段）`), h('p', {class: 'bs-text'}, c.summary ?? '')))) : h('p', {class: 'meta'}, '還沒有整理好的章節。')];
+    } else body = [h('p', {class: 'fine'}, '原始 JSON，供查證；不含模型設定或金鑰。'), h('pre', {class: 'raw tall'}, JSON.stringify(v.raw, null, 2))];
+    return {title: '舞台後台', sub: '含劇透・唯讀・不影響故事', wide: true, body: h('div', {class: 'bs'}, nav, h('div', {class: 'bs-main'}, ...[].concat(body).filter(Boolean)))};
+  },
   now(s, actions) {
     const run = s.run, groups = stateGroups(run), history = s.turns.map(t => ({t, rows: changeRows(t, run)})).filter(x => x.rows.length).reverse();
     return {title: '此刻', sub: clockText(run.storyClockLabel), body: [
       sceneCard(run),
-      groups.length ? h('div', {class: 'world-grid'}, groups.map(([category, rows]) => h('section', null, h('h3', {class: 'sheet-h'}, CATEGORY[category] ?? category), h('ul', {class: 'm-items'}, rows.map(r => h('li', null, h('span', null, r.label), h('strong', null, valueText(r.value, r.unit)))))))) : h('p', {class: 'meta'}, '這部作品沒有公開的世界狀態。'),
+      (s.pins?.pins ?? []).length ? h('section', null, h('h3', {class: 'sheet-h'}, '📌 釘選'), h('ul', {class: 'm-items notes'}, s.pins.pins.map(p => h('li', null, h('span', null, (p.label ? p.label + '：' : '') + p.text + (p.ended ? '（已結束）' : '')),
+        p.history?.length > 1 ? h('details', null, h('summary', null, `變化 ${p.history.length} 次`), h('ol', null, p.history.map(x => h('li', null, `第 ${x.turn} 段：${x.text}`)))) : h('small', {class: 'meta'}, `第 ${p.turn} 段`),
+        h('button', {class: 'link', type: 'button', onclick: () => actions.unpin(p.id)}, '取消釘選'))))) : h('p', {class: 'fine'}, '在任何一則筆記旁按 📌，就會固定在這裡；同一件事之後有變化會跟著更新。'),
+      groups.length ? h('div', {class: 'world-grid'}, groups.map(([category, rows]) => h('section', null, h('h3', {class: 'sheet-h'}, CATEGORY[category] ?? category), h('ul', {class: 'm-items'}, rows.map(r => kvRow(r)))))) : null,
+      playerGroups(run).length ? h('div', {class: 'world-grid'}, playerGroups(run).map(g => h('section', null, h('h3', {class: 'sheet-h'}, g.label), h('ul', {class: 'm-items notes'}, g.items.map(i => h('li', null, h('span', null, i.text), h('a', {class: 'meta', href: `#turn-${i.turn}`, onclick: () => actions.closeSheet()}, `第 ${i.turn} 段`))))))) : null,
+      !groups.length && !playerGroups(run).length ? h('p', {class: 'meta'}, '目前沒有你在故事中得知的持有物、約定或進行中的事。') : null,
+      run.playerNow?.backstageCount ? h('p', {class: 'fine'}, `世界另有 ${run.playerNow.backstageCount} 項由系統追蹤的狀態，可能包含你還不知道的事；想看可以到「舞台後台」。`, ' ', h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('backstage')}, '打開舞台後台')) : null,
       h('h3', {class: 'sheet-h'}, '變化紀錄'),
       history.length ? h('ol', {class: 'history'}, history.map(({t, rows}) => h('li', null, h('a', {class: 'history-turn', href: `#turn-${t.turn}`, onclick: () => actions.closeSheet()}, `第 ${t.turn} 段`), renderChanges(rows)))) : h('p', {class: 'meta'}, '目前載入的段落沒有記錄到變化。'),
-      h('p', {class: 'fine'}, '只顯示已保存的公開狀態；每一項都來自已提交的段落。')]};
+      h('p', {class: 'fine'}, '只顯示你的角色在已保存段落中看到、聽到或得知的事。')]};
   },
 
   calendar(s, actions, params = {}) {
@@ -1814,21 +1995,28 @@ const SHEETS = {
     if (tab === 'chapter') {
       const d = useData(s, actions, ['recap-chapter', arg.chapterId], () => actions.call('playerRecap', {runId: s.runId, expectedSnapshotHash: s.run.snapshot?.hash, chapterId: arg.chapterId}));
       if (!d) return {title: '回顧', sub, body: wait()}; if (d.error) return {title: '回顧', sub, body: failed(d)};
-      const c = d.value.chapter ?? {}, sum = c.summary ?? null;
+      const c = d.value.chapter ?? {}, sum = c.summary ?? null, pr = c.player ?? {};
+      // R6: the reader's own recap — your actions and what your character saw, no Director summary up front.
+      const block = (label, rows, fmt) => Array.isArray(rows) && rows.length ? h('section', {class: 'recap-block'}, h('h3', {class: 'sheet-h'}, label), h('ul', {class: 'm-items notes'}, rows.map(r => h('li', null, h('span', null, fmt(r)), r.turn ? h('a', {class: 'meta', href: `#turn-${r.turn}`, onclick: () => actions.closeSheet()}, `第 ${r.turn} 段`) : null)))) : null;
       const list = (label, rows) => Array.isArray(rows) && rows.length ? h('p', {class: 'meta'}, `${label}：${rows.map(r => typeof r === 'string' ? r : r?.name ?? r?.title ?? '').filter(Boolean).join('、')}`) : null;
       return {title: c.title ?? '章節', sub: `第 ${c.order ?? '—'} 章・第 ${c.startTurn}–${c.endTurn} 段`, body: [
         h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('recap', {tab: 'chapters'})}, '‹ 所有章節'),
-        sum ? h('div', {class: 'chapter-summary'}, ...String(sum.summary ?? '').split(/\n+/).filter(Boolean).map(t => h('p', null, t))) : h('p', {class: 'meta'}, '這一章還沒有摘要。'),
-        sum ? list('人物', sum.characters) : null, sum ? list('地點', sum.locations) : null, sum ? list('線索與伏筆', sum.plotThreads) : null,
+        block('這一章你經歷的', pr.highlights, r => r.text),
+        block('你做的選擇', pr.choices, r => r.text),
+        block('世界的變化', pr.changes, r => r.text),
+        block('約定與進行中的事', pr.promises, r => r.text),
+        (pr.open ?? []).length ? h('section', {class: 'recap-block open'}, h('h3', {class: 'sheet-h'}, '還沒有結果的事'), h('ul', {class: 'm-items notes'}, pr.open.map(r => h('li', null, h('span', null, r.text), h('small', {class: 'meta'}, `第 ${r.turn} 段起`))))) : null,
+        !(pr.highlights?.length || pr.changes?.length || pr.promises?.length) ? h('p', {class: 'meta'}, '這一章沒有記錄到筆記；可以直接讀原文。') : null,
+        sum ? h('details', {class: 'recap-ai'}, h('summary', null, 'AI 整理的章節摘要'), h('div', {class: 'chapter-summary'}, ...String(sum.summary ?? '').split(/\n+/).filter(Boolean).map(t => h('p', null, t))), list('人物', sum.characters), list('地點', sum.locations)) : null,
         c.source?.startCommitId ? h('div', {class: 'row'}, h('button', {class: 'primary small', type: 'button', onclick: () => actions.sheet('recap', {passage: c.source.startCommitId, from: 'chapters', chapterId: arg.chapterId})}, '讀這一章的原文')) : null,
-        h('p', {class: 'fine'}, '摘要是閱讀輔助；原文與已保存狀態才是依據。')]};
+        h('p', {class: 'fine'}, '回顧只整理你在故事裡看過、做過的事；原文與已保存狀態才是依據。')]};
     }
     const d = useData(s, actions, ['recap'], () => actions.call('playerRecap', {runId: s.runId, expectedSnapshotHash: s.run.snapshot?.hash}));
     if (!d) return {title: '回顧', sub, body: [tabs, wait()]}; if (d.error) return {title: '回顧', sub, body: [tabs, failed(d)]};
     const chapters = d.value.chapters ?? [], open = d.value.unarchived;
     return {title: '回顧', sub, body: [tabs,
       chapters.length ? h('ol', {class: 'chapters'}, chapters.map(c => h('li', null, h('button', {class: 'chapter-row', type: 'button', onclick: () => actions.sheet('recap', {chapterId: c.id})},
-        h('p', {class: 'eyebrow'}, `第 ${c.order} 章・第 ${c.startTurn}–${c.endTurn} 段`), h('strong', null, c.title), c.summaryPreview ? h('p', null, c.summaryPreview + (c.summaryTruncated ? '…' : '')) : h('p', {class: 'meta'}, '摘要整理中')))))
+        h('p', {class: 'eyebrow'}, `第 ${c.order} 章・第 ${c.startTurn}–${c.endTurn} 段`), h('strong', null, c.title), (c.highlights ?? []).length ? h('ul', {class: 'chapter-highlights'}, c.highlights.map(x => h('li', null, x.text))) : h('p', {class: 'meta'}, c.openCount ? `${c.openCount} 件事還沒有結果` : '打開看這一章的回顧'), c.openCount && (c.highlights ?? []).length ? h('p', {class: 'meta'}, `${c.openCount} 件事還沒有結果`) : null))))
         : h('div', {class: 'empty-state'}, h('strong', null, '還沒有整理好的章節'), h('p', null, '故事累積到一定長度、並開啟自動摘要後，章節會自動整理在這裡。也可以直接「搜尋原文」。')),
       open ? h('div', {class: 'unarchived'}, h('p', {class: 'eyebrow'}, `${open.title}・第 ${open.startTurn}–${open.endTurn} 段`), h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('recap', {passage: open.source.startCommitId, from: 'chapters'})}, '從這裡開始讀')) : null,
       h('p', {class: 'fine'}, '摘要是閱讀輔助；原文與已保存狀態才是依據。')]};
@@ -1907,12 +2095,13 @@ const SHEETS = {
       item('日曆', '已公告的安排', () => actions.sheet('calendar')),
       item('論壇', '故事世界裡的貼文', () => actions.sheet('forum')),
       item('設定集', '公開設定與完整版', () => actions.sheet('lore')),
+      item('舞台後台（含劇透）', '完整世界狀態、角色心思、計畫與原始資料', () => actions.sheet('backstage')),
       item('顯示設定', '主題、字級', () => actions.sheet('settings')),
       item('移入回收區','只處理這場演出，可恢復',()=>actions.recycleRun(s.run)),
       item('演出回收區',null,()=>actions.recycleBin()),
       item('進階工坊', '模型、文風、摘要、備份、診斷', () => actions.workshop()),
       item('回到創作', '修改這部作品', () => actions.nav('studio')),
-      item('所有作品', null, () => actions.nav('home')))};
+      item('書架', '所有作品與演出', () => actions.nav('home')))};
   },
 
   cast(s, actions) {
@@ -1970,12 +2159,39 @@ function jumpToLatestBody(){const body=reader?.latestBody();if(body){const bar=d
 async function reload({highlight = false} = {}) {
   const runId = store.get().runId; if (!runId) return;
   const epoch = selectionEpoch;
-  const [run, history] = await Promise.all([call('runView', {runId}), call('historyPage', {runId, limit: 20, changes: true})]);
+  const [run, history, pins] = await Promise.all([call('runView', {runId}), call('historyPage', {runId, limit: 20, changes: true}), call('playerPins', {runId}).catch(() => null)]);
+  const recapIndex = run?.snapshot?.hash ? await call('playerRecap', {runId, expectedSnapshotHash: run.snapshot.hash}).catch(() => null) : null;
   if (epoch !== selectionEpoch) return; // a newer selection owns the view
-  store.set(s => ({...s, run, turns: history.turns ?? [], history: {hasMore: !!history.hasMore, beforeCursor: history.beforeCursor ?? null}, highlight: highlight ? history.turns?.at(-1)?.commitId ?? null : s.highlight}));
+  const before = store.get().pins?.pins?.map(p => p.id) ?? [], gone = (pins?.dropped ?? []).filter(d => before.includes(d.id));
+  store.set(s => ({...s, run, pins, recapIndex, ...(gone.length ? {notice: `有 ${gone.length} 則釘選來自已收回或重寫的段落，已移除。`} : {}), turns: history.turns ?? [], history: {hasMore: !!history.hasMore, beforeCursor: history.beforeCursor ?? null}, highlight: highlight ? history.turns?.at(-1)?.commitId ?? null : s.highlight}));
 }
 
-const ops = createOperations({store,call,reload,onRunUnavailable:()=>{void actions.home();},getViewerId: () => store.get().viewerId});
+const ops = createOperations({store,call,reload,syncDraftWrites:()=>draftKeeper.flush().catch(()=>{}),onRunUnavailable:()=>{void actions.home();},getViewerId: () => store.get().viewerId});
+// R4: an unsent draft is kept while typing (debounced) and flushed on leaving, so returning
+// to the run restores it. Saved per run and per page viewer; never submitted automatically.
+const draftKeeper = (() => {
+  let timer = null, observed = null, pending = null, writes = Promise.resolve(), editVersion = 0;
+  const key = s => JSON.stringify([s.runId,s.viewerId??null]);
+  const save = () => {
+    clearTimeout(timer); timer = null;
+    const row = pending;pending = null;
+    if(row){
+      writes=writes.catch(()=>{}).then(()=>call('draftSave',row));
+    }
+    return writes;
+  };
+  store.subscribe(s => {
+    if(s.screen!=='reader'||!s.runId){observed=null;return;}
+    const id=key(s),input=s.draft??'',same=observed?.id===id;
+    if(same&&observed.input===input)return;
+    observed={id,input};
+    if(!same||s.op)return;
+    pending={runId:s.runId,input,requestId:uuid(),...(s.viewerId?{viewerId:s.viewerId}:{}),expectedLifecycleRevision:s.run?.lifecycleRevision??0};
+    clearTimeout(timer);timer=setTimeout(()=>void save().catch(()=>{}),800);
+  });
+  addEventListener('pagehide', () => { if(pending)void save().catch(()=>{}); });
+  return {flush:save,edited(){editVersion++;},version:()=>editVersion,discardPending(){clearTimeout(timer);timer=null;pending=null;},accept(s,input){observed={id:key(s),input};}};
+})();
 
 /* RUN_RECYCLE_NEXT */
 const recycle=createRunRecycle({h,call,store,scopeKey:()=>{const c=store.get().context?.cardScope;return JSON.stringify([c?.provider,c?.cardId,c?.authoringSessionId]);},onChanged:async value=>{if(value.runId===store.get().runId){await actions.home();}else await loadShelf();store.set({notice:value.status==='trashed'?'演出已移入回收區，進度保留。':'演出已恢復，可從書架繼續。'});}});
@@ -1994,22 +2210,26 @@ const actions = {
   },
   recycleRun(row){const r=store.get().run;recycle.confirm(row.runId===r?.runId?{...row,title:r.snapshot?.card?.name,playerName:r.playerIdentity?.name,revision:r.snapshot?.revision,turnCount:r.turnCount}:row,'runTrash');},
   recycleBin(){void recycle.show();},
-  async home() { recycle.reset();selectionEpoch++; ops.stop(); store.set({screen: 'shelf', runId: null, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null}); await loadShelf().catch(error => store.set({error})); },
+  async home() { const epoch=++selectionEpoch;await draftKeeper.flush().catch(() => {});if(epoch!==selectionEpoch)return;recycle.reset(); ops.stop(); store.set({screen: 'shelf', runId: null, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null}); await loadShelf().catch(error => store.set({error})); },
   async open(runId) {
-    const epoch=++selectionEpoch;recycle.reset();ops.stop();
+    const epoch=++selectionEpoch;await draftKeeper.flush().catch(()=>{});if(epoch!==selectionEpoch)return;recycle.reset();ops.stop();
     store.set({screen: 'reader', runId, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null, draft: '', notice: null, highlight: null, feed: null});
     try {
-      await reload();
-      const draft = await call('draftGet', {runId}).catch(() => null);
+      const openingDraftVersion=draftKeeper.version();await reload();if(epoch!==selectionEpoch)return;
+      // R4: drafts are saved per page viewer; read the same key back so a failed or
+      // interrupted turn's text is still in the composer after leaving and returning.
+      const viewerId = store.get().viewerId;
+      const draft = await call('draftGet', {runId,...(viewerId?{viewerId}:{})}).catch(() => null);
       if(epoch!==selectionEpoch)return;
-      if (draft?.input && !store.get().draft) store.set({draft: draft.input});
+      if(draft?.input&&openingDraftVersion===draftKeeper.version()&&!store.get().draft&&(store.get().viewerId??null)===(viewerId??null)){draftKeeper.accept(store.get(),draft.input);store.set({draft:draft.input});}
       store.flushNow();const openedReader=reader;requestAnimationFrame(()=>{if(epoch===selectionEpoch&&reader===openedReader)openedReader?.scrollEnd();});
       void ops.adopt(runId);
     } catch (error) { if(epoch===selectionEpoch){store.set({error,screen:'shelf',runId:null,run:null});await loadShelf();} }
   },
   async earlier() {
-    const s = store.get(); if (!s.history?.beforeCursor) return;
+    const s = store.get(),epoch=selectionEpoch;if (!s.history?.beforeCursor) return;
     const page = await call('historyPage', {runId: s.runId, limit: 20, changes: true, cursor: s.history.beforeCursor, expectedHead: s.run.lastTurn?.commitId ?? null});
+    if(epoch!==selectionEpoch||store.get().runId!==s.runId||store.get().history?.beforeCursor!==s.history.beforeCursor||store.get().run?.lastTurn?.commitId!==s.run.lastTurn?.commitId)return;
     store.set(x => ({...x, turns: [...(page.turns ?? []), ...x.turns], history: {hasMore: !!page.hasMore, beforeCursor: page.beforeCursor ?? null}}));
   },
   nav(screen) { return call('native.navigate', {screen}).catch(error => store.set({notice: friendly(error)})); },
@@ -2059,11 +2279,25 @@ const actions = {
     try { await call('playerNoteAdd', {runId, commitId, excerpt}); store.set({notice: '已記下。在「設定集 › 我已知的」可以找到。'}); setTimeout(() => { if (store.get().notice?.startsWith('已記下')) store.set({notice: null}); }, 4000); }
     catch (error) { store.set({notice: friendly(error)}); }
   },
+  async guideSeen(id) {
+    const ids = id === 'all' ? ['stage-intro', 'ideas-time', 'first-chapter', 'world-life', 'backstage'] : [id];
+    store.set(x => ({...x, guide: {seen: [...new Set([...(x.guide?.seen ?? []), ...ids])]}}));
+    for (const one of ids) await call('guideSeen', {id: one}).catch(() => null);
+  },
+  async pin(pin) {
+    const runId = store.get().runId;
+    try { const r = await call('playerPinAdd', {runId, commitId: pin.commitId, index: pin.index}); const pins = await call('playerPins', {runId}); store.set({pins, notice: r?.created === false ? '這件事已經釘選了。' : (pin.thread ? '已釘選。之後這件事有變化，會在這裡更新。' : '已釘選這一則。')}); }
+    catch (error) { store.set({notice: error?.code === 'PIN_LIMIT' ? '釘選最多 20 則；請先取消幾則。' : friendly(error)}); }
+  },
+  async unpin(pinId) {
+    const runId = store.get().runId;
+    try { await call('playerPinRemove', {runId, pinId}); store.set({pins: await call('playerPins', {runId})}); } catch (error) { store.set({notice: friendly(error)}); }
+  },
   async deleteNote(noteId) { const runId = store.get().runId; await call('playerNoteDelete', {runId, noteId}).catch(error => store.set({notice: friendly(error)})); store.set(s => ({...s, sheetData: null})); },
   latestBody(){jumpToLatestBody();},
   async useLegacy() { await call('native.stageUi', {ui: 'legacy'}).catch(error => store.set({notice: friendly(error)})); },
   async workshop() { const runId = store.get().runId; await call('native.stageUi', runId ? {ui: 'workshop', runId} : {ui: 'workshop'}).catch(error => store.set({notice: friendly(error)})); },
-  call, ops, store, reload,
+  call, ops, store, reload, draftKeeper,
 };
 
 function applyTheme(s) {
@@ -2093,7 +2327,7 @@ function mount() {
     if (view === 'shelf') replace(screen, renderShelf(s, actions));
     else if (view === 'loading') replace(screen, h('p', {class: 'loading'}, '正在打開舞台…'));
     else reader?.update(s);
-    const key = s.sheet ? JSON.stringify([s.sheet.kind, s.sheet.arg?.offerId ?? s.sheet.arg, s.sheetData?.stamp ?? null, s.run?.version, s.op?.phase, s.prefs, s.spoilerOk]) : null;
+    const key = s.sheet ? JSON.stringify([s.sheet.kind, s.sheet.arg?.offerId ?? s.sheet.arg, s.sheetData?.stamp ?? null, s.run?.version, s.op?.phase, s.prefs, s.spoilerOk, s.backstageQuery ?? '', s.pins?.pins?.map(p => p.id + p.turn) ?? []]) : null;
     if (key !== sheetKey) {
       const wasOpen = !!sheetHost.firstChild, top = sheetHost.querySelector('.sheet-body')?.scrollTop ?? 0;
       // Reading position survives any sheet (回顧, 日曆, 設定…): remembered on open, restored on close.
@@ -2129,6 +2363,7 @@ native?.onSelect?.(selection => { if (selection?.runId) void actions.open(select
 void (async () => {
   const boot = await call('native.bootstrap').catch(() => null);
   if (boot?.viewerId) store.set({viewerId: boot.viewerId});
+  void call('guideState', {}).then(v => store.set({guide: v ?? {seen: []}})).catch(() => store.set({guide: {seen: []}}));
   if (store.get().screen === 'loading') await actions.home();
 })();
 

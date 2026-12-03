@@ -102,10 +102,24 @@ test('3+8 shared cache eviction cannot discard a returning Run vector snapshot o
   assert.equal(added.filter(c=>c.kind==='document').length,1);assert.equal(added.filter(c=>c.kind==='query').length,1);assert.equal(added.filter(c=>c.stage==='chapter_rerank').length,1);
   assert(result.retrieved.every(r=>r.runId===first.runId));
 });
-test('3+8 missing configuration is visible while integrated RP preserves all originals',async()=>{
+test('3+8 missing configuration preserves all verified summaries and uncovered originals',async()=>{
   const f=await setup({missingPorts:true}),host=await new SceanHost({engine:f.engine,root:join(f.root,'missing-port-host'),chapterModelsEnabled:true,chapterRetrievalEnabled:true}).init();try{
     const request_=await request(f,'missing-port-consent',{settings:{autoEnabled:true,tokenThreshold:32000,bufferTurns:6,detail:'auto'},chapterContextEnabled:true});await host.chapterSettings(request_);
-    assert.equal((await host.chapterStatus({runId:f.run.runId})).contextReadiness.reason,'CHAPTER_EMBEDDING_UNAVAILABLE');await host.turn({runId:f.run.runId,requestId:'ordinary-legacy-turn',input:'Continue with every legal original.'});assert(!f.calls.some(c=>c.stage==='chapter_rerank'));const packet=f.calls.find(c=>c.stage==='director').input.assembly;assert.equal(packet.recentDialogue.length,45);assert.equal(packet.chapterContext.status,'degraded');
+    const before=await host.chapterStatus({runId:f.run.runId});
+    assert.equal(before.contextReadiness.reason,'CHAPTER_EMBEDDING_UNAVAILABLE');
+    assert.equal(before.capacity.coverage.eligibleChapters,14);
+    assert.equal(before.capacity.coverage.archivedTurns,42);
+    assert.equal(before.capacity.coverage.uncoveredTurns,3);
+    await host.turn({runId:f.run.runId,requestId:'ordinary-legacy-turn',input:'Continue with every legal source.'});
+    assert(!f.calls.some(c=>c.stage==='chapter_rerank'));
+    const packet=f.calls.find(c=>c.stage==='director').input.assembly;
+    assert.deepEqual(packet.recentDialogue.map(t=>t.turn),[43,44,45]);
+    assert.deepEqual([...packet.chapterContext.retrieved,...packet.chapterContext.recent].map(c=>c.chapterId),
+      Array.from({length:14},(_,i)=>'d-chapter-'+(i+1)));
+    assert.equal(packet.chapterContext.status,'degraded');
+    const after=await host.chapterStatus({runId:f.run.runId});
+    assert.equal(after.capacity.lastDelivery.fallbackPolicy,'all_verified_summaries');
+    assert.equal(after.capacity.lastDelivery.fullOriginalFallback,false);
   }finally{await host.close();}
 });
 test('3+8 consent survives the actual Host job boundary and reaches the next Director without rolling work',async()=>{

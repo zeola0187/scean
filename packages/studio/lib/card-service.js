@@ -271,6 +271,32 @@ export class CardService {
     const {record,decoded} = await this.load(id);
     return {id,revision:record.revision,type:record.type,format:decoded.kind,sha256:record.sha256,card:decoded.card,readonlyDocument:projectDocument(decoded),entryIds:record.entryIds,compatibilityWarnings:documentWarnings(decoded),...(record.librarySource?{library_source:clone(record.librarySource)}:{}),...(decoded.pngMetadata?{pngMetadata:decoded.pngMetadata}:{})};
   }
+  // R2 works shelf: a bounded, read-only listing of the conversations' bound
+  // working cards (title, revision, save time only — no card body). It reads
+  // the same association index the session binding uses and never binds,
+  // selects or grants anything. Recycled or pending copies are omitted.
+  async worksIndex({limit=200}={}){
+    const index=await this.associations(),life=await this.lifecycle.read(),rows=new Map();
+    for(const binding of index.bindings??[]){
+      const copy=life?.copies.find(row=>row.id===binding.documentId);
+      if(copy&&(copy.location!=='active'||copy.pending))continue;
+      if(!rows.has(binding.documentId))rows.set(binding.documentId,{documentId:binding.documentId,sessions:[]});
+      rows.get(binding.documentId).sessions.push(binding.sessionId);
+    }
+    const out=[];
+    for(const row of [...rows.values()].slice(0,limit)){
+      try{
+        const directory=await contained(this.root,`.cardstudio-scean/documents/${row.documentId}`,{existing:true});
+        const current=strictJson(await fs.readFile(path.join(directory,'current.json'),'utf8'));
+        const file=await contained(this.root,`.cardstudio-scean/documents/${row.documentId}/${current.revision}.json`,{existing:true});
+        const stat=await fs.stat(file),record=strictJson(await fs.readFile(file,'utf8'),{maxBytes:48*1024*1024});
+        if(record.type!=='card'||record.id!==row.documentId||sha(Buffer.from(record.bytes,'base64'))!==record.sha256)continue;
+        const decoded=decodeDocument(Buffer.from(record.bytes,'base64'),record.type);
+        out.push({...row,title:String(decoded?.card?.data?.name??decoded?.card?.name??'未命名作品').slice(0,120),revision:current.revision,savedAt:stat.mtime.toISOString()});
+      }catch{/* an unreadable card is left out, never guessed */}
+    }
+    return out;
+  }
   async associations() {
     const filename=await contained(this.root,'.cardstudio-scean/working-copy-sessions.json');
     try {

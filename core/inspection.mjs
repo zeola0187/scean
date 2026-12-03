@@ -8,6 +8,8 @@ import {projectDerivedFacts} from './derived-facts.mjs';
 import {frontendProjection,validateFrontend} from './frontend.mjs';
 import {publicBlueprintState} from './state-blueprint.mjs';
 import {clone} from './contracts.mjs';
+import {playerNow} from './player-view.mjs';
+const safePlayerNow=run=>{try{return playerNow(run);}catch{return {schemaVersion:1,groups:[],backstageCount:0,status:'unavailable'};}};
 import {publicCharacter,publicData,publicStateForModel,eligibleMemory} from './memory-policy.mjs';
 
 const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,clone(value[key])]));
@@ -60,6 +62,7 @@ function publicAssemblyDiagnostics(value){
 }
 function publicStage(stage){
   const result=pick(stage,['stage','status','startedAt','finishedAt','error']);
+  if(['empty_private_disclosure_placeholder','redundant_post_body_schema_version_1'].includes(stage.outputNormalization))result.outputNormalization=stage.outputNormalization;
   if(stage.performance)result.performance=pick(stage.performance,['route','source','timing','usage']);
   if(stage.modelCall===false){result.modelCall=false;result.checks=(stage.checks??[]).filter(c=>['nonempty_text','well_formed_unicode','literal_banlist'].includes(c));}
   if(stage.access)result.access=stage.access.kind==='author_private'?{kind:'author_private',status:'restricted'}:stage.access.kind==='character_private'?{kind:'character_private',status:'restricted'}:pick(stage.access,['kind']);
@@ -152,6 +155,7 @@ export function publicRunView(run,{requestId}={}){
   return {settlementPolicy:'post-body-v1',...(run.snapshot?.authorBaseline?{architect:{enabled:true}}:{}),...(sceneSnapshot?{sceneSnapshot}:{}),...pick(run,['schemaVersion','runId','version','head','createdAt','updatedAt','banList']),lifecycleRevision:run.recycle?.revision??0,
     turnCount:run.turns?.length??0,...(run.storyClock?{timeControls:timeControlView(run)}:{}),...(run.snapshot?.derivedFacts?{derivedFacts:projectDerivedFacts(run)}:{}),cardFrontend:publicFrontend(run),...(run.playerIdentity?{playerIdentity:pick(run.playerIdentity,['schemaVersion','name','boundVersion','afterTurn']),openingDisplay:openingDisplay(run)}:{}),snapshot:publicSnapshot(run.snapshot),...(run.storyClock?{storyClock:readStoryClock(run),storyClockLabel:storyClockLabel(run)}:{}),state:stateView(projectStoryState(run)),
     ...(run.snapshot?.stateBlueprint?{worldView:publicBlueprintState(run.snapshot.stateBlueprint,projectStoryState(run))}:{}),
+    playerNow:safePlayerNow(run),
     lastTurn:last?{...publicTurnDialogue(run,last),...pick(last,['turn','requestId','attemptId','bodyHash','commitId','input','body']),stateBefore:stateView(projectStoryState(run,{state:last.stateBefore,clock:last.clockBefore,activity:run.storyClock?resolveActivityCheckpoint(run,last.worldActivityBefore):last.worldActivityBefore})),stateAfter:stateView(projectStoryState(run,{state:last.stateAfter,clock:last.clockAfter,activity:run.storyClock?resolveActivityCheckpoint(run,last.worldActivityAfter):last.worldActivityAfter}))}:null,
     ...(receipt?{requestReceipt:{requestId,commitId:receipt.commitId,status:receipt.status==='retired'?'retired':run.turns.some(t=>t.commitId===receipt.commitId&&t.requestId===requestId)?'committed':'unknown'}}:{}),
     history:{retiredCount:run.retired?.length??0},diagnostics:{scope:'public',privateContext:'restricted'}};

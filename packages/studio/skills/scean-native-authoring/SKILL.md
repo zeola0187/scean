@@ -57,3 +57,13 @@ State 的 `world.time.current` 是 Host 唯讀投影，不能放入 InitialState
 
 
 新建原生劇本在準備、發布或交接到舞台前，須先用 `cardstudio_scean_character_cognition` 為名冊全體角色儲存 V1 私人種子，無論是否啟用架構師。先讀確切工作卡版本，再以完整種子集合保存，保留不相關角色，完成後讀回。發布依固定名冊驗證每個角色 ID，種子只隨 Stage Snapshot，不附在一般酒館 PNG／JSON。既有卡片及匯入卡沒有種子時不補造私人認知。
+
+## 開演檢查（readiness）
+
+- 完成或修改一部作品後、請作者按「檢查作品」或發布之前，先呼叫 `cardstudio_scean_readiness` 讀取開演檢查。這是與創作頁、發布共用的同一份確定性契約。
+- 對 `nextAgentSteps` 中的每一項，直接用列出的既有工具補齊（開場、角色名冊 `card_bind_scean_character`、角色初始認知 `cardstudio_scean_character_cognition`），保存後再讀一次檢查，直到 `ready` 為 true。這些是系統契約，不要把它們丟給作者手動處理。
+- 只有真正的創作選擇（例如作者沒交代的角色身分、結局走向）才問作者；問的時候說明選項，不要只回報錯誤代碼。
+- 補齊並保存後，自己呼叫 `cardstudio_scean_stage_prepare` 準備這個確切版本，接著用 `cardstudio_scean_work_review`（begin → read 全部頁面 → complete）完成語意審閱。審閱需要修改時，先修、保存，再重新 prepare 與審閱，不要等作者手動檢查。
+- 審閱通過後，用一句白話告訴作者：作品已準備好，按「準備開演」即可保存劇本並開演。不要對作者提 revision、名冊、初始認知、Preset、審閱目標等工程詞彙。
+- 作者說「準備開演」或類似的話時，依序做完：開演檢查 → 補齊 → 保存 → `cardstudio_scean_stage_prepare` → 審閱。只有真正的創作選擇才停下來問作者。
+- 你不能發布或開演；那是作者的明確操作。

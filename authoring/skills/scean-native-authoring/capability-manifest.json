@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "skillVersion": "1.1.0",
-  "runtimeVersion": "1.6.4-local.w29.2d.rc3.1.dsh022.2",
-  "studioVersion": "1.6.4-local.w29.2d.rc3.1.dsh022.2",
+  "runtimeVersion": "1.8.0-local.architect-v1.4",
+  "studioVersion": "1.8.0-local.architect-v1.4",
   "desktopVersion": "0.2.2-rc.1",
-  "claimsScope": "Local complete-feature installation candidate, not published; offline and clean-install results are recorded separately. No paid model-quality claim.",
+  "claimsScope": "Existing native capabilities synchronized to the deployed rc.1 manifest. Architect evidence is tracked separately.",
   "capabilities": [
     {
       "id": "snapshot",

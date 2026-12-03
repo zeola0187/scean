@@ -95,6 +95,10 @@
       "source": "core/author-worldbook.mjs"
     },
     {
+      "path": "packages/scean/core/backstage-view.mjs",
+      "source": "core/backstage-view.mjs"
+    },
+    {
       "path": "packages/scean/core/banlist.mjs",
       "source": "core/banlist.mjs"
     },
@@ -219,6 +223,10 @@
       "source": "core/memory.mjs"
     },
     {
+      "path": "packages/scean/core/model-output-envelope.mjs",
+      "source": "core/model-output-envelope.mjs"
+    },
+    {
       "source": "core/model-routing.mjs",
       "path": "packages/scean/core/model-routing.mjs"
     },
@@ -249,6 +257,10 @@
     {
       "path": "packages/scean/core/player-text.mjs",
       "source": "core/player-text.mjs"
+    },
+    {
+      "path": "packages/scean/core/player-view.mjs",
+      "source": "core/player-view.mjs"
     },
     {
       "path": "packages/scean/core/plot-compass.mjs",
@@ -541,6 +553,10 @@
     {
       "path": "packages/scean/plugin/player-notes.mjs",
       "source": "plugin/player-notes.mjs"
+    },
+    {
+      "path": "packages/scean/plugin/player-pins.mjs",
+      "source": "plugin/player-pins.mjs"
     },
     {
       "source": "plugin/presentation-host.mjs",
@@ -945,6 +961,10 @@
     {
       "path": "packages/studio/lib/w01/isolated/web/frontend-runtime.mjs",
       "source": "sources/card-studio/cardstudio-bundle/lib/w01/isolated/web/frontend-runtime.mjs"
+    },
+    {
+      "path": "packages/studio/lib/work-readiness.js",
+      "source": "sources/card-studio/cardstudio-bundle/lib/work-readiness.js"
     },
     {
       "path": "packages/studio/lib/work-review.js",

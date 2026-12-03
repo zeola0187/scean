@@ -3,11 +3,15 @@
 // and never becomes a second state authority. Only public data is used:
 // - runs with a State Blueprint expose declared PUBLIC variables only
 //   (restricted variables are skipped before any value is read);
-// - runs without a Blueprint expose the public world projection only.
+// - runs without a Blueprint no longer expose raw world rows to the player:
+//   public-to-Agents world data can still hold truths the player character has
+//   not learned and machine keys. Those rows are counted for the backstage and
+//   the player sees PostStat's sanitized playerView notes instead (R3).
 // Character private state, memories and diagnostics are never touched.
 import {publicBlueprintState} from './state-blueprint.mjs';
 import {publicStateForModel} from './memory-policy.mjs';
 import {storyClockLabel} from './story-clock.mjs';
+import {turnPlayerView} from './player-view.mjs';
 
 export const TURN_CHANGE_LIMITS = Object.freeze({rows: 24, valueChars: 240});
 const json = v => JSON.stringify(v ?? null);
@@ -48,10 +52,13 @@ function worldRows(before, after) {
 
 export function publicTurnChanges(run, turn) {
   if (!turn?.stateBefore || !turn?.stateAfter) return null;
-  let rows;
-  try { rows = run.snapshot?.stateBlueprint ? declaredRows(run.snapshot.stateBlueprint, turn.stateBefore, turn.stateAfter) : worldRows(turn.stateBefore, turn.stateAfter); }
-  catch { return {schemaVersion: 1, status: 'unavailable', rows: []}; }
-  const out = {schemaVersion: 1, status: 'available', rows: rows.slice(0, TURN_CHANGE_LIMITS.rows), truncated: rows.length > TURN_CHANGE_LIMITS.rows};
+  let rows, backstage = 0, player = [];
+  try {
+    if (run.snapshot?.stateBlueprint) rows = declaredRows(run.snapshot.stateBlueprint, turn.stateBefore, turn.stateAfter);
+    else { rows = []; backstage = worldRows(turn.stateBefore, turn.stateAfter).length; }
+  } catch { return {schemaVersion: 1, status: 'unavailable', rows: [], player: []}; }
+  try { player = turnPlayerView(turn); } catch { player = []; }
+  const out = {schemaVersion: 1, status: 'available', rows: rows.slice(0, TURN_CHANGE_LIMITS.rows), truncated: rows.length > TURN_CHANGE_LIMITS.rows, player, ...(backstage ? {backstageChanges: backstage} : {})};
   if (run.snapshot?.storyTimeDefinition && turn.clockBefore && turn.clockAfter) {
     try {
       const beforeLabel = storyClockLabel(run, turn.clockBefore), afterLabel = storyClockLabel(run, turn.clockAfter);

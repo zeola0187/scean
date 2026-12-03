@@ -13,9 +13,9 @@ const summary=row=>({status:row.review.status,verdict:row.review.verdict,reviewI
  * The human preparation page chooses the exact snapshot. The current Agent
  * may read only that target, through its existing live Session authorization. */
 export function createWorkReview(loader){
-  const file=async sessionId=>{
+  const file=async(sessionId,create=false)=>{
     const directory=await contained(loader.root,'.cardstudio-scean/work-reviews');
-    await fs.mkdir(directory,{recursive:true});
+    if(create)await fs.mkdir(directory,{recursive:true});
     if((await fs.lstat(directory)).isSymbolicLink())fail('REVIEW_STORE','Review directory cannot be redirected.');
     return contained(loader.root,'.cardstudio-scean/work-reviews/'+sha(Buffer.from(sessionId))+'.json');
   };
@@ -23,7 +23,7 @@ export function createWorkReview(loader){
     try{const name=await file(sessionId),stat=await fs.lstat(name);if(stat.isSymbolicLink()||!stat.isFile()||stat.size>12*1024*1024)fail('REVIEW_STORE','Invalid review evidence store.');return strictJson(await fs.readFile(name,'utf8'),{maxBytes:12*1024*1024});}
     catch(error){if(error.code==='ENOENT')return null;throw error;}
   };
-  const save=async(row,signal,check)=>atomicReplace(await file(row.sessionId),Buffer.from(JSON.stringify(row)),signal,check);
+  const save=async(row,signal,check)=>atomicReplace(await file(row.sessionId,true),Buffer.from(JSON.stringify(row)),signal,check);
   async function current(agent,r,row,claim,signal){
     signal?.throwIfAborted();await loader.validate(agent,r,claim);
     if(!row||row.schemaVersion!==1||row.sessionId!==agent.id)fail('REVIEW_TARGET','Use the human preparation page to choose a saved review target first.');
@@ -87,5 +87,11 @@ export function createWorkReview(loader){
       await save(row,combined,()=>current(agent,r,row,null,combined));return {ok:true,value:summary(row)};
     });r.jobs.add(job);try{return await job;}finally{r.jobs.delete(job);}
   }
-  return {prepare,call};
+  async function inspect(agent,r,{snapshot},claim,signal){
+    const row=await load(agent.id);
+    if(!row||row.snapshot?.hash!==snapshot.hash||row.scopeEpoch!==r.scope.epoch)return null;
+    await current(agent,r,row,claim,signal);
+    return {review:summary(row),checks:row.checks};
+  }
+  return {prepare,call,inspect};
 }

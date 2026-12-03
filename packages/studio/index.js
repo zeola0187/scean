@@ -1,7 +1,7 @@
 import {createSceanDiagnosis,diagnosisGuidance} from './lib/scean-diagnosis.js';
 import {readFileSync} from 'node:fs';
 const STUDIO_VERSION=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version;
-import { createSceanControl, resolveSceanCardContext,resolveSceanFrontendSource,resolveSceanSourceSession,resolveSceanPlaybackStatus } from './lib/scean-integration.js';
+import { createSceanControl, createAgentStagePrepare, resolveSceanCardContext,resolveSceanFrontendSource,resolveSceanSourceSession,resolveSceanPlaybackStatus } from './lib/scean-integration.js';
 import { createSceanAuditControl } from './lib/scean-audit-control.js';
 import {createWorkReview} from './lib/work-review.js';
 import { CardStudioBridge } from './lib/bridge.js';
@@ -74,7 +74,7 @@ export async function apply(ctx,config = {}) {
           async execute(args,exec){
             const action=operation==='document'?args.action:operation;
             if(operation==='document' && !['check','repair','history','diff','rollback','export','export_bundle','export_target','export_backup'].includes(action))return {ok:false,error:{code:'ACTION',message:'Choose check/repair/history/diff/rollback/export/export_bundle/export_target/export_backup.'}};
-            const result=operation==='scean_review' ? await workReview.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_diagnose' ? await sceanDiagnosis.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_audit' ? await sceanAudit(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : await loader.call(exec.agent,r,null,action,args,exec.signal);
+            const result=operation==='scean_review' ? await workReview.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_stage_prepare' ? await agentStagePrepare(exec.agent,r,args,exec.signal).then(value=>({ok:true,value}),error=>errorResult(error)) : operation==='scean_diagnose' ? await sceanDiagnosis.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_audit' ? await sceanAudit(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : await loader.call(exec.agent,r,null,action,args,exec.signal);
             if(!result.ok&&result.error.code==='ENOENT'&&r.selected?.document_id&&args.document_id&&args.document_id!==r.selected.document_id){
               // Diagnostic only: never redirect a read/write or turn a native failure into success.
               return {...result,error:{...result.error,details:{...result.error.details,selected_document_id:r.selected.document_id,selection_hint:'If the human meant the selected working copy, copy this exact ID and read again once. The failed operation was not redirected or applied.'}}};
@@ -93,6 +93,7 @@ export async function apply(ctx,config = {}) {
   const sceanDiagnosis=createSceanDiagnosis(loader,()=>sceanService);
   const workReview=createWorkReview(loader);
   const sceanControl=createSceanControl(loader,()=>sceanService,workReview);
+  const agentStagePrepare=createAgentStagePrepare(loader,()=>sceanService,workReview);
   const sceanAudit=createSceanAuditControl(loader,()=>sceanService);
   observeGeneratedAssets(ctx,loader);
   let clientCapabilityRequestAt,hostState='starting',clientRegistry={available:false},archiveRecycle={state:'unavailable'},statusQueue=Promise.resolve();

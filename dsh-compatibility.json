@@ -9,7 +9,8 @@
     "0.2.1-rc.2": "47874618bf5b3011fcaac10cd4c85f69da333e70d4f99b921207c78d0999512a",
     "0.2.1-rc.3": "04b32e3a872826ba15cfb2081c6a929a8d4ecaa65e09a2543e5a6b30e2eff1f0",
     "0.2.2-rc.3": "14cfd81c9135bf0afb89417543c94f9ecfe09266574452a9b106890c698725ae",
-    "0.2.2-rc.1": "5fa8a6b21bceb8f3e99e30efa2270efd0cc773a11e42aa0488f804a64b34e637"
+    "0.2.2-rc.1": "5fa8a6b21bceb8f3e99e30efa2270efd0cc773a11e42aa0488f804a64b34e637",
+    "0.2.2-rc.5": "83056cd15d2bd3d42c076362dfb07d2c4b920d579f1c374680dd34bbf2a2877d"
   },
   "policy": "Public release target: DeepSeek Harness official Windows stable channel. GitHub classifies this DSH tag as a pre-release."
 }

@@ -72,7 +72,9 @@ export async function apply(ctx,config={}){
     }
     auditSavedSnapshot(input){return auditSavedSnapshot(input);}
     startFromStudio(request){return host.startFromStudio(request);}
+    worksSummaryFromStudio(request){return host.worksSummaryFromStudio(request);}
     publishFromStudio(request){return host.publishFromStudio(request);}
+    publishedSnapshotFromStudio(request){return host.publishedSnapshotFromStudio(request);}
     scriptStatusFromStudio(request){return host.scriptStatusFromStudio(request);}
     readScriptFromStudio(request){return host.readScriptFromStudio(request);}
     startScriptFromStudio(request){return host.startScriptFromStudio(request);}

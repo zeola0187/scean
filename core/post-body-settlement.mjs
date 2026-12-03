@@ -1,6 +1,6 @@
 import {sceneSchema} from './scene-snapshot.mjs';
 // PostStat owns narrative interpretation. This module only normalizes typed decisions.
-import {clone,hash,json,SceanError} from './contracts.mjs';
+import {clone,hash,json,parseObject,SceanError} from './contracts.mjs';
 import {normalizePostBodyTime,storyTimeDefinition,validateStoryClock,readStoryClock,tick,point,dayMinutes} from './story-clock.mjs';
 import {postStatOutputContract} from './post-stat-output.mjs';
 
@@ -31,6 +31,60 @@ export function normalizePostBodyProposal(value){
  const events=value.eventChanges??[];if(events.length>200)fail('POST_STATE_FORMAT','/eventChanges','limit');const seen=new Set();
  for(const [i,e]of events.entries()){fields(e,['eventId','status'],['eventId','status'],'/eventChanges/'+i);if(typeof e.eventId!=='string'||!['active','completed','cancelled','not_occurred'].includes(e.status)||seen.has(e.eventId))fail('POST_STATE_FORMAT','/eventChanges/'+i,'invalid_or_duplicate_event');seen.add(e.eventId);}
  return {sceneSnapshot:value.sceneSnapshot,time:clone(value.time),eventChanges:clone(events),stat:{contractVersion:2,stateChanges:clone(value.stateChanges),memories:clone(value.memories??[]),...(value.playerHistory?{playerHistory:clone(value.playerHistory)}:{})}};
+}
+
+// Only narrow transport punctuation edits. Never complete a partial response,
+ // invent a value, remove prose/fields, or bypass the typed settlement validators.
+export function parsePostBodyTransport(raw) {
+ try { return {proposal:parseObject(raw), syntaxRepair:null}; }
+ catch (original) {
+  if(original.code!=='INVALID_MODEL_JSON'||typeof raw!=='string'||raw.length>200000)throw original;
+  const source=raw.trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/, '$1');
+  let diagnostic;
+  try { JSON.parse(source); } catch(error) { diagnostic=error.message; }
+  const match=/^(Expected ',' or '}' after property value|Expected ',' or ']' after array element|Expected property name or '}'|Expected double-quoted property name) in JSON at position (\d+) \(/.exec(diagnostic??'');
+  if(!match)throw original;
+  const at=Number(match[2]), tail=source.slice(at);
+  let fixed,syntaxRepair;
+  if(match[1].includes('after property value')){
+   if(!/^"(?:[^"\\\u0000-\u001f]|\\.)*"\s*:/.test(tail))throw original;
+   fixed=source.slice(0,at)+','+tail;syntaxRepair='missing_member_comma';
+  }else if(match[1].includes('after array element')){
+   // Observed DeepSeek defect: two closing braces after a complete array member.
+   if(!/}\s*$/.test(source.slice(0,at))||!/^}\s*(?:,|\])/.test(tail))throw original;
+   fixed=source.slice(0,at)+tail.slice(1);syntaxRepair='duplicate_member_close';
+   // The same defect may occur on two adjacent entries; do not chain other fixes.
+   try { JSON.parse(fixed); } catch(error){
+    const second=/^Expected ',' or '\]' after array element in JSON at position (\d+) \(/.exec(error.message);
+    if(!second)throw original;
+    const index=Number(second[1]),after=fixed.slice(index);
+    if(!/}\s*$/.test(fixed.slice(0,index))||!/^}\s*(?:,|\])/.test(after))throw original;
+    fixed=fixed.slice(0,index)+after.slice(1);
+   }
+  }else{
+   const key=/^(?:([A-Za-z_][A-Za-z_0-9]*)|'([A-Za-z_][A-Za-z_0-9]*)')\s*:/.exec(tail);
+   if(!key)throw original;
+   const name=key[1]??key[2],width=name.length+(key[1]?0:2);
+   fixed=source.slice(0,at)+JSON.stringify(name)+tail.slice(width);syntaxRepair='unquoted_member_name';
+  }
+  try {
+   const proposal=parseObject(fixed);
+   // A repaired reply must not depend on JSON.parse silently picking the last duplicate.
+   const containers=[];
+   for(const token of fixed.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]]/gs)){
+    const value=token[0];
+    if(value==='{')containers.push(new Set());
+    else if(value==='[')containers.push(null);
+    else if(value==='}'||value===']')containers.pop();
+    else if(containers.at(-1)&&/^\s*:/.test(fixed.slice(token.index+value.length))){
+     const key=JSON.parse(value),keys=containers.at(-1);
+     if(keys.has(key))throw original;
+     keys.add(key);
+    }
+   }
+   return {proposal,syntaxRepair};
+  }catch { throw original; }
+ }
 }
 
 const recoverable=new Set(['INVALID_MODEL_JSON','POST_STATE_FORMAT','POST_TIME_INVALID','INVALID_STAT_FIELDS','INVALID_STATE_CHANGES','INVALID_STATE_OPERATION','DUPLICATE_STATE_TARGET','INVALID_STAT_JSON','INVALID_MEMORY_TEXT','INVALID_MEMORY_QUOTES','QUOTE_NOT_IN_FINAL_BODY','INVALID_PLAYER_HISTORY','INVALID_PLAYER_HISTORY_TEXT','INVALID_PLAYER_HISTORY_EPISTEMIC','STAT_CONTRACT_VERSION']);

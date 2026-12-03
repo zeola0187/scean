@@ -1,6 +1,6 @@
 // Authenticated RPC adapter only. No file access, HTTP proxy, or Studio database access.
 export function createNativeBridge({call,selectPanel,openSession,getSessionId=()=>null,getViewerId=()=>null,notifications,enableNotifications,onOpeningStarted,onDiagnose,onRunRecycled,onStageUi,getStageUi,ensureStudioLease}){
-  const allowed=new Set(['inspirationSettings','inspirationSettingsSave','scriptList','scriptGet','scriptStart','scriptStatus','runRecycleList','runLifecycleStatus','runTrash','runRestore','playerBind','capabilities','list','openingPrepare','openingOffer','openingStart','openingCancel','progress','draftSave','draftGet','turn','rollback','regenerate','operationSubmit','operationStatus','exportRun','importRun','cancel','settlementBody','runView','historySearch','historyRead','historyPage','summaryStatus','summaryStart','summaryCancel','chapterStatus','chapterSettlementStatus','chapterSettlementRetry','chapterSettings','chapterSummarize','chapterAuto','chapterCancel','chapterClose','inspect','diagnosticsGrant','diagnosticsRead','diagnosticsRevoke','banList','writingMode','writingModeSave','proseStyle','proseStyleSave','agentModels','agentModelsSave','writingStylesImport','playerIdeas','compassView','compassReveal','compassGenerate','compassAdopt','compassClear','compassBlind','playerWorldbook','playerRecap','playerCollaboration','ownerWorldbook','architectRead','presentation','presentationSource','presentationPreview','presentationApply','presentationRestore','models']);
+  const allowed=new Set(['inspirationSettings','inspirationSettingsSave','scriptList','scriptGet','scriptStart','scriptStatus','runRecycleList','runLifecycleStatus','runTrash','runRestore','playerBind','capabilities','list','openingPrepare','openingOffer','openingStart','openingCancel','progress','draftSave','draftGet','turn','rollback','regenerate','operationSubmit','operationStatus','exportRun','importRun','cancel','settlementBody','runView','historySearch','historyRead','historyPage','summaryStatus','summaryStart','summaryCancel','chapterStatus','chapterSettlementStatus','chapterSettlementRetry','chapterSettings','chapterSummarize','chapterAuto','chapterCancel','chapterClose','inspect','diagnosticsGrant','diagnosticsRead','diagnosticsRevoke','backstageRead','guideState','guideSeen','banList','writingMode','writingModeSave','proseStyle','proseStyleSave','agentModels','agentModelsSave','writingStylesImport','playerIdeas','compassView','compassReveal','compassGenerate','compassAdopt','compassClear','compassBlind','playerWorldbook','playerRecap','playerCollaboration','ownerWorldbook','architectRead','presentation','presentationSource','presentationPreview','presentationApply','presentationRestore','models']);
   const grants=new Map();let disposed=false,privacyEpoch=0,contextEpoch=0,cardScope=null;
   const denied=code=>Object.assign(new Error(code),{code});
   const revoke=grant=>call({action:'diagnosticsRevoke',...grant}).catch(()=>{});
@@ -91,7 +91,7 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
     }
     if(action==='worldFeed'&&Object.keys(payload).some(k=>k!=='runId'))throw denied('NATIVE_FEED_INVALID');
     if(action==='worldFeedSeen'&&Object.keys(payload).some(k=>!['runId','forumSequence','ids','expectedLifecycleRevision'].includes(k)))throw denied('NATIVE_FEED_INVALID');
-    const noteKeys={playerNotes:['runId'],playerNoteAdd:['runId','commitId','excerpt','memo','expectedLifecycleRevision'],playerNoteDelete:['runId','noteId','expectedLifecycleRevision']}[action];
+    const noteKeys={playerNotes:['runId'],playerNoteAdd:['runId','commitId','excerpt','memo','expectedLifecycleRevision'],playerNoteDelete:['runId','noteId','expectedLifecycleRevision'],playerPins:['runId'],playerPinAdd:['runId','commitId','index','expectedLifecycleRevision'],playerPinRemove:['runId','pinId','expectedLifecycleRevision']}[action];
     if(noteKeys&&Object.keys(payload).some(k=>!noteKeys.includes(k)))throw denied('NATIVE_NOTE_INVALID');
     if(!allowed.has(action)&&!noteKeys&&!['worldRoutineRead','worldFeed','worldFeedSeen'].includes(action))throw denied('NATIVE_ACTION_DENIED');
     const request=scoped({...payload,action}),epoch=privacyEpoch,contextToken=contextEpoch;
@@ -105,7 +105,7 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
         grants.set(grantKey(payload),grant);
       }
       if(action==='diagnosticsRevoke'&&grants.get(grantKey(payload))?.grantToken===payload.grantToken)grants.delete(grantKey(payload));
-      if(['diagnosticsRead','architectRead'].includes(action)&&(epoch!==privacyEpoch||value?.runId!==payload.runId))throw denied('NATIVE_DIAGNOSTICS_STALE');
+      if(['diagnosticsRead','architectRead','backstageRead'].includes(action)&&(epoch!==privacyEpoch||value?.runId!==payload.runId))throw denied('NATIVE_DIAGNOSTICS_STALE');
       if(disposed)throw denied('NATIVE_PANEL_CLOSED');
       if(['runTrash','runLifecycleStatus'].includes(action)&&value?.status==='trashed'&&value?.runId===payload.runId)onRunRecycled?.(value);
       if(contextToken!==contextEpoch)throw denied('NATIVE_CONTEXT_STALE');

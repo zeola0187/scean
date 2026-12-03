@@ -2,7 +2,7 @@
 name: scean-native-authoring
 description: 依 SCEAN Character Agent v1 契約製作原生角色工作區、StateBlueprint／InitialState 與固定 Snapshot；完整映射來源卡意圖，透過 Card Studio 保存角色 ID 與設定來源綁定。W01 前端製作使用對應 Skill；不執行原卡腳本。
 metadata:
-  version: "1.1.1"
+  version: "1.1.2"
   runtime-profile: "scean-character-agent-v1"
 ---
 
@@ -45,10 +45,25 @@ Full scope 才能修改原生 extensions；沿用 Session、lease、revision 權
 
 ## W29：故事時鐘、七日日曆與角色論壇
 
+新保存的劇本預設開啟七日日曆和角色論壇。若劇本需要其中一項關閉，請在 worldRoutineDefinition 明確設為 false。這不啟用路人氣氛主文，也不改寫已有演出。
+
 每個新 Run 的 `run.storyClock` 是唯一目前故事時間。未設定時是相對故事第 1 日、日期精度，不是電腦日期或假定零時。作者可在保存卡的 `data.extensions.scean.storyTimeDefinition` 提供 schemaVersion=1、calendar、hoursPerDay、minutesPerHour、periods、initial；支援 relative 及 fixed-month（月長、日長、年號、週長、D1 anchor）。日界固定於自訂日內分鐘 0；不執行卡片曆法腳本。
 
 `initial` 的 precision 是 day、period 或 minute，分別提供 dayOrdinal、dayOrdinal+periodId、dayOrdinal+minuteOfDay。時段保留範圍。錯誤設定會拒絕開局，不能當作缺省。作者也可提供固定的少量 `publicEvents`：id、label、start/end={dayOrdinal,minuteOfDay}、選用公開 facts/resources/locations 等值條件及 requiredForScene。此外可在新卡明確設定 worldRoutineDefinition 啟用公共七日規劃及角色論壇；精確欄位與路人補文策略見 references/world-routine.md。日記只有資料、手動背景工作與授權讀取接口，沒有自動頻率。
 
 State 的 `world.time.current` 是 Host 唯讀投影，不能放入 InitialState 或由一般 Patch 寫入。需要動態前端讀取時，可在 Blueprint 宣告 world/time/current、type=json、visibility=public、readOnly=true、authority=story_clock_projection；作者不能取消其唯讀權限。其他時間資料須明確標為 temporalKind=duration/deadline/timer；倒數與期限不構成另一個目前時間。
 
-Director 用既有 resolve_turn_time 工具提出 hold、advance_by 或 advance_to；Host 在 Writer 前計算時間和公共事件。Director、Character、Writer、PostStat 使用同一候選。PostStat 只結算正文的新結果並回報一致性，不重算時間或覆寫 Host 公共事件。正文、狀態、時鐘、事件及每日論壇待辦一起提交；待辦不是已生成貼文。
+預設舞台以已提交的故事時間開場，依 Writer 凍結的正文與適用規則，由 PostStat 提出時間、事件及 State 結算，Host 驗證再提交。只有明確選用舊式演出前時間裁定的 Runtime 才提供 resolve_turn_time；以實際工具清單和該模式的契約為準。正文、狀態、時鐘、事件及每日論壇待辦一起提交；待辦不是已生成貼文。
+
+
+新建原生劇本在準備、發布或交接到舞台前，須先用 `cardstudio_scean_character_cognition` 為名冊全體角色儲存 V1 私人種子，無論是否啟用架構師。先讀確切工作卡版本，再以完整種子集合保存，保留不相關角色，完成後讀回。發布依固定名冊驗證每個角色 ID，種子只隨 Stage Snapshot，不附在一般酒館 PNG／JSON。既有卡片及匯入卡沒有種子時不補造私人認知。
+
+## 開演檢查（readiness）
+
+- 完成或修改一部作品後、請作者按「檢查作品」或發布之前，先呼叫 `cardstudio_scean_readiness` 讀取開演檢查。這是與創作頁、發布共用的同一份確定性契約。
+- 對 `nextAgentSteps` 中的每一項，直接用列出的既有工具補齊（開場、角色名冊 `card_bind_scean_character`、角色初始認知 `cardstudio_scean_character_cognition`），保存後再讀一次檢查，直到 `ready` 為 true。這些是系統契約，不要把它們丟給作者手動處理。
+- 只有真正的創作選擇（例如作者沒交代的角色身分、結局走向）才問作者；問的時候說明選項，不要只回報錯誤代碼。
+- 補齊並保存後，自己呼叫 `cardstudio_scean_stage_prepare` 準備這個確切版本，接著用 `cardstudio_scean_work_review`（begin → read 全部頁面 → complete）完成語意審閱。審閱需要修改時，先修、保存，再重新 prepare 與審閱，不要等作者手動檢查。
+- 審閱通過後，用一句白話告訴作者：作品已準備好，按「準備開演」即可保存劇本並開演。不要對作者提 revision、名冊、初始認知、Preset、審閱目標等工程詞彙。
+- 作者說「準備開演」或類似的話時，依序做完：開演檢查 → 補齊 → 保存 → `cardstudio_scean_stage_prepare` → 審閱。只有真正的創作選擇才停下來問作者。
+- 你不能發布或開演；那是作者的明確操作。

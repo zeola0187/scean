@@ -1,11 +1,16 @@
 {
   "schemaVersion": 1,
-  "version": "1.8.0",
+  "version": "1.9.0",
   "files": [
     {
       "path": "BUILD-MAP.json",
-      "bytes": 43871,
-      "sha256": "79445c0db9d74681e8afd386214e0196658cfac0dade095be3f86f73180fcba7"
+      "bytes": 44467,
+      "sha256": "7ccb1f4e34ba3986ee69a29ca8aca92fb9f55af77a1da6072f7e592681abbd38"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 6648,
+      "sha256": "46aaed4a662e3af716704038caa2b684f7db19fa37fcf90851470d0167e3f724"
     },
     {
       "path": "COPYRIGHT",
@@ -25,12 +30,17 @@
     {
       "path": "README.md",
       "bytes": 1559,
-      "sha256": "0aae29fb3b46f8b4226fd7c8776b6de6a3fbe7a6a687992af96077a6922aff0d"
+      "sha256": "5405807ee63e6988ff8768e0d78e157f2facf7c0c462084c1586e895bda97904"
+    },
+    {
+      "path": "RELEASE-VERIFICATION.json",
+      "bytes": 241,
+      "sha256": "73cb8afff66a2efb4ec079c19d8e041afb6d8d5bfe0df2ba5af398f42f86add9"
     },
     {
       "path": "SOURCE-AVAILABILITY.md",
       "bytes": 241,
-      "sha256": "489c830d21ecac9678af0a841f702310a8be7f7a3243685b1902e3e1c50c61f6"
+      "sha256": "abc4023a3044eae9b06ecb7655bb372c37d6c7f6292f1a60799cc9ab575ba2ba"
     },
     {
       "path": "THIRD-PARTY-LICENSES.json",
@@ -59,8 +69,8 @@
     },
     {
       "path": "adapters/store.mjs",
-      "bytes": 19034,
-      "sha256": "75eb2cd6f597f538110b2c6dfbacb0e501ec7197bf9e77a680976564bead567c"
+      "bytes": 19048,
+      "sha256": "b77d2afeecc1997b070f7076ee33ff848a575342d972387ebaa745da712562a4"
     },
     {
       "path": "adapters/usage-details.mjs",
@@ -103,6 +113,21 @@
       "sha256": "567e75fbc0f9624ce925741b864dfef91894fa90966cb4e045acefcaaa46ba39"
     },
     {
+      "path": "authoring/skills/scean-native-authoring/SKILL.md",
+      "bytes": 9822,
+      "sha256": "8cb7af39f527acc2a7a6a093708bf6ed7fad25a5246e4780f7eb84b087c6eabd"
+    },
+    {
+      "path": "authoring/skills/scean-native-authoring/capability-manifest.json",
+      "bytes": 30596,
+      "sha256": "a4682f6fee6ce91fa62a785b6815e1b473faf7b3ea8c9763f29ad955583431e5"
+    },
+    {
+      "path": "authoring/skills/scean-native-authoring/references/native-contracts.md",
+      "bytes": 6563,
+      "sha256": "133b7153940344faf1d23a49ca01cec333fdb8a562c13e52d7275f22e9e2093e"
+    },
+    {
       "path": "cordis.patch.yml",
       "bytes": 293,
       "sha256": "8453b5e2983d6627ecb59cb8dc0fb2be6e278fe6bda40f30f12ba441b0163d0e"
@@ -128,6 +153,11 @@
       "sha256": "81dafb8d85653f14a4e20fe252de0da2c2d859295e6b6e588d556b22ca350302"
     },
     {
+      "path": "core/backstage-view.mjs",
+      "bytes": 5853,
+      "sha256": "2983bd71340197c8c5f1066749f343754d1e3e1594335fdb3221fee820b38841"
+    },
+    {
       "path": "core/banlist.mjs",
       "bytes": 2808,
       "sha256": "6705129ffa95f2d93bc157e9db9a8a1ffa9166661b6f16607ede7948f291688b"
@@ -149,8 +179,8 @@
     },
     {
       "path": "core/chapter-summary.mjs",
-      "bytes": 50449,
-      "sha256": "cf1ae627b628d4414e90104b434679b2aafb7f916ba51acd92b8e3146aeb25d0"
+      "bytes": 53254,
+      "sha256": "957cf1b6adbd33a8c6e348d863622c10bb836d0d48f92f9d9a052c984498b830"
     },
     {
       "path": "core/chapter-target.mjs",
@@ -234,8 +264,8 @@
     },
     {
       "path": "core/engine.mjs",
-      "bytes": 133338,
-      "sha256": "aa4a79c31c3984b7999a1b24a8b0c7181c30ee594c947f95aa6db9ea61b60253"
+      "bytes": 134463,
+      "sha256": "dd80c4634b5a075ed80acaa9df104f820d2ce031ffbc6d02033c50610ead2c6f"
     },
     {
       "path": "core/forum-authors.mjs",
@@ -264,8 +294,8 @@
     },
     {
       "path": "core/inspection.mjs",
-      "bytes": 18758,
-      "sha256": "9b2bf44c8b67f8d33965e1dee4ce53572cc2fcc78e311bf29a893ec6b321c976"
+      "bytes": 18979,
+      "sha256": "eb58482dbcab0a23bb8cbf3ef9c6c2296b66005e6ce3765a3910fe5e19ceabb2"
     },
     {
       "path": "core/inspiration.mjs",
@@ -281,6 +311,11 @@
       "path": "core/memory.mjs",
       "bytes": 19092,
       "sha256": "c37496b912e1ee2ae8b98501d00cc16947cf391c2b8d679d32347162d27d571b"
+    },
+    {
+      "path": "core/model-output-envelope.mjs",
+      "bytes": 931,
+      "sha256": "802129f5907a442ab0a29cd9d37d4f1f32f8d85761ab332c0c0d5c70909aba91"
     },
     {
       "path": "core/model-routing.mjs",
@@ -314,13 +349,18 @@
     },
     {
       "path": "core/player-readers.mjs",
-      "bytes": 8603,
-      "sha256": "fd19cf04487b781465a750370ea262e038de21641dce8661d218cac7119d91a2"
+      "bytes": 10157,
+      "sha256": "c75cbcd1abd96cab038e9851ca6c769e39cb57080b73f6778b4d98e326006260"
     },
     {
       "path": "core/player-text.mjs",
       "bytes": 2114,
       "sha256": "a696c8a916b929cbdf5dd0fcc7b9512ebf797af21cd7f5a1d80d6041bc314e46"
+    },
+    {
+      "path": "core/player-view.mjs",
+      "bytes": 11344,
+      "sha256": "064aba9743f880a1f61a2641bc64f4b79f193c70540dd834a9c61ddd43295448"
     },
     {
       "path": "core/plot-compass.mjs",
@@ -329,13 +369,13 @@
     },
     {
       "path": "core/post-body-settlement.mjs",
-      "bytes": 13654,
-      "sha256": "a6a5a01793cb7a8539f7e6f851d725a48aa4a748fcb5a5ea9d83afd4d8ac8620"
+      "bytes": 16501,
+      "sha256": "c04f6eecf4b33dc49379cf20d5fd1292198b22b8679425ea112fd211a2e18877"
     },
     {
       "path": "core/post-stat-output.mjs",
-      "bytes": 4844,
-      "sha256": "3c11e94e2bd16ef45b59aa93cc072f9818a6f3936d8fc3bb48d998a17fa3ba0f"
+      "bytes": 5394,
+      "sha256": "2fa25f4f1ff3e6893405c7c10e850b6d197279be391ece9f2785a18e31623b49"
     },
     {
       "path": "core/prompt-r3.mjs",
@@ -364,8 +404,8 @@
     },
     {
       "path": "core/save-bundle.mjs",
-      "bytes": 36468,
-      "sha256": "14e0b9a6f7a7a2601205d80dcf5176cb90460a7d9eabe3bdfe2501d0a3f704fc"
+      "bytes": 36628,
+      "sha256": "6e5d14ec3cb014b5c601cab5adb06b88408b32cb8309fa29adcca6ff8e22d330"
     },
     {
       "path": "core/scene-compat.mjs",
@@ -394,8 +434,8 @@
     },
     {
       "path": "core/state-blueprint.mjs",
-      "bytes": 14248,
-      "sha256": "7c54ad28f319949d69793a52775e49ea8278b1f644c56cb2e55dc25667e3f5bf"
+      "bytes": 14280,
+      "sha256": "4209e140359cf78301dd5f91b6d17643ee0b6975499be4ffa11d49c54ab6979b"
     },
     {
       "path": "core/state-operations.mjs",
@@ -409,8 +449,8 @@
     },
     {
       "path": "core/turn-changes.mjs",
-      "bytes": 3992,
-      "sha256": "1ccb44d10a2b201155fa0b3b84665152304e3bb556324376839036c2d0d419f0"
+      "bytes": 4495,
+      "sha256": "8a526c684204fb5c3500062c4755ac5fd83e7943d450e1650315f39fccbb8ac1"
     },
     {
       "path": "core/turn-resume.mjs",
@@ -458,14 +498,24 @@
       "sha256": "8d258cfd68dc7e036d29f40ccf5fcc8bf5ead7d090f463e7bf1dcdbdec277ac6"
     },
     {
+      "path": "docs/RELEASE-1.9.0.zh-TW.md",
+      "bytes": 1360,
+      "sha256": "f3e4970cd8d2b9cfe587352780d1f45b65dd41fde0912e7cd9921d81cd9eb062"
+    },
+    {
       "path": "docs/STORY-ARCHITECT-V1.zh-TW.md",
       "bytes": 6128,
       "sha256": "d4918f30fc1a43b57d857ab5515d3fe3e2bc538315a9390bd6faba29b6bbff01"
     },
     {
       "path": "dsh-compatibility.json",
-      "bytes": 758,
-      "sha256": "ac57e8f56763a279af8487d851024adbd6241e5901692a3df96ed1a7994d45be"
+      "bytes": 844,
+      "sha256": "8ac431de37576236f2a29e6804f4d3628c8a7c051f36549432def17a56f5a28e"
+    },
+    {
+      "path": "isolated/server.mjs",
+      "bytes": 19036,
+      "sha256": "b0ecbc3e02af5ee4eb31b32371a727ebb5a90b820456eadd402342e1d6a8e56d"
     },
     {
       "path": "isolated/web/agent-models-ui.mjs",
@@ -494,8 +544,8 @@
     },
     {
       "path": "isolated/web/chapter-settlement-ui.mjs",
-      "bytes": 3488,
-      "sha256": "0c1259a55791b8b824d85727b034316268a37662349510f48377b21b7668fd40"
+      "bytes": 5724,
+      "sha256": "1a0fef852381be12aa3591f09ab1e954bb0b04cf4a26ea6c136802c055113e16"
     },
     {
       "path": "isolated/web/collaboration-reader-ui.mjs",
@@ -634,8 +684,8 @@
     },
     {
       "path": "isolated/web/stage-next.html",
-      "bytes": 211520,
-      "sha256": "629a1389f9800b66da09e1feb4e9c137b2bb309cc009d94120af5b850f95307d"
+      "bytes": 242637,
+      "sha256": "37546458a7e21558f1836b2f90ddcdc36735e967358eb0eedf058d3cea99c156"
     },
     {
       "path": "isolated/web/studio-view-model.mjs",
@@ -704,8 +754,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 1604,
-      "sha256": "e91bf27f267ecbea2b8353d5f921a16739b69a0b2f44c926291cbf05c91f1cbc"
+      "bytes": 1627,
+      "sha256": "c0ef5294b46ca60fa84d19590cc461bc19560b4c3a0406cb560949f43b4114cc"
     },
     {
       "path": "packages/scean/COPYRIGHT",
@@ -725,12 +775,12 @@
     {
       "path": "packages/scean/README.md",
       "bytes": 1559,
-      "sha256": "0aae29fb3b46f8b4226fd7c8776b6de6a3fbe7a6a687992af96077a6922aff0d"
+      "sha256": "5405807ee63e6988ff8768e0d78e157f2facf7c0c462084c1586e895bda97904"
     },
     {
       "path": "packages/scean/SOURCE-AVAILABILITY.md",
       "bytes": 241,
-      "sha256": "489c830d21ecac9678af0a841f702310a8be7f7a3243685b1902e3e1c50c61f6"
+      "sha256": "abc4023a3044eae9b06ecb7655bb372c37d6c7f6292f1a60799cc9ab575ba2ba"
     },
     {
       "path": "packages/scean/THIRD-PARTY-LICENSES.json",
@@ -759,8 +809,8 @@
     },
     {
       "path": "packages/scean/adapters/store.mjs",
-      "bytes": 19034,
-      "sha256": "75eb2cd6f597f538110b2c6dfbacb0e501ec7197bf9e77a680976564bead567c"
+      "bytes": 19048,
+      "sha256": "b77d2afeecc1997b070f7076ee33ff848a575342d972387ebaa745da712562a4"
     },
     {
       "path": "packages/scean/adapters/usage-details.mjs",
@@ -823,6 +873,11 @@
       "sha256": "81dafb8d85653f14a4e20fe252de0da2c2d859295e6b6e588d556b22ca350302"
     },
     {
+      "path": "packages/scean/core/backstage-view.mjs",
+      "bytes": 5853,
+      "sha256": "2983bd71340197c8c5f1066749f343754d1e3e1594335fdb3221fee820b38841"
+    },
+    {
       "path": "packages/scean/core/banlist.mjs",
       "bytes": 2808,
       "sha256": "6705129ffa95f2d93bc157e9db9a8a1ffa9166661b6f16607ede7948f291688b"
@@ -844,8 +899,8 @@
     },
     {
       "path": "packages/scean/core/chapter-summary.mjs",
-      "bytes": 50449,
-      "sha256": "cf1ae627b628d4414e90104b434679b2aafb7f916ba51acd92b8e3146aeb25d0"
+      "bytes": 53254,
+      "sha256": "957cf1b6adbd33a8c6e348d863622c10bb836d0d48f92f9d9a052c984498b830"
     },
     {
       "path": "packages/scean/core/chapter-target.mjs",
@@ -929,8 +984,8 @@
     },
     {
       "path": "packages/scean/core/engine.mjs",
-      "bytes": 133338,
-      "sha256": "aa4a79c31c3984b7999a1b24a8b0c7181c30ee594c947f95aa6db9ea61b60253"
+      "bytes": 134463,
+      "sha256": "dd80c4634b5a075ed80acaa9df104f820d2ce031ffbc6d02033c50610ead2c6f"
     },
     {
       "path": "packages/scean/core/forum-authors.mjs",
@@ -959,8 +1014,8 @@
     },
     {
       "path": "packages/scean/core/inspection.mjs",
-      "bytes": 18758,
-      "sha256": "9b2bf44c8b67f8d33965e1dee4ce53572cc2fcc78e311bf29a893ec6b321c976"
+      "bytes": 18979,
+      "sha256": "eb58482dbcab0a23bb8cbf3ef9c6c2296b66005e6ce3765a3910fe5e19ceabb2"
     },
     {
       "path": "packages/scean/core/inspiration.mjs",
@@ -976,6 +1031,11 @@
       "path": "packages/scean/core/memory.mjs",
       "bytes": 19092,
       "sha256": "c37496b912e1ee2ae8b98501d00cc16947cf391c2b8d679d32347162d27d571b"
+    },
+    {
+      "path": "packages/scean/core/model-output-envelope.mjs",
+      "bytes": 931,
+      "sha256": "802129f5907a442ab0a29cd9d37d4f1f32f8d85761ab332c0c0d5c70909aba91"
     },
     {
       "path": "packages/scean/core/model-routing.mjs",
@@ -1009,13 +1069,18 @@
     },
     {
       "path": "packages/scean/core/player-readers.mjs",
-      "bytes": 8603,
-      "sha256": "fd19cf04487b781465a750370ea262e038de21641dce8661d218cac7119d91a2"
+      "bytes": 10157,
+      "sha256": "c75cbcd1abd96cab038e9851ca6c769e39cb57080b73f6778b4d98e326006260"
     },
     {
       "path": "packages/scean/core/player-text.mjs",
       "bytes": 2114,
       "sha256": "a696c8a916b929cbdf5dd0fcc7b9512ebf797af21cd7f5a1d80d6041bc314e46"
+    },
+    {
+      "path": "packages/scean/core/player-view.mjs",
+      "bytes": 11344,
+      "sha256": "064aba9743f880a1f61a2641bc64f4b79f193c70540dd834a9c61ddd43295448"
     },
     {
       "path": "packages/scean/core/plot-compass.mjs",
@@ -1024,13 +1089,13 @@
     },
     {
       "path": "packages/scean/core/post-body-settlement.mjs",
-      "bytes": 13654,
-      "sha256": "a6a5a01793cb7a8539f7e6f851d725a48aa4a748fcb5a5ea9d83afd4d8ac8620"
+      "bytes": 16501,
+      "sha256": "c04f6eecf4b33dc49379cf20d5fd1292198b22b8679425ea112fd211a2e18877"
     },
     {
       "path": "packages/scean/core/post-stat-output.mjs",
-      "bytes": 4844,
-      "sha256": "3c11e94e2bd16ef45b59aa93cc072f9818a6f3936d8fc3bb48d998a17fa3ba0f"
+      "bytes": 5394,
+      "sha256": "2fa25f4f1ff3e6893405c7c10e850b6d197279be391ece9f2785a18e31623b49"
     },
     {
       "path": "packages/scean/core/prompt-r3.mjs",
@@ -1059,8 +1124,8 @@
     },
     {
       "path": "packages/scean/core/save-bundle.mjs",
-      "bytes": 36468,
-      "sha256": "14e0b9a6f7a7a2601205d80dcf5176cb90460a7d9eabe3bdfe2501d0a3f704fc"
+      "bytes": 36628,
+      "sha256": "6e5d14ec3cb014b5c601cab5adb06b88408b32cb8309fa29adcca6ff8e22d330"
     },
     {
       "path": "packages/scean/core/scene-compat.mjs",
@@ -1089,8 +1154,8 @@
     },
     {
       "path": "packages/scean/core/state-blueprint.mjs",
-      "bytes": 14248,
-      "sha256": "7c54ad28f319949d69793a52775e49ea8278b1f644c56cb2e55dc25667e3f5bf"
+      "bytes": 14280,
+      "sha256": "4209e140359cf78301dd5f91b6d17643ee0b6975499be4ffa11d49c54ab6979b"
     },
     {
       "path": "packages/scean/core/state-operations.mjs",
@@ -1104,8 +1169,8 @@
     },
     {
       "path": "packages/scean/core/turn-changes.mjs",
-      "bytes": 3992,
-      "sha256": "1ccb44d10a2b201155fa0b3b84665152304e3bb556324376839036c2d0d419f0"
+      "bytes": 4495,
+      "sha256": "8a526c684204fb5c3500062c4755ac5fd83e7943d450e1650315f39fccbb8ac1"
     },
     {
       "path": "packages/scean/core/turn-resume.mjs",
@@ -1164,8 +1229,8 @@
     },
     {
       "path": "packages/scean/isolated/web/chapter-settlement-ui.mjs",
-      "bytes": 3488,
-      "sha256": "0c1259a55791b8b824d85727b034316268a37662349510f48377b21b7668fd40"
+      "bytes": 5724,
+      "sha256": "1a0fef852381be12aa3591f09ab1e954bb0b04cf4a26ea6c136802c055113e16"
     },
     {
       "path": "packages/scean/isolated/web/collaboration-reader-ui.mjs",
@@ -1270,7 +1335,7 @@
     {
       "path": "packages/scean/package.json",
       "bytes": 1813,
-      "sha256": "47930fe1eb21401a65d0b4669967bfa6c6adda233b9d33cda165629e6b37a7d7"
+      "sha256": "fa34915e9b13b1d976906cc69867553b393d474fd55b28edbcbbc5d96fdfcde3"
     },
     {
       "path": "packages/scean/plugin/README.md",
@@ -1309,8 +1374,8 @@
     },
     {
       "path": "packages/scean/plugin/client.js",
-      "bytes": 764816,
-      "sha256": "4137e8d85489a3dcced26e43c883ef86ac3da393f32a32a3548016b0cd4ed874"
+      "bytes": 801301,
+      "sha256": "544834db1824fce9459af1c42e88006a20fea5eaadbdf0ea29e140a0c2bd18e3"
     },
     {
       "path": "packages/scean/plugin/cordis.patch.yml",
@@ -1319,13 +1384,13 @@
     },
     {
       "path": "packages/scean/plugin/host.mjs",
-      "bytes": 98049,
-      "sha256": "19ad7f27db27c1f824b0df7cf8dad5f7fa9e62f50f2d46f59421b984b56a707f"
+      "bytes": 109529,
+      "sha256": "a7777e5a5c6b2eaeabc5f40972cb1fd1195643f3122d0f442b55672d1145f2b4"
     },
     {
       "path": "packages/scean/plugin/index.js",
-      "bytes": 9395,
-      "sha256": "bd2d4d50f2e2714eef76a8cb70a18b4b6c2817a015d0d5499ba7a7fbc3016930"
+      "bytes": 9569,
+      "sha256": "ad6b274496f286d64d54d3912d975f4409297a7f57e74367e993b69a84411684"
     },
     {
       "path": "packages/scean/plugin/inspiration-providers.mjs",
@@ -1344,8 +1409,8 @@
     },
     {
       "path": "packages/scean/plugin/native-client-source.mjs",
-      "bytes": 14666,
-      "sha256": "3cbb070debbc5fc190299dcf6c4574629cd87dfa05156291c717f441d7339881"
+      "bytes": 15177,
+      "sha256": "e374b52bfdb8eecc6d44b689ea37d7aea0432fc5ec571f28c594f9f05436f759"
     },
     {
       "path": "packages/scean/plugin/native-frame-source.mjs",
@@ -1374,13 +1439,18 @@
     },
     {
       "path": "packages/scean/plugin/player-native-bridge.mjs",
-      "bytes": 14970,
-      "sha256": "2c418200ead110e4ad1379f7cb17a80f2ae3205845719607f962c92a5c426093"
+      "bytes": 15060,
+      "sha256": "c64d97107e13fc464bfbd3303c02d2ebb6185e3c4a1e9b269c25d61622e7cbff"
     },
     {
       "path": "packages/scean/plugin/player-notes.mjs",
       "bytes": 3754,
       "sha256": "22d5bbba202410dca09997aa9925796b10f83157514d4a3c7ffc213a98bde58a"
+    },
+    {
+      "path": "packages/scean/plugin/player-pins.mjs",
+      "bytes": 5731,
+      "sha256": "864288adec4a5909b8568edbc4bf7dd5bb0ea50900c340b8aa66ac263827e7b0"
     },
     {
       "path": "packages/scean/plugin/presentation-host.mjs",
@@ -1435,7 +1505,7 @@
     {
       "path": "packages/scean/release-source.json",
       "bytes": 227,
-      "sha256": "f86d9edba80595ee8e2fccf37be891c60d54c3cece46d56dc473bfcf34eed01c"
+      "sha256": "a4ce8d241b23a57c743dbc1767fb4d446e5fd7b63a4d5525b906c32c392ff781"
     },
     {
       "path": "packages/scean/runtime-skills/scene-materials/SKILL.md",
@@ -1505,7 +1575,7 @@
     {
       "path": "packages/studio/SOURCE-AVAILABILITY.md",
       "bytes": 241,
-      "sha256": "489c830d21ecac9678af0a841f702310a8be7f7a3243685b1902e3e1c50c61f6"
+      "sha256": "abc4023a3044eae9b06ecb7655bb372c37d6c7f6292f1a60799cc9ab575ba2ba"
     },
     {
       "path": "packages/studio/THIRD-PARTY-LICENSES.json",
@@ -1519,13 +1589,13 @@
     },
     {
       "path": "packages/studio/client-template.js",
-      "bytes": 234662,
-      "sha256": "6c741fc29705e437a0599f8d304b261714c25a8c72d9b35083f9654e43ca39ae"
+      "bytes": 249480,
+      "sha256": "bfa958e2b0502e8ed6ff7cfa6303111d278340a1e26c6a814d2077910e206d80"
     },
     {
       "path": "packages/studio/client.js",
-      "bytes": 318857,
-      "sha256": "f9ff6a004497949051fd1e266f0c239594dd4f1dbcf1f9be26e9ca8bc77786a3"
+      "bytes": 334160,
+      "sha256": "908058b449ad875d491a331f65243788ba52879dcad09773545f2c113dd9b889"
     },
     {
       "path": "packages/studio/cordis.patch.yml",
@@ -1534,8 +1604,8 @@
     },
     {
       "path": "packages/studio/index.js",
-      "bytes": 21829,
-      "sha256": "5d3871e8e4473ed6bb7793642be4a8226f953c691fe697b833161ec3dc12851e"
+      "bytes": 22091,
+      "sha256": "c1bfdcf475d79e5bae804f88f5c4c625cf7faab5f2ce42bd9a2c2c328515f9d2"
     },
     {
       "path": "packages/studio/lib/architect-workspace.js",
@@ -1574,18 +1644,18 @@
     },
     {
       "path": "packages/studio/lib/authoring-scope.js",
-      "bytes": 8611,
-      "sha256": "d619d46416fbe5e3609d645529f3afd6503ae2888bd050405c393c71fe2f4c30"
+      "bytes": 8629,
+      "sha256": "cfb45cb222c365048e52b9cfd658c3faee814c41288317bd0df195b4a67f3f2e"
     },
     {
       "path": "packages/studio/lib/authoring-service.js",
-      "bytes": 54417,
-      "sha256": "049ac75dbba908643fb23ae93666a524a520ea8840247e71158d3b6677949210"
+      "bytes": 55045,
+      "sha256": "f68cd71e108ac3b17bf8493d3a354d5780fc336428888db1c7d655117653b394"
     },
     {
       "path": "packages/studio/lib/bridge-protocol.js",
-      "bytes": 11136,
-      "sha256": "338660eae9d5d5998a99baec525adb4bc6a4e0bb4312837a64e7c87db8bf4ced"
+      "bytes": 11419,
+      "sha256": "2b5ba622b50868bb9bab60d917fe03e11473d5c81e20c133987203c852d2cbe4"
     },
     {
       "path": "packages/studio/lib/bridge.js",
@@ -1594,8 +1664,8 @@
     },
     {
       "path": "packages/studio/lib/card-service.js",
-      "bytes": 45937,
-      "sha256": "749152bd9f1c69f9db943c1a0042427426b43deaa8d351967bffe8a4acb18385"
+      "bytes": 47213,
+      "sha256": "53e6ca99ead14292b61af4e2f71123181fe228a5380f9a91d2a2705a29dc3beb"
     },
     {
       "path": "packages/studio/lib/character-method.js",
@@ -1749,8 +1819,8 @@
     },
     {
       "path": "packages/studio/lib/scean-integration.js",
-      "bytes": 22599,
-      "sha256": "20c01925d031c8a911a0b2718bea9dcee43a6515fb917ebe81a355bb9ebc6a62"
+      "bytes": 30470,
+      "sha256": "b7326351adbf9e2c80b60804e9bed7912b9bda592a3d88ccb634f3c5e42671ad"
     },
     {
       "path": "packages/studio/lib/target-content.js",
@@ -1784,8 +1854,8 @@
     },
     {
       "path": "packages/studio/lib/tool-definitions.js",
-      "bytes": 26579,
-      "sha256": "990fa1e1c38e82e2451769a97df30e1e99154974b10cd4c137b291e5589ff85d"
+      "bytes": 27801,
+      "sha256": "f9aece11bee66b7313d8d6d3e195391a02c750ed5b29031d0011d72c741c90f8"
     },
     {
       "path": "packages/studio/lib/upload-buffer.js",
@@ -1859,8 +1929,8 @@
     },
     {
       "path": "packages/studio/lib/w01/core/state-blueprint.mjs",
-      "bytes": 14248,
-      "sha256": "7c54ad28f319949d69793a52775e49ea8278b1f644c56cb2e55dc25667e3f5bf"
+      "bytes": 14280,
+      "sha256": "4209e140359cf78301dd5f91b6d17643ee0b6975499be4ffa11d49c54ab6979b"
     },
     {
       "path": "packages/studio/lib/w01/core/state-operations.mjs",
@@ -1888,14 +1958,19 @@
       "sha256": "51d80ddaa77551363fc75edc17a94ec265e2a1173d3bc5f8a6559c83f95d3183"
     },
     {
+      "path": "packages/studio/lib/work-readiness.js",
+      "bytes": 3931,
+      "sha256": "3fbaa6fe2f9ca3827440627b1f35962ff47a25baa789d3b7a25262c57ac44d8e"
+    },
+    {
       "path": "packages/studio/lib/work-review.js",
-      "bytes": 9399,
-      "sha256": "f68a66d10b9a9333c553eda5f54c7d912ed9d6c0a315763993b87a821896a92f"
+      "bytes": 9725,
+      "sha256": "abc0c72eb09bf5187c25b6200f83815c40bc434242ef6e1c295f8467dc72b9d7"
     },
     {
       "path": "packages/studio/lib/workspace-setup.js",
-      "bytes": 6725,
-      "sha256": "5ebe59b516b7f7746e282795135c0380d5508ab918ced8097bc63a3da1918259"
+      "bytes": 6770,
+      "sha256": "38d03328729f71f4705b55d82e41a041e9c527d8442ae8129460324f313d17f4"
     },
     {
       "path": "packages/studio/lib/worldbook-gating.js",
@@ -1920,12 +1995,12 @@
     {
       "path": "packages/studio/package.json",
       "bytes": 1807,
-      "sha256": "93477dcf9702c6df708d6127f648389d21c81e1ef2ed32147d74d3d69dfbbcd1"
+      "sha256": "ee88b5fa63fc2b15f96acb37bd4d545090e03e4b5e070f733bed5a8bea986fc1"
     },
     {
       "path": "packages/studio/release-source.json",
       "bytes": 227,
-      "sha256": "f86d9edba80595ee8e2fccf37be891c60d54c3cece46d56dc473bfcf34eed01c"
+      "sha256": "a4ce8d241b23a57c743dbc1767fb4d446e5fd7b63a4d5525b906c32c392ff781"
     },
     {
       "path": "packages/studio/rollback-recycle.js",
@@ -2089,8 +2164,8 @@
     },
     {
       "path": "packages/studio/skills/scean-native-authoring/SKILL.md",
-      "bytes": 8321,
-      "sha256": "1bdcb51622258b843f52d37ada98cdd18539b7b606d94725664717eff762240e"
+      "bytes": 9822,
+      "sha256": "8cb7af39f527acc2a7a6a093708bf6ed7fad25a5246e4780f7eb84b087c6eabd"
     },
     {
       "path": "packages/studio/skills/scean-native-authoring/agents/openai.yaml",
@@ -2254,8 +2329,8 @@
     },
     {
       "path": "plugin/client.js",
-      "bytes": 764816,
-      "sha256": "4137e8d85489a3dcced26e43c883ef86ac3da393f32a32a3548016b0cd4ed874"
+      "bytes": 801301,
+      "sha256": "544834db1824fce9459af1c42e88006a20fea5eaadbdf0ea29e140a0c2bd18e3"
     },
     {
       "path": "plugin/cordis.patch.yml",
@@ -2264,13 +2339,13 @@
     },
     {
       "path": "plugin/host.mjs",
-      "bytes": 98049,
-      "sha256": "19ad7f27db27c1f824b0df7cf8dad5f7fa9e62f50f2d46f59421b984b56a707f"
+      "bytes": 109529,
+      "sha256": "a7777e5a5c6b2eaeabc5f40972cb1fd1195643f3122d0f442b55672d1145f2b4"
     },
     {
       "path": "plugin/index.js",
-      "bytes": 9395,
-      "sha256": "bd2d4d50f2e2714eef76a8cb70a18b4b6c2817a015d0d5499ba7a7fbc3016930"
+      "bytes": 9569,
+      "sha256": "ad6b274496f286d64d54d3912d975f4409297a7f57e74367e993b69a84411684"
     },
     {
       "path": "plugin/inspiration-providers.mjs",
@@ -2289,8 +2364,8 @@
     },
     {
       "path": "plugin/native-client-source.mjs",
-      "bytes": 14666,
-      "sha256": "3cbb070debbc5fc190299dcf6c4574629cd87dfa05156291c717f441d7339881"
+      "bytes": 15177,
+      "sha256": "e374b52bfdb8eecc6d44b689ea37d7aea0432fc5ec571f28c594f9f05436f759"
     },
     {
       "path": "plugin/native-frame-source.mjs",
@@ -2319,13 +2394,18 @@
     },
     {
       "path": "plugin/player-native-bridge.mjs",
-      "bytes": 14970,
-      "sha256": "2c418200ead110e4ad1379f7cb17a80f2ae3205845719607f962c92a5c426093"
+      "bytes": 15060,
+      "sha256": "c64d97107e13fc464bfbd3303c02d2ebb6185e3c4a1e9b269c25d61622e7cbff"
     },
     {
       "path": "plugin/player-notes.mjs",
       "bytes": 3754,
       "sha256": "22d5bbba202410dca09997aa9925796b10f83157514d4a3c7ffc213a98bde58a"
+    },
+    {
+      "path": "plugin/player-pins.mjs",
+      "bytes": 5731,
+      "sha256": "864288adec4a5909b8568edbc4bf7dd5bb0ea50900c340b8aa66ac263827e7b0"
     },
     {
       "path": "plugin/presentation-host.mjs",
@@ -2380,7 +2460,7 @@
     {
       "path": "release-source.json",
       "bytes": 227,
-      "sha256": "f86d9edba80595ee8e2fccf37be891c60d54c3cece46d56dc473bfcf34eed01c"
+      "sha256": "a4ce8d241b23a57c743dbc1767fb4d446e5fd7b63a4d5525b906c32c392ff781"
     },
     {
       "path": "runtime-skills/scene-materials/SKILL.md",
@@ -2485,7 +2565,7 @@
     {
       "path": "sources/card-studio/cardstudio-bundle/SOURCE-AVAILABILITY.md",
       "bytes": 241,
-      "sha256": "489c830d21ecac9678af0a841f702310a8be7f7a3243685b1902e3e1c50c61f6"
+      "sha256": "abc4023a3044eae9b06ecb7655bb372c37d6c7f6292f1a60799cc9ab575ba2ba"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/THIRD-PARTY-LICENSES.json",
@@ -2499,13 +2579,13 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/client-template.js",
-      "bytes": 234662,
-      "sha256": "6c741fc29705e437a0599f8d304b261714c25a8c72d9b35083f9654e43ca39ae"
+      "bytes": 249480,
+      "sha256": "bfa958e2b0502e8ed6ff7cfa6303111d278340a1e26c6a814d2077910e206d80"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/client.js",
-      "bytes": 318857,
-      "sha256": "f9ff6a004497949051fd1e266f0c239594dd4f1dbcf1f9be26e9ca8bc77786a3"
+      "bytes": 334160,
+      "sha256": "908058b449ad875d491a331f65243788ba52879dcad09773545f2c113dd9b889"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/cordis.patch.yml",
@@ -2514,8 +2594,8 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/index.js",
-      "bytes": 21829,
-      "sha256": "5d3871e8e4473ed6bb7793642be4a8226f953c691fe697b833161ec3dc12851e"
+      "bytes": 22091,
+      "sha256": "c1bfdcf475d79e5bae804f88f5c4c625cf7faab5f2ce42bd9a2c2c328515f9d2"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/architect-workspace.js",
@@ -2554,18 +2634,18 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/authoring-scope.js",
-      "bytes": 8611,
-      "sha256": "d619d46416fbe5e3609d645529f3afd6503ae2888bd050405c393c71fe2f4c30"
+      "bytes": 8629,
+      "sha256": "cfb45cb222c365048e52b9cfd658c3faee814c41288317bd0df195b4a67f3f2e"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/authoring-service.js",
-      "bytes": 54417,
-      "sha256": "049ac75dbba908643fb23ae93666a524a520ea8840247e71158d3b6677949210"
+      "bytes": 55045,
+      "sha256": "f68cd71e108ac3b17bf8493d3a354d5780fc336428888db1c7d655117653b394"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/bridge-protocol.js",
-      "bytes": 11136,
-      "sha256": "338660eae9d5d5998a99baec525adb4bc6a4e0bb4312837a64e7c87db8bf4ced"
+      "bytes": 11419,
+      "sha256": "2b5ba622b50868bb9bab60d917fe03e11473d5c81e20c133987203c852d2cbe4"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/bridge.js",
@@ -2574,8 +2654,8 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/card-service.js",
-      "bytes": 45937,
-      "sha256": "749152bd9f1c69f9db943c1a0042427426b43deaa8d351967bffe8a4acb18385"
+      "bytes": 47213,
+      "sha256": "53e6ca99ead14292b61af4e2f71123181fe228a5380f9a91d2a2705a29dc3beb"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/character-method.js",
@@ -2734,8 +2814,8 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/scean-integration.js",
-      "bytes": 22599,
-      "sha256": "20c01925d031c8a911a0b2718bea9dcee43a6515fb917ebe81a355bb9ebc6a62"
+      "bytes": 30470,
+      "sha256": "b7326351adbf9e2c80b60804e9bed7912b9bda592a3d88ccb634f3c5e42671ad"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/target-content.js",
@@ -2769,8 +2849,8 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/tool-definitions.js",
-      "bytes": 26579,
-      "sha256": "990fa1e1c38e82e2451769a97df30e1e99154974b10cd4c137b291e5589ff85d"
+      "bytes": 27801,
+      "sha256": "f9aece11bee66b7313d8d6d3e195391a02c750ed5b29031d0011d72c741c90f8"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/upload-buffer.js",
@@ -2844,8 +2924,8 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/w01/core/state-blueprint.mjs",
-      "bytes": 14248,
-      "sha256": "7c54ad28f319949d69793a52775e49ea8278b1f644c56cb2e55dc25667e3f5bf"
+      "bytes": 14280,
+      "sha256": "4209e140359cf78301dd5f91b6d17643ee0b6975499be4ffa11d49c54ab6979b"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/w01/core/state-operations.mjs",
@@ -2873,14 +2953,19 @@
       "sha256": "51d80ddaa77551363fc75edc17a94ec265e2a1173d3bc5f8a6559c83f95d3183"
     },
     {
+      "path": "sources/card-studio/cardstudio-bundle/lib/work-readiness.js",
+      "bytes": 3931,
+      "sha256": "3fbaa6fe2f9ca3827440627b1f35962ff47a25baa789d3b7a25262c57ac44d8e"
+    },
+    {
       "path": "sources/card-studio/cardstudio-bundle/lib/work-review.js",
-      "bytes": 9399,
-      "sha256": "f68a66d10b9a9333c553eda5f54c7d912ed9d6c0a315763993b87a821896a92f"
+      "bytes": 9725,
+      "sha256": "abc0c72eb09bf5187c25b6200f83815c40bc434242ef6e1c295f8467dc72b9d7"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/workspace-setup.js",
-      "bytes": 6725,
-      "sha256": "5ebe59b516b7f7746e282795135c0380d5508ab918ced8097bc63a3da1918259"
+      "bytes": 6770,
+      "sha256": "38d03328729f71f4705b55d82e41a041e9c527d8442ae8129460324f313d17f4"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/lib/worldbook-gating.js",
@@ -2905,12 +2990,12 @@
     {
       "path": "sources/card-studio/cardstudio-bundle/package.json",
       "bytes": 1807,
-      "sha256": "93477dcf9702c6df708d6127f648389d21c81e1ef2ed32147d74d3d69dfbbcd1"
+      "sha256": "ee88b5fa63fc2b15f96acb37bd4d545090e03e4b5e070f733bed5a8bea986fc1"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/release-source.json",
       "bytes": 227,
-      "sha256": "f86d9edba80595ee8e2fccf37be891c60d54c3cece46d56dc473bfcf34eed01c"
+      "sha256": "a4ce8d241b23a57c743dbc1767fb4d446e5fd7b63a4d5525b906c32c392ff781"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/rollback-recycle.js",
@@ -3074,8 +3159,8 @@
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/skills/scean-native-authoring/SKILL.md",
-      "bytes": 8321,
-      "sha256": "1bdcb51622258b843f52d37ada98cdd18539b7b606d94725664717eff762240e"
+      "bytes": 9822,
+      "sha256": "8cb7af39f527acc2a7a6a093708bf6ed7fad25a5246e4780f7eb84b087c6eabd"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/skills/scean-native-authoring/agents/openai.yaml",
@@ -3203,9 +3288,154 @@
       "sha256": "9c7a1a26493d167dae5630e829762387d9962d66379eb134403a051db3047c5b"
     },
     {
+      "path": "sources/card-studio/tests/readiness-peek-r1.test.js",
+      "bytes": 2428,
+      "sha256": "f9a816534cff272715aa7a31a18adf9a9829f6c3c79cb1d9cd2c9d7ef5ccafaa"
+    },
+    {
+      "path": "sources/card-studio/tests/shelf-owner-redirect.test.js",
+      "bytes": 1750,
+      "sha256": "8055d23deb1819d4d470a89195957b6785a280bcabd35912bd674b490e40f37d"
+    },
+    {
+      "path": "sources/card-studio/tests/structured-tool-arguments.test.js",
+      "bytes": 3364,
+      "sha256": "0f533e988bb1570d06d583529daeac95532dcb236a6d9373279bfbe6907d1520"
+    },
+    {
+      "path": "sources/card-studio/tests/work-preparation.test.js",
+      "bytes": 12701,
+      "sha256": "d38011a0dfcf3e14514901959574da585397e282b4a57976f9692dfea00df39b"
+    },
+    {
+      "path": "sources/card-studio/tests/work-readiness.test.js",
+      "bytes": 2236,
+      "sha256": "ae914df20117e271f0522be0da68e998f42f243bc0e80b43d42c28f298a1266d"
+    },
+    {
       "path": "sources/manifests/scean-package.json",
       "bytes": 1813,
-      "sha256": "47930fe1eb21401a65d0b4669967bfa6c6adda233b9d33cda165629e6b37a7d7"
+      "sha256": "fa34915e9b13b1d976906cc69867553b393d474fd55b28edbcbbc5d96fdfcde3"
+    },
+    {
+      "path": "tests/agent-model-routing.test.mjs",
+      "bytes": 22753,
+      "sha256": "8cff028c996daf9694299191bd0009913b16993dcff948b3a80c81dcdcc96089"
+    },
+    {
+      "path": "tests/architect-settlement-modes.test.mjs",
+      "bytes": 6154,
+      "sha256": "49b32bf45c112421bcc059ad9cea1175666521a6e761de7b0aef008db3c842f6"
+    },
+    {
+      "path": "tests/backstage-view-r3.test.mjs",
+      "bytes": 1054,
+      "sha256": "053afedb29717ee77f231a26bc3cd5656d33945186b36efbf029681e41ab1f1f"
+    },
+    {
+      "path": "tests/chapter-recall.test.mjs",
+      "bytes": 19543,
+      "sha256": "b1257ed7ed23a9effdd95d765cb8785b56cfa096a48ef064d9c08b2b2ad22f35"
+    },
+    {
+      "path": "tests/chapter-settlement-scheduling-r5.test.mjs",
+      "bytes": 13151,
+      "sha256": "2fb5af9d3c1401813294bd40f030f73f4e7e6dedc0095aa42f730a76371e4f2a"
+    },
+    {
+      "path": "tests/chapter-settlement-ui.test.mjs",
+      "bytes": 3869,
+      "sha256": "d171ba37f1fe2e4fd0cc876e1a150d757321827859cd3a538c38fb0928dd6d22"
+    },
+    {
+      "path": "tests/character-cognition-recall.test.mjs",
+      "bytes": 11088,
+      "sha256": "4d34861d41cf364f983b8c44f21dfdf0b669ab0a90da1ae00ad112d2af7abb13"
+    },
+    {
+      "path": "tests/character-workspace.test.mjs",
+      "bytes": 13660,
+      "sha256": "dad68f2f7f2c9979208c331082965370e048f656238deb46f0da7345c34e3574"
+    },
+    {
+      "path": "tests/collaboration-reader.test.mjs",
+      "bytes": 16579,
+      "sha256": "eb73be1a300ec237a6b2967e7e91c91bb80dc23b2381bfd1ef6905db7a37466d"
+    },
+    {
+      "path": "tests/d-engine.test.mjs",
+      "bytes": 14978,
+      "sha256": "c194cc5fd639cbe89d2315c561262ef79a2b44993644183ac2450d5e294072ed"
+    },
+    {
+      "path": "tests/player-notes.test.mjs",
+      "bytes": 2548,
+      "sha256": "5c59b7ed720053eb25651a2b64152dfeaf6ffc1d99f6b9706f18940b5943203d"
+    },
+    {
+      "path": "tests/player-pins.test.mjs",
+      "bytes": 6487,
+      "sha256": "f58b44ce68d85d4527c75fac6f863bb784776ecaa491c5557d6e1201e0e0c985"
+    },
+    {
+      "path": "tests/player-reading.test.mjs",
+      "bytes": 12801,
+      "sha256": "328c2c3245c618116dfdad2fe14280835acbcfb2cbc1cd9dd70a7f40e40988d3"
+    },
+    {
+      "path": "tests/player-view-r3.test.mjs",
+      "bytes": 11195,
+      "sha256": "29e7be87bd22dbc22b251aa88ab2b783d988801f4a3ac814c5bfb3d9335fc84f"
+    },
+    {
+      "path": "tests/plugin-client.test.mjs",
+      "bytes": 4860,
+      "sha256": "7dbedb315babf14b26ea4eb35433238123a94dbb0591934156c0ebb73b2b9f4b"
+    },
+    {
+      "path": "tests/post-body-settlement.test.mjs",
+      "bytes": 36364,
+      "sha256": "bdd3b85f846ca6b36561eb9b27b936cb2c344603a53833fe2d8a8f331e95d4ef"
+    },
+    {
+      "path": "tests/presentation-host.test.mjs",
+      "bytes": 12488,
+      "sha256": "d369400479f2057bf74598a14bdf6768883fcb6f301e84e1e3aaa6f7e1e4503a"
+    },
+    {
+      "path": "tests/redesign-output-envelope.test.mjs",
+      "bytes": 3564,
+      "sha256": "7f8982034ddd4c0cadd83a06b25721a89bb1d28742790df2adcb13dfeadeb51b"
+    },
+    {
+      "path": "tests/required-chapter-settlement-v1.test.mjs",
+      "bytes": 11094,
+      "sha256": "37d3dcbd369f14070e754bb910ce6004653a10252aa06fcbc1d2e80cf5dcea41"
+    },
+    {
+      "path": "tests/single-writer.test.mjs",
+      "bytes": 21213,
+      "sha256": "9dee5495045b364c9e0dd876dc5d33f54c7e94f9bfef78a32c1ebbb84922ae93"
+    },
+    {
+      "path": "tests/stage-next-composer-draft.test.mjs",
+      "bytes": 3572,
+      "sha256": "c603c0ce4a986e0cef9c0a926702a4038357dc01273782f9f5c4b2536e18d3f0"
+    },
+    {
+      "path": "tests/stage-next-draft-transition.test.mjs",
+      "bytes": 1881,
+      "sha256": "c342638d1fcd1f6090ef8e613a99375b7291eb8c7d2bc1fca58b3d686bad7099"
+    },
+    {
+      "path": "tests/stage-next-mobile-sheets.test.mjs",
+      "bytes": 1530,
+      "sha256": "5dec38e203cc3787303cf666146495f29b642d66325d1eb437d53188f54a678f"
+    },
+    {
+      "path": "tests/works-index-r2.test.mjs",
+      "bytes": 2978,
+      "sha256": "adc6526d24f0b6f3eb8e72a190683d8d84e06f0d0bacd990a67fc9dde5a96119"
     },
     {
       "path": "tools/export-clean.py",

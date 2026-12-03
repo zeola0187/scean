@@ -90,10 +90,10 @@ export function playerRecap(run,args={}){
   const narrowed=run.narrative?{...run,narrative:{...run.narrative,chapterSummaries:(run.narrative.chapterSummaries??[]).filter(s=>s.visibility==='public'&&s.perspective==='public_story')}}:run;
   const view=chapterSummaryView(narrowed,id);
   const rows=view.chapters.filter(c=>publicIds.has(c.id)&&c.current&&c.status==='completed');
-  const chapters=rows.map(c=>{
+  const chapters=rows.map(c=>{const pr=chapterPlayerRecap(run,c.startTurn,c.endTurn);
     const record=narrowed.narrative?.chapterSummaries?.find(s=>s.id===c.summaryId);
     const payload=record?validateChapterPayload(record.payload):null;
-    return{id:c.id,order:c.order,title:payload?.title??c.title,startTurn:c.startTurn,endTurn:c.endTurn,summaryAvailable:!!c.summaryId,summaryPreview:payload?.summary.slice(0,320)??null,summaryTruncated:(payload?.summary.length??0)>320,summaryStatus:c.summaryStatus,source:{startCommitId:c.source.startCommitId,endCommitId:c.source.endCommitId}};
+    return{id:c.id,order:c.order,title:payload?.title??c.title,startTurn:c.startTurn,endTurn:c.endTurn,highlights:pr.highlights.slice(0,3),openCount:pr.open.length,summaryAvailable:!!c.summaryId,summaryPreview:payload?.summary.slice(0,320)??null,summaryTruncated:(payload?.summary.length??0)>320,summaryStatus:c.summaryStatus,source:{startCommitId:c.source.startCommitId,endCommitId:c.source.endCommitId}};
   });
   if(id===undefined){
     const start=Math.max(0,...rows.map(c=>c.endTurn)),remaining=(run.turns??[]).slice(start);
@@ -101,5 +101,28 @@ export function playerRecap(run,args={}){
     return{...stamp,kind:'recap',status:chapters.length||unarchived?'ready':'empty',chapters:chapters.slice(cursor,cursor+limit),total:chapters.length,nextCursor:cursor+limit<chapters.length?cursor+limit:null,unarchived};
   }
   const row=rows.find(c=>c.id===id);if(!row)fail('READER_CHAPTER_NOT_FOUND');
-  return{...stamp,kind:'recap',status:row.summary?'ready':'no_summary',chapter:{...chapters.find(c=>c.id===id),summary:row.summary?validateChapterPayload(row.summary):null}};
+  return{...stamp,kind:'recap',status:row.summary?'ready':'no_summary',chapter:{...chapters.find(c=>c.id===id),summary:row.summary?validateChapterPayload(row.summary):null,player:chapterPlayerRecap(run,row.startTurn,row.endTurn)}};
+}
+
+// R6 chapter recap for the reader, built only from what the player already has:
+// their own committed actions and the sanitized player-visible notes of that
+// chapter's turns. No model call; the Director-facing summary is not reused.
+export function chapterPlayerRecap(run,startTurn,endTurn){
+  const turns=(run.turns??[]).slice(startTurn-1,endTurn),notes=[],threads=new Map();
+  for(const t of (run.turns??[]).slice(0,endTurn)){
+    const items=Array.isArray(t.playerView?.items)?t.playerView.items:[];
+    for(const it of items){
+      if(t.turn>=startTurn)notes.push({turn:t.turn,kind:it.kind,text:it.text});
+      if(it.ref&&['promise','task'].includes(it.kind))threads.set(it.ref.category+'\u0000'+it.ref.key,{turn:t.turn,kind:it.kind,text:it.text,ended:it.ref.gone===true});
+      else if(it.ref&&threads.has(it.ref.category+'\u0000'+it.ref.key)&&it.ref.gone)threads.get(it.ref.category+'\u0000'+it.ref.key).ended=true;
+    }
+  }
+  const pick=kinds=>notes.filter(n=>kinds.includes(n.kind));
+  return{
+    choices:turns.map(t=>({turn:t.turn,text:String(t.input??'').replace(/\s+/g,' ').trim().slice(0,140)})).filter(c=>c.text),
+    highlights:pick(['knowledge','relationship','other']).slice(-8),
+    changes:pick(['item','place','condition']).slice(-8),
+    promises:pick(['promise','task']).slice(-8),
+    open:[...threads.values()].filter(x=>!x.ended).slice(-8)
+  };
 }

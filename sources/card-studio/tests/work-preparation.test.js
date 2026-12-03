@@ -31,12 +31,13 @@ async function fixture(t){
  const call=async(action,args={})=>{const value=await loader.call(agent,loader.records.get(agent.id),claim,action,args);assert(value.ok,JSON.stringify(value));return value.value;};
  const created=await call('create',{name:'Synthetic work',description:'A synthetic keeper. '+('Setting sentence. '.repeat(700)),first_mes:'A synthetic opening.'});
  const char=await call('scean_character',{document_id:created.id,expected_revision:created.revision,character:{id:'keeper',name:'Keeper',description:'A synthetic keeper.'},sources:[{kind:'card_field',path:'/data/description'}]});
+ const seeded=await call('character_cognition',{action:'save',document_id:created.id,expected_revision:char.revision,seeds:{version:1,characters:[{characterId:'keeper',identity:'Keeper of the synthetic gate.',selfDescription:'',entries:[]}]}});
  const review=createWorkReview(loader),publications=[];
  const service={startFromStudio:()=>assert.fail('Preparation cannot create a Run'),inspectFromStudio:async()=>({}),auditSavedSnapshot,publishFromStudio:async payload=>{publications.push(structuredClone({...payload,signal:undefined}));return {scriptId:'script-synthetic',scriptHash:'f'.repeat(64),cardId:payload.snapshot.cardId,revision:payload.snapshot.revision,receipt:{status:'committed',requestId:payload.requestId}};},scriptStatusFromStudio:async({requestId})=>({status:publications.some(p=>p.requestId===requestId)?'committed':'not_committed'})};
  const control=createSceanControl(loader,()=>service,review);
- const request={claim,document_id:created.id,expected_revision:char.revision,request_id:'synthetic-publish-request-001'};
- const tool=args=>review.call(agent,loader.records.get(agent.id),{document_id:created.id,expected_revision:char.revision,...args});
- return {root,loader,agents,agent,claim,call,created,revision:char.revision,review,control,request,tool,publications};
+ const request={claim,document_id:created.id,expected_revision:seeded.revision,request_id:'synthetic-publish-request-001'};
+ const tool=args=>review.call(agent,loader.records.get(agent.id),{document_id:created.id,expected_revision:seeded.revision,...args});
+ return {root,loader,agents,agent,claim,call,created,revision:seeded.revision,review,control,request,tool,publications};
 }
 async function cover(f){
  const begin=(await f.tool({action:'begin'})).value,identity={review_id:begin.reviewId,fingerprint:begin.evidenceFingerprint};
@@ -45,7 +46,8 @@ async function cover(f){
  assert(pages>1);return identity;
 }
 test('real saved card + audit + bounded review gates publication; fixture conclusion is not AI quality evidence',async t=>{
- const f=await fixture(t),prepared=await f.control(f.agent,{...f.request,mode:'prepare'});
+ const f=await fixture(t);const untouched=await f.control(f.agent,{...f.request,mode:'inspectPreparation'});assert.equal(untouched.review,undefined);assert.equal(untouched.prepared,false);assert.equal(f.publications.length,0);
+ const prepared=await f.control(f.agent,{...f.request,mode:'prepare'});
  assert.equal(prepared.prepared,false);assert.equal(prepared.review.status,'pending');assert.equal(prepared.checks.audit.limits.modelsInvoked,0);assert.equal(f.publications.length,0);
  await assert.rejects(f.control(f.agent,{...f.request,mode:'publish'}),{code:'SCEAN_REVIEW_PENDING'});
  const begin=(await f.tool({action:'begin'})).value,id={review_id:begin.reviewId,fingerprint:begin.evidenceFingerprint};

@@ -1,3 +1,5 @@
+import {normalizeModelEnvelope} from './model-output-envelope.mjs';
+import {splitPlayerView,sanitizePlayerView,hiddenCorpus} from './player-view.mjs';
 import {WORK_PROJECTION_POLICY,projectWorkConversation,extraRules} from './work-projection.mjs';
 import {stageCapacity,workspaceCapacity} from './context-capacity-diagnostics.mjs';
 import {authorView,createAuthorState,stageAuthorChanges,commitAuthorChanges} from './author-workspace.mjs';
@@ -9,7 +11,7 @@ import {currentScene,makeScene} from './scene-snapshot.mjs';
 import {stageBasis,newStageRecord,recoverStageRecord,stageFailure,stageEvent,stageAllowance} from './turn-resume.mjs';
 import {withInspiration} from './inspiration.mjs';
 import {captureCompass,COMPASS_DIRECTOR_RULE} from './plot-compass.mjs';
-import {postBodySystems,POST_BODY_POLICY,committedTemporalView,postBodyOutputContract,normalizePostBodyProposal,postBodyArgumentRecovery,frozenBodyPins,validateFrozenBody} from './post-body-settlement.mjs';
+import {postBodySystems,POST_BODY_POLICY,committedTemporalView,postBodyOutputContract,normalizePostBodyProposal,parsePostBodyTransport,postBodyArgumentRecovery,frozenBodyPins,validateFrozenBody} from './post-body-settlement.mjs';
 import {initializeWorldRoutine,routineContext,routineMetadataRebase} from './world-routine.mjs';
 import {preparePostTemporalCandidate,postBodyEventCatalog,recordActivityCheckpoint,initializeTemporal,prepareTemporalCandidate,candidateView,projectStoryState,validateTemporalPost,temporalCheckpoint,temporalReceipt,validateTemporalRun,TIME_TOOL,validateTimeConfirmation,timeToolArgumentRecovery,validateTimeRecovery,timeSourceCatalog} from './state-operations.mjs';
 import {assertNoWritableClock} from './story-clock.mjs';
@@ -707,6 +709,8 @@ export class SceanEngine {
           }if(unresolvedToolFailure)throw new SceanError('TOOL_RECOVERY_INCOMPLETE');if(temporal?.endpointPending)throw new SceanError('TIME_CONFIRMATION_ENDPOINT_REQUIRED');if(temporal?.settlementPending)throw new SceanError('NEEDS_TIME_PRECISION');
             brief = text(director.text);
             if(singleWriter&&this.postBody){
+              const normalizeFreshBrief=raw=>{const n=normalizeModelEnvelope('post_body_director',text(raw));if(n.normalization)attempt.stages.at(-1).outputNormalization=n.normalization;return n.raw;};
+              brief=normalizeFreshBrief(brief);
               const handoffInputs={assembly,tools:evidenceTools(),snapshotHash:run.snapshot.hash,turn:run.turns.length+1};
               try{buildWriterHandoff(brief,handoffInputs);}
               catch(error){
@@ -720,7 +724,7 @@ export class SceanEngine {
                 const repair=await call('director',{assembly,...directionField,conversation:clone(conversation),handoffContract:{...structural,repair:{...validation,
                   instruction:'Return exactly one valid JSON object. Use only sceneIntent unless an optional detail is necessary. Keep the assessment concise. Use the supplied schema; never request a tool or invent evidence. The invalid response was discarded.'}}},undefined,directorAllowance,describeLookup);
                 if(repair.toolCalls?.length)throw error;
-                brief=text(repair.text);buildWriterHandoff(brief,handoffInputs);
+                brief=normalizeFreshBrief(repair.text);buildWriterHandoff(brief,handoffInputs);
                 attempt.handoffJsonRepair.status='completed';
               }
             }
@@ -910,7 +914,8 @@ export class SceanEngine {
                       continue;
                     }
                     try{
-                      advice=projectCharacterAdvice(consultation.text,{characterId:actor.id});allowance.check();
+                      const n=normalizeModelEnvelope('character',consultation.text);if(n.normalization)event.outputNormalization=n.normalization;
+                      advice=projectCharacterAdvice(n.raw,{characterId:actor.id});allowance.check();
                       event.validation={status:'passed'};record.consultation.validation='passed';await checkpoint();break;
                     }catch(error){
                       const failure=safeFailure(error,'consult_character');event.validation={status:'failed',...failure};record.consultation.validation='failed';await checkpoint();
@@ -1031,7 +1036,7 @@ export class SceanEngine {
         const frozenBody=freezeWriterBody(body),bodyPins=frozenBodyPins(run,{...(run.author?{authorHead:run.author.head,authorHash:hash([pending,knowledgeUses])}:{}),...(applicableWorldRules.length?{rulesHash:hash(applicableWorldRules)}:{}),input,routeHash:routePin?.hash??null,writingModeHash:writingMode.hash,styleHash:hash(proseStyle)});
         attempt.performance.bodyValidatedAt=Date.now();
          if(this.postBody){if(resumeSource)validateFrozenBody(run,resumeSource.bodyCheckpoint,bodyPins);const lineage=hash([requestId,hash(body),bodyPins]);if(!this.store.settlementDispatches||!this.store.reserveSettlementDispatch)throw new SceanError('SETTLEMENT_LEDGER_REQUIRED');const used=await this.store.settlementDispatches(runId,lineage);if(used<(resumeSource?.bodyCheckpoint.dispatchesUsed??0))throw new SceanError('SETTLEMENT_LEDGER_INVALID');attempt.bodyCheckpoint={...attempt.bodyCheckpoint,...(basis?{stageBasis:basis}:{}),schemaVersion:1,lineage,body,bodyHash:hash(body),...(run.author?{authorChanges:clone(pending),authorKnowledgeUses:clone(knowledgeUses)}:{}),...(applicableWorldRules.length?{applicableWorldRules:clone(applicableWorldRules)}:{}),pins:bodyPins,dispatchesUsed:used,dialogueOutput,dialogueBodyHash,status:'body_frozen'};await checkpoint();attempt.performance.bodyPersistedAt=Date.now();}
-        let proposal,normalizedPost,preparedPost,appliedPost,shadowWork;
+        let proposal,normalizedPost,preparedPost,appliedPost,shadowWork,rawPlayerView;
         if(this.postBody){
           const cp=attempt.bodyCheckpoint,remaining=2-cp.dispatchesUsed;
           const oldBody=resumeSource?.bodyCheckpoint;
@@ -1050,9 +1055,26 @@ export class SceanEngine {
           let postInput=settlementMode==='optimized'?optimizedSettlement(legacyInput,run):legacyInput;
           if (oldBody?.evidence) postInput={...postInput,historicalEvidence:clone(oldBody.evidence)};
           let correction=clone(oldBody?.repair?.correction??null),lockedTime=clone(oldBody?.repair?.lockedTime??null);
+          if(correction)cp.repair=clone(oldBody.repair);
           if(!resumeSource?.preparedPost && remaining>0)postAllowance=createDispatchBudget({signal,timeoutMs:this.model.timeoutMs??180000,limit:remaining,onReserve:async()=>{cp.dispatchesUsed=await this.store.reserveSettlementDispatch(runId,cp.lineage);cp.status='settlement_running';await checkpoint();}});
           for(let pass=correction?1:0;;pass++){
-            try{proposal=resumeSource?.preparedPost?clone(resumeSource.preparedPost.proposal):completePost?parseObject(savedText):parseObject((await call('post_stat',{...postInput,...(correction?{correction}:{} )},undefined,postAllowance)).text);
+            try{
+              proposal=null;rawPlayerView=undefined;
+              if(resumeSource?.preparedPost)proposal=clone(resumeSource.preparedPost.proposal);
+              else{
+                const outputContract=correction&&lockedTime?{...postInput.outputContract,
+                  schema:{...postInput.outputContract.schema,required:postInput.outputContract.schema.required.filter(k=>k!=='time')},
+                  rules:[...postInput.outputContract.rules,'Correction only: omit time. The Host preserves the already validated time. Return the complete non-time settlement fields.']}:postInput.outputContract;
+                const raw=completePost?savedText:(await call('post_stat',{...postInput,outputContract,...(correction?{correction}:{} )},undefined,postAllowance)).text;
+                const decoded=parsePostBodyTransport(raw);proposal=decoded.proposal;
+                if(decoded.syntaxRepair)(attempt.postStatTransportRecovery??=[]).push({pass,kind:decoded.syntaxRepair});
+                if(correction&&lockedTime){
+                  const disposition=!Object.hasOwn(proposal,'time')?'omitted':json(proposal.time)===json(lockedTime)?'echoed':'discarded';
+                  attempt.postStatTimeRecovery={source:'validated_original',modelTime:disposition};
+                  proposal={...proposal,time:clone(lockedTime)};
+                }
+              }
+              {const split=splitPlayerView(proposal);proposal=split.proposal;if(split.playerView!==undefined)rawPlayerView=split.playerView;}
               if(settlementMode==='optimized' && !resumeSource?.preparedPost && proposal?.evidenceQuery!==undefined) {
                  if(pass>0||postInput.historicalEvidence||!postAllowance?.remaining)throw new SceanError('POST_EVIDENCE_LIMIT');
                  const evidence=requestedEvidence(proposal,run);
@@ -1060,7 +1082,6 @@ export class SceanEngine {
                  await checkpoint();continue;
                }
                if(resumeSource?.preparedPost&&(resumeSource.preparedPost.bodyHash!==hash(body)||resumeSource.preparedPost.proposalHash!==hash(proposal)))throw new SceanError('SETTLEMENT_SOURCE_STALE');
-              if(lockedTime&&json(proposal?.time)!==json(lockedTime))throw new SceanError('POST_STATE_REPAIR_INTENT_CHANGED');
               normalizedPost=normalizePostBodyProposal(proposal);
               temporal=preparePostTemporalCandidate(run,{kind:'post_body',bodyHash:hash(body),time:normalizedPost.time,eventChanges:normalizedPost.eventChanges},{requestId,inputHash:hash(input),input,confirmation:timeConfirmation});
               appliedPost=applyStatProposal(normalizedPost.stat,run.state,run.snapshot.characters,body,{publicView:true});
@@ -1070,7 +1091,7 @@ export class SceanEngine {
             }catch(error){
               if(error.category!=='persistence'){delete cp.completePost;completePost=null;}
               const targetCorrection=['BLUEPRINT_EXTENSION_FORBIDDEN','BLUEPRINT_READONLY_WRITE','BLUEPRINT_RESTRICTED_WRITE','BLUEPRINT_VALUE_TYPE','BLUEPRINT_ENUM_VALUE','BLUEPRINT_RANGE_VALUE'].includes(error.code)?{code:error.code,instruction:'Only use the supplied legalTargets. No NPC counterpart field may be invented. Verify all paths and value types; preserve all other valid decisions.'}:null;
-               const recovery=postBodyArgumentRecovery(error)??targetCorrection;if(resumeSource?.preparedPost||pass>=1||!recovery||!postAllowance?.remaining)throw error;if(proposal?.time)try{preparePostTemporalCandidate(run,{kind:'post_body',bodyHash:hash(body),time:proposal.time,eventChanges:[]},{requestId,inputHash:hash(input),input,confirmation:timeConfirmation});lockedTime=clone(proposal.time);}catch{}correction={...recovery,...(lockedTime?{preserveTime:clone(lockedTime)}:{}),previousOutput:clone(proposal??null)};cp.repair={correction:clone(correction),lockedTime:clone(lockedTime)};attempt.postStatRecovery={used:1,limit:1,code:error.code};await checkpoint();}
+               const recovery=postBodyArgumentRecovery(error)??targetCorrection;if(resumeSource?.preparedPost||pass>=1||!recovery||!postAllowance?.remaining)throw error;if(proposal?.time)try{preparePostTemporalCandidate(run,{kind:'post_body',bodyHash:hash(body),time:proposal.time,eventChanges:[]},{requestId,inputHash:hash(input),input,confirmation:timeConfirmation});lockedTime=clone(proposal.time);}catch{}correction={...recovery,...(lockedTime?{preserveTime:clone(lockedTime),timePolicy:"host_locked_omit_on_repair"}:{}),previousOutput:clone(proposal??null)};cp.repair={correction:clone(correction),lockedTime:clone(lockedTime)};attempt.postStatRecovery={used:1,limit:1,code:error.code};await checkpoint();}
           }
           postAllowance?.close();postAllowance=null;
           if(settlementMode==='shadow'){
@@ -1086,6 +1107,7 @@ export class SceanEngine {
               record:row=>this.store.atomic(joinPath(this.store.root,'shadow-settlement',runId,attempt.attemptId+'.json'),row)});
           }
         }else proposal = parseObject((await call('post_stat', { temporal:clone(assembly.temporal),...(applicableWorldRules.length?{applicableWorldRules:clone(applicableWorldRules)}:{}),...(singleWriter?{bodyHash:frozenBody.bodyHash}:{}),outputContract: postStatOutputContract(run.snapshot.characters,temporal?.candidateRef), ...(run.snapshot.stateBlueprint ? { stateBlueprint: publicBlueprint(run.snapshot.stateBlueprint) } : {}), finalBody: body, previousState: clone(assembly.worldState), characters: characterIdentities(run.snapshot) })).text);
+        if(!this.postBody){const split=splitPlayerView(proposal);proposal=split.proposal;if(split.playerView!==undefined)rawPlayerView=split.playerView;}
         attempt.performance.settlementEndAt=Date.now();
          assertWriterBodyHash(body,frozenBody.bodyHash);
         const turn = run.turns.length + 1, commitId = id('commit'), bodyHash = hash(body);
@@ -1093,6 +1115,8 @@ export class SceanEngine {
         let dialoguePresentation;try{if(dialogueBodyHash===bodyHash)dialoguePresentation=makeDialoguePresentation({body,entries:dialogueOutput?.entries,runId,snapshotHash:run.snapshot.hash,commitId,bodyHash,actors:publicSnapshot(run.snapshot).characters});}catch{}
         if(singleWriter)attempt.dialoguePresentation=writerDialogueStatus(dialogueOutput,dialoguePresentation,{bodyChanged:dialogueBodyHash!==bodyHash});
         const { state, memories: proposedMemories, stateChanges, playerHistory: proposedPlayerHistory = [] } = (this.postBody?appliedPost:applyStatProposal(validateTemporalPost(proposal,temporal,body,run.snapshot.stateBlueprint), run.state, run.snapshot.characters, body, { publicView: true }));
+        // Presentation-only player notes: sanitized, never authoritative, never fatal.
+        let playerView=null;try{playerView=rawPlayerView===undefined?null:sanitizePlayerView(rawPlayerView,{characters:run.snapshot.characters,stateAfter:state,hidden:hiddenCorpus(run,{stateAfter:state,memories:proposedMemories}),readText:[...run.turns.slice(-30).map(t=>t.body),body].join('\n')});}catch{playerView=null;}
         const stateProvenance = validateBlueprintStateChanges(run.snapshot.stateBlueprint, this.postBody?normalizedPost.stat.stateChanges:proposal.stateChanges, run.snapshot.characters, { source: { id: commitId, version: run.version + 1 }, publicView: true });
         validateBlueprintState(run.snapshot.stateBlueprint, state, run.snapshot.characters);
         const memories = proposedMemories.map((m, index) => ({ ...m, id: `${commitId}-${index}`, version: 1, source: { runId, turn, commitId, bodyHash, requestId, attemptId: attempt.attemptId, snapshotHash: run.snapshot.hash, cardId: run.snapshot.cardId, revision: run.snapshot.revision, rosterHash: hash(run.snapshot.characters) } }));
@@ -1105,7 +1129,7 @@ export class SceanEngine {
         const activityCheckpoints={...run.worldActivityCheckpoints};
         const activityBefore=recordActivityCheckpoint(activityCheckpoints,temporal.worldActivityBefore),activityAfter=recordActivityCheckpoint(activityCheckpoints,temporal.worldActivityAfter,{compact:!!run.worldRoutine,parentActivity:temporal.worldActivityBefore});
         const next = { ...run, ...(revisedAuthor?{author:revisedAuthor}:{}), worldActivityCheckpoints:activityCheckpoints,storyClock:clone(temporal.clockAfter),worldActivity:clone(temporal.worldActivityAfter),storyRevision:run.storyRevision+1,head: commitId, version: run.version + 1, state, ...(run.snapshot.stateBlueprint ? { stateProvenance: [...(run.stateProvenance ?? []), ...stateProvenance] } : {}), memories: [...run.memories, ...memories], playerHistory: [...(run.playerHistory ?? []), ...playerHistory], updatedAt: now,
-          turns: [...run.turns, { ...(revisedAuthor?{authorChangeHash:revisedAuthor.head}:{}),clockBefore:clone(temporal.clockBefore),clockAfter:clone(temporal.clockAfter),worldActivityBefore:activityBefore,worldActivityAfter:activityAfter,timeResolution:temporalReceipt(temporal),...(timeConfirmation?{timeConfirmation:clone(timeConfirmation)}:{}),turn, requestId, commitId, ...(attempt.inspirationDelivered&&attempt.inspirationPin?.batchId?{inspirationBatchId:attempt.inspirationPin.batchId}:{}),commitVersion: run.version+1, ...(run.snapshot.stateBlueprint ? run.author?{stateProvenanceSpan:{offset:(run.stateProvenance??[]).length,count:stateProvenance.length,hash:hash(stateProvenance)}}:{stateProvenanceBefore:clone(run.stateProvenance??[]),stateProvenanceAfter:[...(run.stateProvenance??[]),...stateProvenance]} : {}), input, body, bodyHash, ...(sceneSnapshot?{sceneSnapshot}:{}), ...(dialoguePresentation?{dialoguePresentation}:{}), stateBefore: clone(run.state), stateAfter: clone(state), memoryIds: memories.map(m => m.id), playerHistoryIds: playerHistory.map(entry => entry.id), attemptId: attempt.attemptId, committedAt: now }],
+          turns: [...run.turns, { ...(revisedAuthor?{authorChangeHash:revisedAuthor.head}:{}),clockBefore:clone(temporal.clockBefore),clockAfter:clone(temporal.clockAfter),worldActivityBefore:activityBefore,worldActivityAfter:activityAfter,timeResolution:temporalReceipt(temporal),...(timeConfirmation?{timeConfirmation:clone(timeConfirmation)}:{}),turn, requestId, commitId, ...(attempt.inspirationDelivered&&attempt.inspirationPin?.batchId?{inspirationBatchId:attempt.inspirationPin.batchId}:{}),commitVersion: run.version+1, ...(run.snapshot.stateBlueprint ? run.author?{stateProvenanceSpan:{offset:(run.stateProvenance??[]).length,count:stateProvenance.length,hash:hash(stateProvenance)}}:{stateProvenanceBefore:clone(run.stateProvenance??[]),stateProvenanceAfter:[...(run.stateProvenance??[]),...stateProvenance]} : {}), input, body, bodyHash, ...(sceneSnapshot?{sceneSnapshot}:{}),...(playerView?{playerView}:{}), ...(dialoguePresentation?{dialoguePresentation}:{}), stateBefore: clone(run.state), stateAfter: clone(state), memoryIds: memories.map(m => m.id), playerHistoryIds: playerHistory.map(entry => entry.id), attemptId: attempt.attemptId, committedAt: now }],
           receipts: { ...run.receipts, [requestId]: { inputHash: hash(input),...(timeConfirmation?{timeConfirmation:clone(timeConfirmation)}:{}), commitId, attemptId: attempt.attemptId, result } } };
         if (next.narrative) { next.narrative = clone(next.narrative); invalidateNarrative(next); }
         validateTemporalRun(next);

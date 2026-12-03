@@ -1,5 +1,11 @@
 # Unreleased
 
+## 1.9.0 (2026-12-03)
+
+- Redesigned player and Studio flows, mobile reading and input fixes, and bounded PostStat recovery.
+- See the Traditional Chinese release notes in docs/RELEASE-1.9.0.zh-TW.md.
+
+
 - Give chapter boundary analysis and chapter summary writing independent 16,000-token output budgets in the shipped Stage profiles. The source-text threshold remains a separate setting.
 - Allow up to 180 seconds per chapter summary generation call; keep the 60-second analysis deadline. Story generation and existing saves are unchanged.
 

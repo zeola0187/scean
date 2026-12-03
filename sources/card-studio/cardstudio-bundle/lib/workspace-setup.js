@@ -54,7 +54,7 @@ export async function prepareWorkspace(config = {}, registry) {
   // Validate each parent before creating children, including in legacy mode.
   for (const name of ['imports','exports','.cardstudio-scean']) await directory(root,name);
   await directory(path.join(root,'.cardstudio-scean'),'documents');
-  if (!explicit) await registry.create(root,'Card Studio SCEAN Test'); // native deduplication; no Session/model call
+  if (!explicit) await registry.create(root,'SCEAN 舞台'); // visible product name (R2); data dir and ids unchanged. Native deduplication; no Session/model call
   return {root,skillsRoot:explicit ? await contained(root,'.cardstudio-scean/skills',{existing:true}) : bundledSkillsRoot,portable:!explicit};
 }
 

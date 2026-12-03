@@ -19,10 +19,13 @@ export function nativeClientFactory(React,sharedHTML,createNativeBridge,createNo
         showNotificationToast?.({...value,placement:'top'});},onTarget:async target=>{notificationTarget=target;reset(target.runId);child.layout.selectPanel('local-scean');}});
       const enableNotifications=()=>{showNotificationToast?.({placement:'top',message:'背景桌面通知預設關閉。請按啟用以要求此裝置的通知權限。',openLabel:'啟用',open:async()=>{const value=await notifications?.enable();showNotificationToast?.({placement:'top',message:value?.backgroundEnabled?'背景桌面通知已開啟；僅限頁面持續執行時。':'背景桌面通知未開啟；保留頁內保存提示。'});for(const panel of panels)panel.port.postMessage({kind:'notification-settings',value});}});return {...notifications?.capabilities(),status:'confirm_in_parent'};};
       const reset=runId=>{selected=runId??null;showNotificationToast?.({clear:true});for(const notify of selections)notify(selected);};
-      const sync=()=>{const next=currentSession();if(next!==sessionId){sessionId=next;notificationTarget=null;reset();notifications?.scopeChanged();}};
+      // R2: a shelf open may arrive before the host finishes switching to the work's own
+      // conversation; keep it briefly and apply it when that conversation becomes current.
+      let pendingOpen=null;
+      const sync=()=>{const next=currentSession();if(next!==sessionId){sessionId=next;notificationTarget=null;const p=pendingOpen;pendingOpen=null;if(p&&p.sessionId===next&&Date.now()-p.at<15000){reset(p.runId);child.layout.selectPanel('local-scean');}else reset();notifications?.scopeChanged();}};
       const unsubscribe=child.sessions.list.subscribe(sync);sync();
       const context=event=>{if(event.detail?.authoringSessionId===sessionId){notificationTarget=null;reset();notifications?.scopeChanged();}};
-      const open=event=>{sync();if(event.detail?.authoringSessionId!==sessionId||!sessionId)return;const runId=event.detail?.runId;reset(typeof runId==='string'&&runId.length<=160?runId:null);child.layout.selectPanel('local-scean');};
+      const open=event=>{sync();const target=event.detail?.authoringSessionId,runId=typeof event.detail?.runId==='string'&&event.detail.runId.length<=160?event.detail.runId:null;if(typeof target!=='string'||!target)return;if(target!==sessionId||!sessionId){pendingOpen={sessionId:target,runId,at:Date.now()};return;}pendingOpen=null;reset(runId);child.layout.selectPanel('local-scean');};
       window.addEventListener('scean:open',open);
       window.addEventListener('scean:context',context);
       const uiKey='scean.stageUi.v1',documents=typeof sharedHTML==='string'?{legacy:sharedHTML,next:null}:sharedHTML;
