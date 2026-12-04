@@ -11,3 +11,39 @@ test('P2C day precision shows current-cut public announcements immediately, hide
   assert.equal(hash(await f.read()),before);assert.equal(f.calls.length,n);
  }finally{await f.host.close();}}
 });
+
+test('day-precision calendar stays visible after story time advances and hides publications from a rolled-back turn',async()=>{
+ const definition={...structuredClone(DEFAULT_STORY_TIME),initial:{dayOrdinal:1,precision:'day'}};
+ const f=await routineFixture({snapshot:{storyTimeDefinition:definition},policy:{forum:false},onCall(a){
+  if(a.stage!=='calendar_plan')return;
+  const {dayStart,dayEnd,unplannedDays}=a.input.window;
+  const dayOrdinal=unplannedDays.find(d=>d>a.input.clock.position.latest.dayOrdinal);
+  const events=dayOrdinal===undefined?[]:[{key:'afternoon-maintenance',label:'Synthetic afternoon maintenance',scope:'public_world',start:{dayOrdinal,minuteOfDay:840},end:{dayOrdinal,minuteOfDay:960},announcement:'public',requiredForScene:false}];
+  return{text:JSON.stringify({schemaVersion:1,kind:a.stage,dayStart,dayEnd,events})};
+ }});
+ try{
+  await f.pulse(1);
+  const read=day=>f.host.worldRoutine.read({runId:f.run.runId,view:'player',kind:'calendar',day},{principal:'test',allowGlobalSettings:true});
+  const original=(await read(2)).entries[0];
+  assert(original);
+  await f.turn({kind:'advance_by',amount:{minutes:15},sourceRefs:['input']},'advance-uncertain-clock');
+  const advanced=await f.read();
+  assert.equal(advanced.storyClock.precision,'range');
+  assert.notDeepEqual(advanced.storyClock,advanced.worldRoutine.publications[0].announcedAt);
+  assert.deepEqual((await read(2)).entries,[original]);
+  assert.equal(calendarView(advanced).length,0);
+  await f.turn({kind:'advance_to',target:{dayOrdinal:2,minuteOfDay:60},sourceRefs:['input']},'advance-into-next-day');
+  await f.pulse(1);
+  const later=await f.read();
+  const publishedLater=later.worldRoutine.publications[1];
+  assert(publishedLater?.events.length);
+  const laterDay=publishedLater.events[0].start.dayOrdinal;
+  assert((await read(laterDay)).entries.some(e=>e.sourceRef.publicationId===publishedLater.id));
+  await f.engine.rollback({runId:f.run.runId,expectedVersion:later.version,expectedHead:later.head,operationId:'undo-second-turn'});
+  const restored=await f.read();
+  assert.equal(restored.head,advanced.head);
+  assert.equal(restored.worldRoutine.publications[1].status,'retired');
+  assert.deepEqual((await read(2)).entries,[original]);
+  assert(!(await read(2)).days.some(d=>d.day===laterDay));
+ }finally{await f.host.close();}
+});

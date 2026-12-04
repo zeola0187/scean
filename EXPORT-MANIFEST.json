@@ -489,8 +489,8 @@
     },
     {
       "path": "core/world-routine.mjs",
-      "bytes": 39842,
-      "sha256": "fc1f42c9847126c9d4c80a149d3f5f02543dc71b7b856c00149dce6baf8ee370"
+      "bytes": 39829,
+      "sha256": "8abd83a98e53b777f8486905215f8da409b0496d93ecb50b37af976b7c6ad5dd"
     },
     {
       "path": "core/worldbook.mjs",
@@ -1254,8 +1254,8 @@
     },
     {
       "path": "packages/scean/core/world-routine.mjs",
-      "bytes": 39842,
-      "sha256": "fc1f42c9847126c9d4c80a149d3f5f02543dc71b7b856c00149dce6baf8ee370"
+      "bytes": 39829,
+      "sha256": "8abd83a98e53b777f8486905215f8da409b0496d93ecb50b37af976b7c6ad5dd"
     },
     {
       "path": "packages/scean/core/worldbook.mjs",
