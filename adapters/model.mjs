@@ -1,3 +1,4 @@
+import {ModelAdmission, retryAfterMs} from './model-admission.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 
 // Provider maximum is a validation ceiling, not a request default or a price limit.
@@ -6,9 +7,9 @@ export const DEFAULT_STAGE_MAX_TOKENS = Object.freeze({ calendar_plan:4096,forum
 export const VERIFIED_PRICING = Object.freeze({ verifiedAt:'2026-10-15', source:'https://api-docs.deepseek.com/quick_start/pricing/', model:'deepseek-flash', servedModel:'DeepSeek-V4.1-Flash', maxOutput:MODEL_OUTPUT_LIMIT, billing:'provider-reported-only; unknown remains null' });
 export function outputLimits({maxTokens,stageMaxTokens={},providerOutputLimit}={}) {
   if(!stageMaxTokens||typeof stageMaxTokens!=='object'||Array.isArray(stageMaxTokens))throw safeError('INVALID_MAX_TOKENS');
-  for(const [stage,value] of Object.entries(stageMaxTokens))if(!Object.hasOwn(DEFAULT_STAGE_MAX_TOKENS,stage)||!Number.isSafeInteger(value)||value<1||providerOutputLimit!==undefined&&value>providerOutputLimit)throw safeError('INVALID_MAX_TOKENS');
+  for(const [stage,value] of Object.entries(stageMaxTokens))if((stage!=='plot_compass'&&!Object.hasOwn(DEFAULT_STAGE_MAX_TOKENS,stage))||!Number.isSafeInteger(value)||value<1||providerOutputLimit!==undefined&&value>providerOutputLimit)throw safeError('INVALID_MAX_TOKENS');
   if(maxTokens!==undefined&&(!Number.isSafeInteger(maxTokens)||maxTokens<1||providerOutputLimit!==undefined&&maxTokens>providerOutputLimit))throw safeError('INVALID_MAX_TOKENS');
-  return stage=>stageMaxTokens[stage]??maxTokens??DEFAULT_STAGE_MAX_TOKENS[stage]??4096;
+  return stage=>stage==='plot_compass'?(stageMaxTokens.plot_compass??stageMaxTokens.ideas??maxTokens??DEFAULT_STAGE_MAX_TOKENS.ideas):(stageMaxTokens[stage]??maxTokens??DEFAULT_STAGE_MAX_TOKENS[stage]??4096);
 }
 export function safeError(code,message=code){return Object.assign(new Error(message),{code,safeMessage:message});}
 /** Host-only, per-consultation dispatch allowance shared by transport and format
@@ -106,26 +107,30 @@ export class DeepSeekModel {
     }
   }
 }
-export function createOpenRouterEmbedding({budget,usageLedger=budget,apiKey=process.env['OpenRouter API Key'],fetchImpl=fetch,caseId='embedding',onTrace=async()=>{}}={}){
+export function createOpenRouterEmbedding({budget,usageLedger=budget,admission=new ModelAdmission(),apiKey=process.env['OpenRouter API Key'],fetchImpl=fetch,caseId='embedding',onTrace=async()=>{}}={}){
   if(!usageLedger||!apiKey)throw safeError('EMBEDDING_CONFIGURATION_MISSING');
   return async(texts,{signal,kind='document',context={}}={})=>{
     if(signal?.aborted)throw safeError('ABORTED_BEFORE_REQUEST');
     if(!Array.isArray(texts)||!texts.length||texts.length>16||texts.some(t=>typeof t!=='string'))throw safeError('INVALID_EMBEDDING_BATCH');
     const input=kind==='query'?texts.map(t=>'Instruct: Given the current roleplay scene, retrieve relevant past events, current states, places, objects and habits.\nQuery: '+t):texts;
     const body={model:'qwen/qwen3-embedding-8b',input,encoding_format:'float',provider:{only:['nebius'],allow_fallbacks:false}};
-    const id=await usageLedger.reserve({kind:'embedding',caseId,requestId:randomUUID(),meta:{provider:'openrouter/nebius',model:body.model,inputBytes:Buffer.byteLength(JSON.stringify(body),'utf8'),...safeContext(context)}});
-    let response,data,status='failed',failure;
-    try{
-      response=await fetchImpl('https://openrouter.ai/api/v1/embeddings',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${apiKey}`},body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(60000)]):AbortSignal.timeout(60000)});
-      if(!response.ok)throw safeError('EMBEDDING_HTTP_'+response.status,'Embedding provider returned HTTP '+response.status+'.');
-      data=await response.json();const rows=[...(data.data??[])].sort((a,b)=>a.index-b.index);
-      if(rows.length!==texts.length||rows.some((r,i)=>r.index!==i||!Array.isArray(r.embedding)||!r.embedding.length||r.embedding.some(x=>!Number.isFinite(x)))||rows.some(r=>r.embedding.length!==rows[0].embedding.length))throw safeError('INVALID_EMBEDDING_RESPONSE');
-      status='completed';return rows.map(r=>r.embedding);
-    }catch(error){failure=safeFailure(error,signal);throw failure;}
-    finally{
-      const usage=safeUsage(data?.usage),actualCostUsd=reportedCost(data?.usage);
-      await usageLedger.settle(id,{actualCostUsd,usage,status});
-      await onTrace({reservationId:id,caseId,...safeContext(context),kind:'embedding',model:body.model,provider:'nebius',httpStatus:response?.status??null,status,failureCode:failure?.code??null,count:texts.length,usage,billedCostUsd:actualCostUsd,requestHash:sha(body)});
-    }
+    const scope=signal?AbortSignal.any([signal,AbortSignal.timeout(60000)]):AbortSignal.timeout(60000);
+    return admission.run({provider:'openrouter',model:body.model,stage:'embedding'},scope,async()=>{
+      const id=await usageLedger.reserve({kind:'embedding',caseId,requestId:randomUUID(),meta:{provider:'openrouter/nebius',model:body.model,inputBytes:Buffer.byteLength(JSON.stringify(body),'utf8'),...safeContext(context)}},{signal:scope});
+      let response,data,status='failed',failure;
+      try{
+        scope.throwIfAborted();
+        response=await fetchImpl('https://openrouter.ai/api/v1/embeddings',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${apiKey}`},body:JSON.stringify(body),signal:scope});
+        if(!response.ok)throw Object.assign(safeError('EMBEDDING_HTTP_'+response.status),{providerRetryAfterMs:retryAfterMs(response.headers?.get?.('retry-after'))});
+        data=await response.json();const rows=[...(data.data??[])].sort((a,b)=>a.index-b.index);
+        if(rows.length!==texts.length||rows.some((r,i)=>r.index!==i||!Array.isArray(r.embedding)||!r.embedding.length||r.embedding.some(x=>!Number.isFinite(x)))||rows.some(r=>r.embedding.length!==rows[0].embedding.length))throw safeError('INVALID_EMBEDDING_RESPONSE');
+        status='completed';return rows.map(r=>r.embedding);
+      }catch(error){failure=safeFailure(error,scope);if(signal?.aborted)status='cancelled';throw failure;}
+      finally{
+        const usage=safeUsage(data?.usage),actualCostUsd=reportedCost(data?.usage);
+        await usageLedger.settle(id,{actualCostUsd,usage,status});
+        await onTrace({reservationId:id,caseId,...safeContext(context),kind:'embedding',model:body.model,provider:'nebius',httpStatus:response?.status??null,status,failureCode:failure?.code??null,count:texts.length,usage,billedCostUsd:actualCostUsd,requestHash:sha(body)});
+      }
+    });
   };
 }

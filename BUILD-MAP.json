@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "scope": "canonical current inputs; historical overlays excluded",
+  "scope": "SCEAN 2.0.0 complete canonical runtime build",
   "runtime": [
     {
       "path": "packages/scean/COPYRIGHT",
@@ -37,6 +37,10 @@
     {
       "path": "packages/scean/adapters/chapter-providers.mjs",
       "source": "adapters/chapter-providers.mjs"
+    },
+    {
+      "path": "packages/scean/adapters/model-admission.mjs",
+      "source": "adapters/model-admission.mjs"
     },
     {
       "path": "packages/scean/adapters/model.mjs",
@@ -107,6 +111,10 @@
       "source": "core/chapter-batches.mjs"
     },
     {
+      "path": "packages/scean/core/chapter-map-checkpoint.mjs",
+      "source": "core/chapter-map-checkpoint.mjs"
+    },
+    {
       "path": "packages/scean/core/chapter-recall.mjs",
       "source": "core/chapter-recall.mjs"
     },
@@ -121,6 +129,10 @@
     {
       "path": "packages/scean/core/chapter-target.mjs",
       "source": "core/chapter-target.mjs"
+    },
+    {
+      "path": "packages/scean/core/chapter-workers.mjs",
+      "source": "core/chapter-workers.mjs"
     },
     {
       "path": "packages/scean/core/character-advice.mjs",
@@ -339,6 +351,10 @@
       "source": "core/turn-resume.mjs"
     },
     {
+      "path": "packages/scean/core/work-output-contract.mjs",
+      "source": "core/work-output-contract.mjs"
+    },
+    {
       "path": "packages/scean/core/work-projection.mjs",
       "source": "core/work-projection.mjs"
     },
@@ -501,6 +517,10 @@
     {
       "path": "packages/scean/plugin/cordis.patch.yml",
       "source": "plugin/cordis.patch.yml"
+    },
+    {
+      "path": "packages/scean/plugin/forum-medium-override.mjs",
+      "source": "plugin/forum-medium-override.mjs"
     },
     {
       "path": "packages/scean/plugin/host.mjs",

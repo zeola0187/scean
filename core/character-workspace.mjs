@@ -203,13 +203,30 @@ function segmentTurns(turns,buildInput,limit){
  if(batch.length)batches.push(batch);
  return batches;
 }
+const rememberStatuses=['complete','no_change'];
+const workObject=(properties,required=Object.keys(properties))=>({type:'object',additionalProperties:false,properties,required});
+const workString=maxLength=>({type:'string',minLength:1,maxLength});
+export function characterRememberWorkSchema(limits){
+ const perBatch=limits?.entriesMax, entryChars=limits?.entryChars, selfChars=limits?.selfDescriptionChars;
+ if(![perBatch,entryChars,selfChars].every(n=>Number.isSafeInteger(n)&&n>0))return null;
+ // Host owns provenance. A legacy response may echo that exact source but
+ // the generation contract never asks for a source emitted by the model.
+ const entries={type:'array',maxItems:perBatch,items:workObject({kind:{type:'string',enum:[...kinds]},text:workString(entryChars)})};
+ const selfDescription={anyOf:[workString(selfChars),{type:'null'}]};
+ return workObject({status:{type:'string',enum:[...rememberStatuses]},entries,selfDescription});
+}
+export function characterCompactionWorkSchema(candidates){
+ if(!Array.isArray(candidates)||!candidates.every(row=>typeof row?.id==='string'))return null;
+ const ids=[...new Set(candidates.map(row=>row.id))];
+ return workObject({activeIds:{type:'array',maxItems:ids.length,uniqueItems:true,items:{type:'string',...(ids.length?{enum:ids}:{})}}});
+}
 function rememberValue(r,limits,chapter){
  const raw=parseObject(r?.text??r);
  // A completed entry batch can decline to edit self by omitting that value.
  // no_change remains an explicit completed decision with an empty list and null.
  const p=raw.status==='complete'&&fields(raw,['status','entries'])&&Array.isArray(raw.entries)&&raw.entries.length>0
    ?{...raw,selfDescription:null}:raw;
- if(!fields(p,['status','entries','selfDescription'])||!['complete','no_change'].includes(p.status)||!Array.isArray(p.entries)||
+ if(!fields(p,['status','entries','selfDescription'])||!rememberStatuses.includes(p.status)||!Array.isArray(p.entries)||
  p.entries.length>limits.perBatchEntries||p.entries.some(e=>{
   // Some providers echo the exact source locator. Verify it and discard it;
   // only committed Host evidence can establish a source.
@@ -226,7 +243,7 @@ function revisionId(workspace,body){return hash({runId:workspace.runId,character
 const countChars=rows=>rows.reduce((sum,e)=>sum+e.text.length,0);
 /** Build but never publish a revision. Store/Host owns dispatch claims, durable
  * completed draft, and all-character + global summary publication. */
-export async function maintainChapterCognition({run,chapter,turns,characterId,model,signal,dispatchHook,limits,routePin,workOperationId}){
+export async function maintainChapterCognition({run,chapter,turns,characterId,model,signal,dispatchHook,limits,routePin,workOperationId,serializeRoutePin=fn=>fn()}){
  checkAbort(signal);
  if(typeof model?.generate!=='function')fail('CHARACTER_WORK_MODEL_UNAVAILABLE');
  const actor=ownerCharacterContext(actorFor(run,characterId),{characterId}),source=asSource(run,chapter,turns);
@@ -238,7 +255,7 @@ export async function maintainChapterCognition({run,chapter,turns,characterId,mo
  const spec=normalizedLimits(limits), chapterContext=loc(source),before=characterWorkspaceFor(run,characterId,spec);
  const parent=head?.id??null, operationId='cws-job-'+hash([run.runId,characterId,source,parent]).slice(0,40);
  const modelRequestId=workOperationId??operationId;safeId(modelRequestId);
- const frozenRoute=routePin??(workOperationId&&typeof model.captureRoutes==='function'?await model.captureRoutes({run,requestId:modelRequestId,kind:'chapter',requiredStage:'character',inputHash:source.sourceHash,signal}):null);
+ const frozenRoute=routePin??(workOperationId&&typeof model.captureRoutes==='function'?await serializeRoutePin(()=>model.captureRoutes({run,requestId:modelRequestId,kind:'chapter',requiredStage:'character',inputHash:source.sourceHash,signal})):null);
  if(frozenRoute&&!frozenRoute.routes?.character)fail('CHARACTER_WORK_MODEL_UNAVAILABLE');
  const context={runId:run.runId,requestId:modelRequestId,operationId:modelRequestId,characterWorkKind:'remember',
   ...(frozenRoute?{routePin:frozenRoute}:{}),...(run.modelSelection?{modelSelection:clone(run.modelSelection)}:{}),
@@ -246,7 +263,11 @@ export async function maintainChapterCognition({run,chapter,turns,characterId,mo
  const described=model.describe?await model.describe({stage:'character',context,signal}):null;
  const caps=described?.capabilities??described??{};
  const estimateOutput=Number.isSafeInteger(caps.outputLimit)&&caps.outputLimit>0?caps.outputLimit:8_192;
- const maxInput=Number.isSafeInteger(caps.contextWindow)&&caps.contextWindow>0?Math.min(spec.batchTokens,caps.contextWindow-estimateOutput-2048):spec.batchTokens;
+ const routeInput=Number.isSafeInteger(caps.contextWindow)&&caps.contextWindow>0?caps.contextWindow-estimateOutput-2048:null;
+ // Known routes own the Remember input capacity. Keep the old fallback when the route
+ // does not expose a window, and do not change the separate Compaction policy.
+ const maxInput=routeInput??spec.batchTokens;
+ const compactionMaxInput=Math.min(spec.batchTokens,maxInput);
  if(maxInput<1)fail('CHARACTER_CHAPTER_BASE_CAPACITY');
  const bg=backgroundAt(run,characterId,source);
  let self=before.selfDescription, anyChange=false;
@@ -259,12 +280,15 @@ export async function maintainChapterCognition({run,chapter,turns,characterId,mo
  // Reserve maximum possible new self-description for later chunks without
  // truncating the actual current draft or silently lowering any source bound.
  const canonicalTurns=run.turns.slice(source.startTurn-1,source.endTurn);
- const projected=segmentTurns(canonicalTurns,segments=>workInput(segments,true),maxSegments);
+ const whole=canonicalTurns.map(t=>({turn:t.turn,commitId:t.commitId,offset:0,body:t.body}));
+ // A one-shot read has no later batch whose updated self-description needs room.
+ const projected=routeInput!==null&&estimateContextTokens(workInput(whole))<=maxSegments
+  ?[whole]:segmentTurns(canonicalTurns,segments=>workInput(segments,true),maxSegments);
  if(!projected.length||projected.length>spec.maxBatches)fail('CHARACTER_CHAPTER_SOURCE_CAPACITY');
  const cachedByRoleKind=new Map();
  async function stage(kind,system,input,part){
   checkAbort(signal);
-  if(estimateContextTokens(input)+estimateContextTokens(system)>maxInput)fail('CHARACTER_CHAPTER_STAGE_CAPACITY');
+  if(estimateContextTokens(input)+estimateContextTokens(system)>(kind==='compaction'?compactionMaxInput:maxInput))fail('CHARACTER_CHAPTER_STAGE_CAPACITY');
   const roleContext=kind==='remember'&&part===1?context:{...context,characterWorkKind:kind};
   const stageMeta={jobKind:kind,characterId,stage:'character',sourceHash:source.sourceHash,part,total:kind==='remember'?projected.length:part};
   const invoke=()=>model.generate({stage:'character',system,input,signal,context:roleContext});

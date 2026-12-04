@@ -1,5 +1,6 @@
 // Public player DTOs. All dates, cutoffs and event statuses are Host projections.
 import {clone,hash,SceanError} from '../core/contracts.mjs';
+import {effectiveForumRun} from './forum-medium-override.mjs';
 import {calendarDate,readStoryClock,storyClockLabel,storyTimeDefinition,dayMinutes,tick} from '../core/story-clock.mjs';
 import {calendarView,forumReader,routineStatus,routineCut,calendarPlanningStatus} from '../core/world-routine.mjs';
 const fail=()=>{throw new SceanError('ROUTINE_QUERY_INVALID');};
@@ -9,11 +10,11 @@ export function publicRoutineRead(run,{kind,windowStart,day,eventOffset=0,thread
  const d=storyTimeDefinition(run.snapshot.storyTimeDefinition),clock=readStoryClock(run),today=clock.position.earliest.dayOrdinal;
  const pointLabel=p=>`${calendarDate(p.dayOrdinal,d).label} ${String(Math.floor(p.minuteOfDay/d.minutesPerHour)).padStart(2,'0')}:${String(p.minuteOfDay%d.minutesPerHour).padStart(2,'0')}`;
  const positionLabel=p=>tick(p.earliest,d)===tick(p.latest,d)?pointLabel(p.earliest):`${pointLabel(p.earliest)} ～ ${pointLabel(p.latest)}`;
- const status=run.worldRoutine?routineStatus(run):{status:'not_enabled'};
+ const effective=effectiveForumRun(run,today),status=run.worldRoutine?routineStatus(effective):{status:'not_enabled'};
  // Reader never exposes private job metadata, even if a Diary task exists.
- const medium=run.worldRoutine?.policy.medium,binding=medium?.availability,cut=run.worldRoutine?routineCut(run,today):null;
+ const medium=effective.worldRoutine?.policy.medium,binding=medium?.availability,cut=run.worldRoutine?routineCut(run,today):null;
  const forumState=!run.worldRoutine?.policy.forum?'not_enabled':!medium?'medium_unconfigured':binding&&hash(cut.publicState.world[binding.category]?.[binding.key]??null)!==hash(binding.equals)?'medium_unavailable':!run.worldRoutine.policy.authorIds.length?'no_eligible_author':'available';
- const publicStatus={enabled:!!run.worldRoutine,forumState,medium:run.worldRoutine?.policy.medium?.label??run.worldRoutine?.policy.medium?.name??null,forumDays:status.forumDays??null,jobs:(status.jobs??[]).filter(j=>j.kind!=='diary'&&j.day===today).slice(-14).map(j=>({kind:j.kind,status:j.status,day:j.day,error:j.error}))};
+ const publicStatus={enabled:!!run.worldRoutine,forumState,medium:medium?.label??medium?.name??null,forumDays:status.forumDays??null,jobs:(status.jobs??[]).filter(j=>j.kind!=='diary'&&j.day===today).slice(-14).map(j=>({kind:j.kind,status:j.status,day:j.day,error:j.error}))};
  const authors=(run.snapshot.characters??[]).map(a=>({id:a.id,name:a.name}));
  const common={...base,clock,clockLabel:storyClockLabel(run),authors,publicStatus};
  if(kind==='calendar'){

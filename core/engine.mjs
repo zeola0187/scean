@@ -450,7 +450,7 @@ export class SceanEngine {
         if(saved && saved.inputDigest!==inputDigest)throw new SceanError('STAGE_SOURCE_STALE');
         if(saved?.output){
           const original=await stageEvent(this.store,attempt,saved);
-          if(stage==='writer' && original.prompt.input.optionalInspirationReference && attempt.inspirationPin?.batchId)attempt.inspirationDelivered=true;
+          if(['director','writer','prose'].includes(stage) && original.prompt.input.optionalInspirationReference && attempt.inspirationPin?.batchId)attempt.inspirationDelivered=true;
           const result={text:original.result.text,...(original.result.toolCalls?{toolCalls:clone(original.result.toolCalls)}:{})};
           attempt.stages.push({stage,status:'reused',sourceAttemptId:saved.attempt,sourceStageIndex:saved.index,
             ...(original.access?{access:clone(original.access)}:{}),...(stage==='character'?{prompt:clone(original.prompt)}:{})});
@@ -485,7 +485,7 @@ export class SceanEngine {
           if(tools)event.toolDefinitions=clone(tools);
           event.workProjection={policy:WORK_PROJECTION_POLICY,inputHash:hash(payload),dispatchHash:hash([event.prompt,tools??null]),rawConversationHash:rawConversation?hash(rawConversation):null,replacements:work.replacements};
           event.capacity=stageCapacity(stage,payload,event.contextBudget,{chapterRecall:attempt.assemblyDiagnostics?.chapterRecall,rawConversation});
-          if((stage==='writer'||stage==='prose')&&payload.optionalInspirationReference&&attempt.inspirationPin?.batchId)attempt.inspirationDelivered=true;
+          if(['director','writer','prose'].includes(stage)&&payload.optionalInspirationReference&&attempt.inspirationPin?.batchId)attempt.inspirationDelivered=true;
           modelContext.capacityBudget = { contextWindow: budgeted.diagnostics.contextWindow, outputReserve: budgeted.diagnostics.outputReserve, includedEstimate: budgeted.diagnostics.includedEstimate, overheadReserve: budgeted.diagnostics.overheadReserve, toolReserve: budgeted.diagnostics.toolReserve };
           if (attempt.assemblyDiagnostics?.worldbook) {
             const entries = payload.assembly?.sources?.worldbook?.entries ?? payload.context?.sources?.worldbook?.entries ?? payload.worldbook?.entries ?? [];
@@ -619,7 +619,7 @@ export class SceanEngine {
         const candidateDerived=()=>projectDerivedFacts(clockDependentFacts?{...run,storyClock:temporal?.clockAfter??run.storyClock,worldActivity:temporal?.worldActivityAfter??run.worldActivity}:run,{writerOnly:true,...(clockDependentFacts?{temporalCandidate:temporal?.candidateRef}:{})});
         const derived=candidateDerived();
         if(derived)attempt.assemblyDiagnostics.derivedFacts={config:clone(derived.config),canonical:clone(derived.canonical),providedFactIds:derived.facts.map(f=>f.id),stageUse:[]};
-        const priorRoutine=run.worldRoutine?(await this.store.readAttempts(runId)).find(a=>a.requestId===requestId&&a.assembly?.worldRoutine)?.assembly.worldRoutine:null;
+        const priorRoutine=run.worldRoutine?allPriorAttempts.find(a=>a.requestId===requestId&&a.assembly?.worldRoutine)?.assembly.worldRoutine:null;
         const routineArtifactIds=priorRoutine?priorRoutine.forum.map(a=>a.id):undefined;
         let assembly = {
           playerInput: input,
@@ -697,13 +697,30 @@ export class SceanEngine {
           }
           attempt.directorComplete=true;attempt.tools=clone(source.tools);attempt.writerHandoff=savedHandoff;
         }
+        // Checkpoints begun before the upgrade retain the exact old Writer packet.
+        // New turns capture once, before Director, and never send the raw reference to Writer.
+        const legacyInspiration=!!stageSource&&cp?.inspirationRecipient!=='director';
+        const originalInspiration=resumeSource??stageSource;
+        if(originalInspiration?.inspirationPin){
+          attempt.inspirationPin=clone(originalInspiration.inspirationPin);
+          attempt.inspirationDelivered=originalInspiration.inspirationDelivered===true;
+        }
+        let directorInspiration=null;
+        if(!resumeSource&&!savedHandoff&&!legacyInspiration&&this.inspiration){
+          if(cp)cp.inspirationRecipient='director';
+          directorInspiration=cp&&Object.hasOwn(cp,'inspiration')?clone(cp.inspiration):
+            await this.inspiration.capture({run,requestId,input,priorAttempts}).catch(()=>null);
+          if(cp)cp.inspiration=clone(directorInspiration??null);
+          if(directorInspiration)attempt.inspirationPin=clone(directorInspiration);
+          if(cp||directorInspiration)await checkpoint();
+        }
         if(!resumeSource&&!savedHandoff)for (let round = 0; round < 5; round++) {
           const evidence=singleWriter?publicToolEvidence(evidenceTools(),{snapshotHash:run.snapshot.hash,turn:run.turns.length+1}):null;
           const correcting=correctionPending;correctionPending=false;
           directorAllowance??=createDirectorDispatchBudget({signal,timeoutMs:this.model.timeoutMs??180000,onReserve:async()=>{attempt.directorDispatches=(attempt.directorDispatches??0)+1;await checkpoint();}});
           resumeDirectorRound?.();resumeDirectorRound=null;
           callKey='director:'+round;callGroup='director';callLimit=10;
-          const director = await call('director', { assembly, ...directionField, conversation: clone(conversation),...(singleWriter?{handoffContract:writerHandoffContract(assembly,evidence)}:{}) }, directorTools,directorAllowance,describeLookup);
+          const director = await call('director', withInspiration({ assembly, ...directionField, conversation: clone(conversation),...(singleWriter?{handoffContract:writerHandoffContract(assembly,evidence)}:{}) },directorInspiration), directorTools,directorAllowance,describeLookup);
           if (!director.toolCalls?.length) {if(run.author&&blockedByDirector(director.text)){
             activeStage='director';throw new SceanError('ARCHITECT_CONTEXT_REQUIRED');
           }if(unresolvedToolFailure)throw new SceanError('TOOL_RECOVERY_INCOMPLETE');if(temporal?.endpointPending)throw new SceanError('TIME_CONFIRMATION_ENDPOINT_REQUIRED');if(temporal?.settlementPending)throw new SceanError('NEEDS_TIME_PRECISION');
@@ -721,8 +738,8 @@ export class SceanEngine {
                 const validation={code:error.code,reason:error.validation.reason};
                 attempt.handoffJsonRepair={used:1,validation,status:'pending'};
                 callKey='director:5';callGroup='director';callLimit=10;
-                const repair=await call('director',{assembly,...directionField,conversation:clone(conversation),handoffContract:{...structural,repair:{...validation,
-                  instruction:'Return exactly one valid JSON object. Use only sceneIntent unless an optional detail is necessary. Keep the assessment concise. Use the supplied schema; never request a tool or invent evidence. The invalid response was discarded.'}}},undefined,directorAllowance,describeLookup);
+                const repair=await call('director',withInspiration({assembly,...directionField,conversation:clone(conversation),handoffContract:{...structural,repair:{...validation,
+                  instruction:'Return exactly one valid JSON object. Use only sceneIntent unless an optional detail is necessary. Keep the assessment concise. Use the supplied schema; never request a tool or invent evidence. The invalid response was discarded.'}}},directorInspiration),undefined,directorAllowance,describeLookup);
                 if(repair.toolCalls?.length)throw error;
                 brief=normalizeFreshBrief(repair.text);buildWriterHandoff(brief,handoffInputs);
                 attempt.handoffJsonRepair.status='completed';
@@ -970,15 +987,6 @@ export class SceanEngine {
         if(run.author){attempt.authorChanges=clone(pending);attempt.authorKnowledgeUses=clone(knowledgeUses);}
         let applicableWorldRules=clone(resumeSource?.bodyCheckpoint?.applicableWorldRules??[]);
         const renderAssembly=run.author||worldbookLookup?{...assembly,sources:{...assembly.sources,worldbook:recipientBook('writer')}}:assembly;
-        const captureInspiration=async()=>{
-          if(cp && Object.hasOwn(cp,'inspiration')){if(cp.inspiration)attempt.inspirationPin=clone(cp.inspiration);return clone(cp.inspiration);}
-          if(!this.inspiration)return null;
-          const pin=await this.inspiration.capture({run,requestId,input,priorAttempts}).catch(()=>null);
-          if(cp)cp.inspiration=clone(pin??null);
-          if(pin){attempt.inspirationPin=clone(pin);await checkpoint();}
-          return pin;
-        };
-        if(resumeSource?.inspirationPin){attempt.inspirationPin=clone(resumeSource.inspirationPin);attempt.inspirationDelivered=resumeSource.inspirationDelivered===true;}
         if(!resumeSource){
         if(singleWriter){
           activeStage='writer_handoff';
@@ -988,7 +996,7 @@ export class SceanEngine {
           applicableWorldRules=extraRules(worldbookLookup?.settlementRules(used)??[],booksFor('post_stat').entries);
             if(cp && !cp.handoff)cp.handoff={attempt:attempt.attemptId,hash:hash(handoff),toolsHash:hash(attempt.tools),...(run.author?{authorHash:hash([pending,knowledgeUses])}:{})};
             await checkpoint();
-          const writerInput=withInspiration({ ...prepareSingleWriterInput({assembly:renderAssembly,handoff,preset:projectPlayerPreset(stripWorldbookContainers(publicSources(run.snapshot.preset)),identity?.name),proseStyle}), ...(revision?{revision:clone(revision)}:{}) },await captureInspiration());
+          const writerInput=withInspiration({ ...prepareSingleWriterInput({assembly:renderAssembly,handoff,preset:projectPlayerPreset(stripWorldbookContainers(publicSources(run.snapshot.preset)),identity?.name),proseStyle}), ...(revision?{revision:clone(revision)}:{}) },legacyInspiration?cp.inspiration:null,{legacy:legacyInspiration});
           callKey='writer';callGroup=callKey;callLimit=2;
             if(!cp?.calls.writer?.output)await preflight('writer',writerInput);
           const writerRaw=(await call('writer',writerInput)).text;
@@ -1012,7 +1020,7 @@ export class SceanEngine {
           applicableWorldRules=extraRules(rules,booksFor('post_stat').entries);
           if(rules.length)renderAssembly.sources={...renderAssembly.sources,worldbook:{...renderAssembly.sources.worldbook,entries:[...renderAssembly.sources.worldbook.entries,...extraRules(rules,renderAssembly.sources.worldbook.entries)]}};
           const draft = text((await call('draft', { context: renderAssembly, directorBrief: brief, ...(revision?{revision:clone(revision)}:{}) })).text);
-          body = text((await call('prose', withInspiration({ temporal:clone(assembly.temporal),draft, playerInput: input, preset: projectPlayerPreset(stripWorldbookContainers(publicSources(run.snapshot.preset)),identity?.name), characterIdentities: characterIdentities(run.snapshot), ...(proseStyle.text!==null?{proseStyle:clone(proseStyle)}:{}) },await captureInspiration()))).text);
+          body = text((await call('prose', { temporal:clone(assembly.temporal),draft, playerInput: input, preset: projectPlayerPreset(stripWorldbookContainers(publicSources(run.snapshot.preset)),identity?.name), characterIdentities: characterIdentities(run.snapshot), ...(proseStyle.text!==null?{proseStyle:clone(proseStyle)}:{}) })).text);
         }
         body=text(resolvePlayerText(body,identity?.name));
         attempt.banList = { entries: clone(run.banList), passes: [] };

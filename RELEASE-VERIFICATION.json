@@ -1,12 +1,12 @@
 {
-  "version": "1.9.0",
+  "version": "2.0.0",
   "windowsDsh": "0.2.2-rc.5",
   "targetedOffline": {
-    "passed": 163,
+    "passed": 52,
     "failed": 0
   },
   "legacyReaderFixture": "not included",
-  "runtimeFiles": 307,
+  "runtimeFiles": 312,
   "modelCalls": 0,
   "physicalPhoneGameplayTested": false
 }

@@ -1,6 +1,7 @@
 // Bounded chapter-summary map/reduce. This module owns no Run, State, Memory,
 // checkpoint or receipt writes; the existing chapter transaction owns publish.
 import {SceanError,clone,hash,json,checkAbort} from './contracts.mjs';
+import {chapterWorkers} from './chapter-workers.mjs';
 import {budgetStage} from './context-budget.mjs';
 import {MAX_CHAPTER_TURNS} from './chapter-target.mjs';
 
@@ -122,7 +123,7 @@ async function abortableCall(call,args,signal){
 
 /** call uses chapter_summary throughout and returns existing {value,trace}, or
  * a plain payload. Only the returned final payload is eligible for publishing. */
-export async function executeChapterBatches(plan,{call,validatePayload,assertCurrent,onProgress,signal}={}){
+export async function executeChapterBatches(plan,{call,validatePayload,assertCurrent,onProgress,signal,concurrency=1}={}){
  validatePlan(plan);if(typeof call!=='function'||typeof validatePayload!=='function')fail('CHAPTER_BATCH_CALLBACK_REQUIRED');
  let completed=0;const usages=[];
  const dispatch=async(input,phase,index)=>{
@@ -131,11 +132,11 @@ export async function executeChapterBatches(plan,{call,validatePayload,assertCur
   const result=await abortableCall(call,{stage:'chapter_summary',phase,index,total:plan.totalCalls,input:clone(input),source:clone(plan.source),signal},signal);
   await current(assertCurrent,plan.source,signal);const payload=await validatePayload(result?.value??result);checkAbort(signal);
   if(phase==='map'&&json(payload).length>plan.mapOutputChars)fail('CHAPTER_BATCH_OUTPUT_LIMIT');
-  completed++;usages.push(usageOf(result));await onProgress?.({phase,index,mapBatches:plan.maps.length,totalCalls:plan.totalCalls,completedCalls:completed,sourceHash:plan.source.sourceHash,usage:usageOf(result)});return clone(payload);
+  if(phase==='map')await result?.checkpoint?.(payload);
+  completed++;usages[index-1]=usageOf(result);await onProgress?.({phase,index,mapBatches:plan.maps.length,totalCalls:plan.totalCalls,completedCalls:completed,sourceHash:plan.source.sourceHash,usage:usageOf(result)});return clone(payload);
  };
  if(plan.mode==='single'){const payload=await dispatch(plan.single.input,'single',1);return{payload,diagnostics:{mode:'single',mapBatches:0,totalCalls:1,completedCalls:completed,sourceBytes:plan.sourceBytes,sourceHash:plan.source.sourceHash,sourceTurnsHash:plan.sourceTurnsHash,usages}};}
- const partial=[];
- for(let i=0;i<plan.maps.length;i++)partial.push(await dispatch(plan.maps[i].input,'map',i+1));
+ const partial=await chapterWorkers(plan.maps,concurrency,(map,i)=>dispatch(map.input,'map',i+1),signal);
  const merged=reduceInput(plan.base,plan.maps,partial),payload=await dispatch(merged,'reduce',plan.totalCalls);
  return{payload,diagnostics:{mode:'batched',mapBatches:plan.maps.length,totalCalls:plan.totalCalls,completedCalls:completed,mapOutputChars:plan.mapOutputChars,sourceBytes:plan.sourceBytes,sourceHash:plan.source.sourceHash,sourceTurnsHash:plan.sourceTurnsHash,usages}};
 }

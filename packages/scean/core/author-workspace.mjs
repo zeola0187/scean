@@ -7,6 +7,19 @@ const kinds = ['worldbook','rule','knowledge','truth','possibility','note'];
 const actions = ['create','revise','deactivate','withdraw'];
 const recordFields = ['id','kind','title','text','characterId','keys','locked','dependsOn','revision','status'];
 const changeFields = ['id','kind','action','expectedRevision','reason','title','text','characterId','keys','dependsOn'];
+export function authorChangeWorkSchema(){
+ const string=maxLength=>({type:'string',minLength:1,maxLength});
+ const object=(properties,required=Object.keys(properties))=>({type:'object',additionalProperties:false,properties,required});
+ const id=string(128),reason=string(2000),expectedRevision={type:'integer',minimum:0};
+ const base={id,kind:{type:'string',enum:[...kinds]},action:{type:'string',enum:actions.filter(a=>a==='create'||a==='revise')},expectedRevision,reason};
+ const fields={title:string(256),text:string(AUTHOR_LIMITS.text),characterId:id,keys:{type:'array',maxItems:32,items:string(128)},
+   dependsOn:{type:'array',maxItems:32,items:object({id,revision:{type:'integer',minimum:1}})}};
+ return {oneOf:[
+   object({...base,...fields},Object.keys(base)),
+   object({...base,action:{type:'string',enum:actions.filter(a=>a==='deactivate'||a==='withdraw')}}),
+   object({id:{const:BRIEF_ID},kind:{const:'brief'},action:{const:'revise'},expectedRevision,reason,text:string(AUTHOR_LIMITS.maxBrief)})
+ ]};
+}
 
 function requireValue(test, code='AUTHOR_INVALID') {
   if (!test) throw new SceanError(code);

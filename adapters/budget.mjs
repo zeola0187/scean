@@ -1,20 +1,60 @@
 import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { dirname, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 const hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const fail = code => Object.assign(new Error(code), { code });
 const safeKeys = ['provider', 'model', 'stage', 'inputBytes', 'maxTokens', 'runId', 'attemptId', 'requestId'];
 
+// Keep only live tails. Distinct callers and ledger instances in this process
+// share ordering, while independent journal files remain independent.
+const transactionTails = new Map();
+async function acquireLock(path, signal, stats) {
+  const deadline = performance.now() + 3000;
+  let interval = 8;
+  for (;;) {
+    signal?.throwIfAborted();
+    try { return await open(path, 'wx'); }
+    catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      stats.externalLockConflicts++;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw fail('USAGE_LEDGER_LOCKED');
+      await sleep(Math.min(remaining, interval), undefined, {signal});
+      interval = Math.min(100, interval * 2);
+    }
+  }
+}
+
 // Usage only: reserve/settle mean request start/end, never monetary reservation.
 // Legacy budget journals cannot be appended to; all historical evidence stays intact.
 export class UsageLedger {
-  constructor(filePath) { this.path = resolve(filePath); }
-  async transaction(fn) {
+  constructor(filePath) {
+    this.path = resolve(filePath);
+    this.stats = {transactions: 0, queuedTransactions: 0, queueMs: 0, externalLockConflicts: 0};
+  }
+  async transaction(fn, signal) {
+    const key = process.platform === 'win32' ? this.path.toLowerCase() : this.path;
+    const previous = transactionTails.get(key);
+    const start = performance.now();
+    this.stats.transactions++;
+    if (previous) this.stats.queuedTransactions++;
+    const current = (previous ?? Promise.resolve()).then(() => {
+      this.stats.queueMs += performance.now() - start;
+      return this.lockedTransaction(fn, signal);
+    });
+    const tail = current.catch(() => {});
+    transactionTails.set(key, tail);
+    try { return await current; }
+    finally { if (transactionTails.get(key) === tail) transactionTails.delete(key); }
+  }
+  async lockedTransaction(fn, signal) {
+    signal?.throwIfAborted();
     await mkdir(dirname(this.path), { recursive: true });
-    let lock;
-    try { lock = await open(this.path + '.lock', 'wx'); } catch { throw fail('USAGE_LEDGER_LOCKED'); }
+    const lock = await acquireLock(this.path + '.lock', signal, this.stats);
     try {
       const rows = await this.read();
+      signal?.throwIfAborted();
       if (rows.length && (rows[0].type !== 'usage-journal' || rows[0].schemaVersion !== 2)) throw fail('HISTORICAL_LEDGER_READ_ONLY');
       const append = async data => {
         const row = { seq: rows.length, previous: rows.at(-1)?.hash ?? null, time: new Date().toISOString(), ...data };
@@ -48,7 +88,7 @@ export class UsageLedger {
       unresolved: starts.filter(r => !ends.has(r.id)).length, reservations: starts.length };
   }
   async summary() { return this.transaction(rows => this.summarize(rows)); }
-  async reserve({ kind = 'generation', caseId, requestId = randomUUID(), retry = 0, meta = {} }) {
+  async reserve({ kind = 'generation', caseId, requestId = randomUUID(), retry = 0, meta = {} }, {signal} = {}) {
     if (!['generation', 'embedding'].includes(kind) || !caseId || !Number.isInteger(retry) || retry < 0 || retry > 2) throw fail('INVALID_USAGE_REQUEST');
     return this.transaction(async (rows, append) => {
       if (rows.some(x => x.type === 'reserve' && x.requestId === requestId)) throw fail('REQUEST_ALREADY_RECORDED');
@@ -56,7 +96,7 @@ export class UsageLedger {
       const id = randomUUID();
       const safeMeta = Object.fromEntries(safeKeys.filter(k => typeof meta[k] === 'string' || Number.isFinite(meta[k])).map(k => [k, typeof meta[k] === 'string' ? meta[k].slice(0, 160) : meta[k]]));
       await append({ type: 'reserve', id, kind, caseId, requestId, retry, meta: safeMeta }); return id;
-    });
+    }, signal);
   }
   async settle(id, { actualCostUsd = null, usage = null, status = 'unknown' } = {}) {
     if (actualCostUsd !== null && (!Number.isFinite(actualCostUsd) || actualCostUsd < 0)) throw fail('INVALID_REPORTED_COST');

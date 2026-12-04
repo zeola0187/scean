@@ -49,7 +49,7 @@ const topFields = {
   chapter_summary: ['detail', 'range', 'turns', 'previousChapters', 'instructions'],
   summary: ['previousSummary', 'turns', 'sourceRange', 'instructions'],
   architect:['authorContext','conversation','playerIdentity'],
-  director: ['creativeBrief','proseStyle','assembly', 'conversation', 'writingSkill', 'handoffContract','optionalPlotDirection'],
+  director: ['creativeBrief','proseStyle','assembly', 'conversation', 'writingSkill', 'handoffContract','optionalPlotDirection','optionalInspirationReference'],
   character: ['personalKnowledge','worldRoutine','outputContract', 'correction', 'character', 'question', 'publicWorld', 'ownState', 'memory', 'playerInput', 'currentEvent', 'lastCommittedTurn', 'temporal', 'characterIdentities', 'worldbook', 'characterWorkspace', 'unsettledExperience', 'recallConversation'],
   adjudicate: ['temporal','mode', 'action', 'state', 'worldbook', 'playerInput', 'recentDialogue', 'characterIdentities', 'stateBlueprint'],
   draft: ['context', 'directorBrief', 'writingSkill','revision'],
@@ -162,14 +162,14 @@ export function budgetStage(stage, prompt, options = {}) {
   const inputCapacity = contextWindow || null;
   const size = packet => estimateContextTokens(packet.system) + estimateContextTokens(packet.input);
   const candidateEstimate = size(sanitized);
-  const optionalField=stage==='director'?'optionalPlotDirection':'optionalInspirationReference';
-  const optionalSource=candidates.find(x=>x.path==='/input/'+optionalField);
-  if(optionalSource&&contextWindow>0&&candidateEstimate+toolReserve+overheadReserve>contextWindow){
-    delete sanitized.input[optionalField];
-    optionalSource.included=false;optionalSource.reason='optional_capacity';
+  const optionalFields=stage==='director'?['optionalInspirationReference','optionalPlotDirection']:['optionalInspirationReference'];
+  const optionalSources=optionalFields.map(key=>[key,candidates.find(x=>x.path==='/input/'+key)]).filter(([,row])=>row);
+  let includedEstimate=candidateEstimate;
+  for(const [key,row] of optionalSources){
+    if(!contextWindow||includedEstimate+toolReserve+overheadReserve<=contextWindow)break;
+    delete sanitized.input[key];row.included=false;row.reason='optional_capacity';includedEstimate=size(sanitized);
   }
-  const includedEstimate = optionalSource&&!optionalSource.included?size(sanitized):candidateEstimate;
-  const requiredEstimate = optionalSource?.included?size({...sanitized,input:Object.fromEntries(Object.entries(sanitized.input).filter(([k])=>k!==optionalField))}):includedEstimate;
+  const requiredEstimate=optionalSources.some(([,row])=>row.included)?size({...sanitized,input:Object.fromEntries(Object.entries(sanitized.input).filter(([k])=>!optionalFields.includes(k)))}):includedEstimate;
   const diagnostics = { schemaVersion: 1, stage, status: 'ready', estimateMethod: CONTEXT_ESTIMATE_METHOD, estimateOnly: true,
     contextWindow, capacitySource: contextWindow ? 'model_capability' : 'unknown',
     outputReserve, outputReserveSource, outputReservePhase, providerFinalOutputReserve:null, providerFinalOutputSource:'not_exposed_by_sdk', sdkFinishKind:null, toolReserve, overheadReserve, inputCapacity, candidateEstimate, requiredEstimate, includedEstimate,

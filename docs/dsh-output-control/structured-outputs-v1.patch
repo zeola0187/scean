@@ -1,0 +1,759 @@
+diff --git a/packages/llm/llm-pi-ai/src/adapter.ts b/packages/llm/llm-pi-ai/src/adapter.ts
+index 13025896..e4fd2869 100644
+--- a/packages/llm/llm-pi-ai/src/adapter.ts
++++ b/packages/llm/llm-pi-ai/src/adapter.ts
+@@ -60,6 +60,7 @@ import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attac
+ import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
+ import type { ResolvedPiAiProviderProfile } from './config.ts'
+ import { requestImageTarget, toPiContext } from './context.ts'
++import { modelOutputPlan, preserveOpenAIResponsesToolOptIn, toNativeOutputPayload, withGoCodingSession } from './output-control.ts'
+ import { conversationUpdates, createModels, getSupportedThinkingLevels } from './models.ts'
+ import { toStreamChunks } from './stream.ts'
+ import type { PiAiRequestHeaderContext } from './types.ts'
+@@ -387,6 +388,8 @@ export class PiAiAdapter extends LlmAdapter {
+     const snapshot = this.current()
+     return Promise.resolve({
+       model: this.modelInfo(snapshot, provider, model),
++      outputControlVersion: 1,
++      planOutputControl: options => modelOutputPlan(this.profileOf(snapshot, provider), this.modelOf(snapshot, provider, model), options).receipt,
+       stream: options => this.streamWithSnapshot(options, snapshot),
+     })
+   }
+@@ -409,6 +412,13 @@ export class PiAiAdapter extends LlmAdapter {
+     // the one it started with and the next call picks up the new one.
+     const profile = this.profileOf(snapshot, options.provider)
+     const model = this.modelOf(snapshot, options.provider, options.model)
++    const plan = options.outputControl !== undefined || options.strictToolArguments?.length
++      || profile.outputControlByModel?.[model.id]?.openRouterProvider !== undefined
++      ? modelOutputPlan(profile, model, options) : undefined
++    const needsWireControl = plan !== undefined
++      && (plan.receipt.effectiveMode !== 'prompt_only' || plan.receipt.strictToolArguments.length > 0 || plan.receipt.providerPin !== undefined)
++    const preserveToolOptIn = model.api === 'openai-responses' && new URL(model.baseUrl).origin === 'https://api.openai.com'
++    let appliedWireControl = false
+     const updates = conversationUpdates(model)
+     // pi-ai collapses Anthropic tool updates without an initially active declaration.
+     const tools = options.tools ?? []
+@@ -463,7 +473,18 @@ export class PiAiAdapter extends LlmAdapter {
+         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
+         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+         signal: watchdog.signal,
+-        headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
++        headers: withGoCodingSession(model.baseUrl, options.provider,
++          requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
++          profile.openCodeGoCodingSessions === true, options.sessionId),
++        ...needsWireControl || preserveToolOptIn ? { onPayload: payload => {
++          const result = needsWireControl && plan
++            ? toNativeOutputPayload(payload, plan, profile.outputControlByModel?.[model.id])
++            : payload
++          appliedWireControl = needsWireControl
++          return preserveToolOptIn
++            ? preserveOpenAIResponsesToolOptIn(result, model.baseUrl, model.api, plan?.receipt.strictToolArguments ?? [])
++            : result
++        } } : {},
+       })
+       const iterator = toStreamChunks(events, model.contextWindow, options.signal, model.id)[Symbol.asyncIterator]()
+       let exhausted = false
+@@ -474,7 +495,11 @@ export class PiAiAdapter extends LlmAdapter {
+             exhausted = true
+             return
+           }
+-          yield result.value
++          if (plan && result.value.type === 'finish' && (!needsWireControl || appliedWireControl)) {
++            yield { ...result.value, outputControl: plan.receipt }
++          } else {
++            yield result.value
++          }
+         }
+       } finally {
+         if (!exhausted) {
+diff --git a/packages/llm/llm-pi-ai/src/config.ts b/packages/llm/llm-pi-ai/src/config.ts
+index 9de6c441..4166f0e4 100644
+--- a/packages/llm/llm-pi-ai/src/config.ts
++++ b/packages/llm/llm-pi-ai/src/config.ts
+@@ -20,7 +20,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
+ import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
+ import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
+ import { resolveRetryPolicy, RetryPolicySchema } from '@deepseek-ai/dsh-llm'
+-import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
++import type { LlmOutputCapability, ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
+ import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+ import {
+   CACHE_CONTROL_FORMATS,
+@@ -101,6 +101,15 @@ export type {
+   PiAiThinkingFormat,
+ } from './catalog.ts'
+ 
++export interface PiAiOutputRouteCapability extends Omit<LlmOutputCapability, 'modes' | 'keywords'> {
++  modes: LlmOutputCapability['modes'][number][]
++  keywords?: string[]
++  /** Exact provider base URL that was independently verified. */
++  endpoint: string
++  /** Exact pi-ai protocol used by the certified model. */
++  protocol: string
++}
++
+ /** Configuration for one pi-ai provider route; the `providers` dict key IS the route. */
+ export interface PiAiProviderProfile {
+   /** Credential reference (environment-variable name) resolved per request through `ctx.credentials`. */
+@@ -163,6 +172,10 @@ export interface PiAiProviderProfile {
+   defaultInput?: PiAiModality[]
+   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
+   headers?: Record<string, string>
++  /** Explicit capabilities for exact model IDs on this provider route. */
++  outputControlByModel?: Record<string, PiAiOutputRouteCapability>
++  /** Opt in to per-conversation Go headers for documented coding use only. */
++  openCodeGoCodingSessions?: boolean
+   /** Provider-neutral pi-ai reasoning level. */
+   reasoning?: ModelThinkingLevel
+   /** Token budgets used by reasoning providers that support them. */
+@@ -364,6 +377,17 @@ const profile = z.object({
+   defaultMaxTokens: z.number().step(1).min(1).default(DEFAULT_MAX_TOKENS),
+   defaultInput: z.array(z.union(MODALITIES)).default([...DEFAULT_INPUT]),
+   headers: z.dict(z.string()),
++  outputControlByModel: z.dict(z.object({
++    endpoint: z.string().required(),
++    protocol: z.union(supportedProtocols()).required(),
++    modes: z.array(z.union(['prompt_only', 'json_object', 'json_schema'])).required(),
++    keywords: z.array(z.string()),
++    strictToolArguments: z.boolean(),
++    outputWithTools: z.boolean(),
++    implicitResponseStrict: z.boolean(),
++    openRouterProvider: z.string(),
++  })),
++  openCodeGoCodingSessions: z.boolean(),
+   reasoning: z.union(THINKING_LEVELS),
+   thinkingBudgets,
+   cacheRetention: z.union(['none', 'short', 'long']),
+@@ -540,6 +564,7 @@ export function resolveProfiles(
+       requestImageMaxBytes,
+       retryPolicy: resolveRetryPolicy(retryPolicy, `llm-pi-ai: provider "${provider}" retryPolicy`),
+       ...rest.headers === undefined ? {} : { headers: { ...rest.headers } },
++      ...rest.outputControlByModel === undefined ? {} : { outputControlByModel: structuredClone(rest.outputControlByModel) },
+       ...rest.thinkingBudgets === undefined ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
+       configuredMaxTokens: catalog?.configuredMaxTokens ?? new Map(),
+       modelErrors: catalog?.modelErrors ?? new Map(),
+diff --git a/packages/llm/llm-pi-ai/src/output-control.ts b/packages/llm/llm-pi-ai/src/output-control.ts
+new file mode 100644
+index 00000000..520ec786
+--- /dev/null
++++ b/packages/llm/llm-pi-ai/src/output-control.ts
+@@ -0,0 +1,113 @@
++import { createHash } from 'node:crypto'
++import { LlmError, planLlmOutputControl } from '@deepseek-ai/dsh-llm'
++import type { GenerateOptions, LlmOutputCapability, LlmOutputPlan } from '@deepseek-ai/dsh-llm'
++import type { ResolvedPiAiProviderProfile } from './config.ts'
++
++type Obj = Record<string, unknown>
++const object = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
++export type OutputControlInput = Pick<GenerateOptions, 'outputControl' | 'strictToolArguments' | 'tools'>
++
++export function modelOutputPlan(
++  profile: Pick<ResolvedPiAiProviderProfile, 'outputControlByModel'>,
++  model: { id: string; api: string; baseUrl: string },
++  options: OutputControlInput,
++): LlmOutputPlan {
++  const declared = profile.outputControlByModel?.[model.id]
++  const isRouter = new URL(model.baseUrl).origin === 'https://openrouter.ai'
++  const pin = declared?.openRouterProvider
++  const validPin = typeof pin === 'string' && /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/.test(pin)
++  const capability = declared?.protocol === model.api && declared.endpoint === model.baseUrl
++    && (isRouter ? model.api === 'openai-completions' && validPin : pin === undefined) ? declared : undefined
++  if (pin !== undefined && !capability)
++    throw new LlmError('OpenRouter provider pin is not valid for this exact endpoint and protocol', 'OUTPUT_CONTROL_UNSUPPORTED')
++  const plan = planLlmOutputControl({
++    protocol: model.api, baseURL: model.baseUrl,
++    ...(options.outputControl === undefined ? {} : { request: options.outputControl }),
++    ...(options.strictToolArguments === undefined ? {} : { strictToolArguments: options.strictToolArguments }),
++    toolNames: options.tools?.map(tool => tool.name) ?? [],
++    ...(capability === undefined ? {} : { capability }),
++  })
++  if (isRouter && capability && pin) {
++    plan.receipt.providerPin = pin
++  }
++  return plan
++}
++
++/** Provider-local, per-request pi-ai payload translation. Never changes global fetch. */
++export function toNativeOutputPayload(payload: unknown, plan: LlmOutputPlan, capability?: LlmOutputCapability): Obj {
++  if (!object(payload)) throw new LlmError('provider output-control payload is not an object', 'OUTPUT_CONTROL_INVALID')
++  const body = { ...payload }
++  const { effectiveMode, protocol, schemaName, strictToolArguments, providerPin } = plan.receipt
++  if (providerPin) {
++    if (Object.hasOwn(body, 'models') || Object.hasOwn(body, 'route'))
++      throw new LlmError('model fallback is incompatible with a certified OpenRouter provider pin', 'OUTPUT_CONTROL_UNSUPPORTED')
++    body.provider = { ...object(body.provider) ? body.provider : {},
++      only: [providerPin], allow_fallbacks: false, require_parameters: true }
++  }
++  if (effectiveMode !== 'prompt_only') {
++    const schema = plan.schema
++    if (protocol === 'openai-completions') body.response_format = effectiveMode === 'json_object'
++      ? { type: 'json_object' }
++      : { type: 'json_schema', json_schema: { name: schemaName, strict: true, schema } }
++    else if (protocol === 'openai-responses') body.text = { ...object(body.text) ? body.text : {},
++      format: effectiveMode === 'json_object' ? { type: 'json_object' }
++        : { type: 'json_schema', name: schemaName, schema, ...capability?.implicitResponseStrict ? {} : { strict: true } } }
++    else if (protocol === 'google-generative-ai') body.config = { ...object(body.config) ? body.config : {},
++      responseMimeType: 'application/json', ...effectiveMode === 'json_schema' ? { responseJsonSchema: schema } : {} }
++    else if (protocol === 'anthropic-messages') body.output_config = { ...object(body.output_config) ? body.output_config : {},
++      format: { type: 'json_schema', schema } }
++    else throw new LlmError('provider output control wire protocol unsupported', 'OUTPUT_CONTROL_UNSUPPORTED')
++  }
++  if (strictToolArguments.length) {
++    const applied = new Set<string>()
++    body.tools = (Array.isArray(body.tools) ? body.tools : []).map((tool: unknown) => {
++      if (!object(tool)) return tool
++      if (protocol === 'openai-completions' && object(tool.function) && typeof tool.function.name === 'string'
++        && strictToolArguments.includes(tool.function.name)) {
++        applied.add(tool.function.name)
++        return { ...tool, function: { ...tool.function, strict: true } }
++      }
++      if ((protocol === 'openai-responses' || protocol === 'anthropic-messages') && typeof tool.name === 'string'
++        && strictToolArguments.includes(tool.name)) {
++        applied.add(tool.name)
++        return { ...tool, strict: true }
++      }
++      return tool
++    })
++    if (strictToolArguments.some(name => !applied.has(name)))
++      throw new LlmError('strict tool definition missing after projection', 'OUTPUT_CONTROL_UNSUPPORTED')
++  }
++  return body
++}
++
++/** The native OpenAI Responses endpoint defaults missing strict flags itself.
++ * Keep ordinary tools ordinary. Do not generalize this to compatible gateways. */
++export function preserveOpenAIResponsesToolOptIn(
++  payload: unknown, baseURL: string, protocol: string, strictToolArguments: readonly string[],
++): unknown {
++  if (protocol !== 'openai-responses' || new URL(baseURL).origin !== 'https://api.openai.com'
++    || !object(payload) || !Array.isArray(payload.tools)) return payload
++  return { ...payload, tools: payload.tools.map((tool: unknown) =>
++    object(tool) && tool.type === 'function' && typeof tool.name === 'string'
++      ? { ...tool, strict: strictToolArguments.includes(tool.name) }
++      : tool) }
++}
++
++/** Opt-in only for real coding clients using the documented Go endpoint. */
++export function withGoCodingSession(
++  baseURL: string,
++  route: string,
++  headers: Record<string, string>,
++  enabled: boolean,
++  sessionId?: string,
++): Record<string, string> {
++  if (!enabled) return headers
++  const url = new URL(baseURL)
++  if (url.origin !== 'https://opencode.ai' || !/^\/inference\/go(?:\/|$)/.test(url.pathname)
++    || url.username || url.password || url.search || url.hash)
++    throw new LlmError('OpenCode Go coding session requested on non-Go endpoint', 'OUTPUT_CONTROL_INVALID')
++  if (!sessionId) throw new LlmError('OpenCode Go coding session requires a stable conversation ID', 'OUTPUT_CONTROL_INVALID')
++  const next = new Headers(headers)
++  next.set('x-opencode-session', 'ses_' + createHash('sha256').update(route + '\0' + sessionId).digest('hex').slice(0, 32))
++  return Object.fromEntries(next)
++}
+diff --git a/packages/llm/llm-pi-ai/src/provider.ts b/packages/llm/llm-pi-ai/src/provider.ts
+index 9a851f6e..af6edea8 100644
+--- a/packages/llm/llm-pi-ai/src/provider.ts
++++ b/packages/llm/llm-pi-ai/src/provider.ts
+@@ -21,6 +21,7 @@
+ 
+ import type { Api, ApiKeyAuth, Model, Provider, ProviderStreams } from '@earendil-works/pi-ai'
+ import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
++import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generative-ai.lazy'
+ import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
+ import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
+ import { catalogProvider, PiAiCatalogError } from './catalog.ts'
+@@ -48,6 +49,7 @@ const PROTOCOLS: Readonly<Record<string, () => ProviderStreams>> = {
+   'openai-completions': openAICompletionsApi,
+   'openai-responses': openAIResponsesApi,
+   'anthropic-messages': anthropicMessagesApi,
++  'google-generative-ai': googleGenerativeAIApi,
+ }
+ 
+ /**
+diff --git a/packages/llm/llm-pi-ai/tests/adapter.spec.ts b/packages/llm/llm-pi-ai/tests/adapter.spec.ts
+index d14f1202..48ec46f7 100644
+--- a/packages/llm/llm-pi-ai/tests/adapter.spec.ts
++++ b/packages/llm/llm-pi-ai/tests/adapter.spec.ts
+@@ -113,6 +113,56 @@ beforeEach(() => {
+ })
+ 
+ describe('PiAiAdapter provider routing', () => {
++  it('sends format on actual prepared Chat wire', async () => {
++    const server = await mockServer([{ events: textEvents }, { events: textEvents }])
++    const ctx = await harness(server.url, { outputControlByModel: { 'deepseek-flash': {
++      endpoint: server.url, protocol: 'openai-completions', modes: ['json_schema'], keywords: ['type'],
++    } } })
++    const prepared = await ctx.llm.prepareCall({ provider: 'deepseek', model: 'deepseek-flash' })
++    const outputControl = { mode: 'json_schema' as const, schema: { name: 'report', version: '1', schema: { type: 'object' } } }
++    const plan = prepared.planOutputControl?.({ outputControl })
++    expect(prepared.outputControlVersion).toBe(1)
++    expect(plan).toMatchObject({ requestedMode: 'json_schema', effectiveMode: 'json_schema' })
++    const chunks = []
++    for await (const chunk of prepared.stream({ ...prepared.config, outputControl, messages: [] })) chunks.push(chunk)
++    expect(chunks.find(chunk => chunk.type === 'finish')).toMatchObject({ outputControl: plan })
++    expect(server.requests[0]).toMatchObject({ response_format: { type: 'json_schema', json_schema: {
++      name: 'report', strict: true, schema: { type: 'object' },
++    } } })
++    expect(() => prepared.planOutputControl?.({ outputControl: { mode: 'json_object' } })).toThrow()
++    expect(server.requests).toHaveLength(1)
++    await assemble(ctx, { model: 'deepseek-flash', messages: [] })
++    expect(server.requests[1]).not.toHaveProperty('response_format')
++  })
++
++  it('sends native Gemini generationConfig schema using a named credential', async () => {
++    const server = await mockServer([{ events: [JSON.stringify({
++      candidates: [{ content: { role: 'model', parts: [{ text: '{"bug":"x"}' }] }, finishReason: 'STOP' }],
++      usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 1, totalTokenCount: 4 },
++    })] }])
++    const ctx = new Context()
++    const endpoint = `${server.url}/v1beta`
++    const model = 'gemini-test'
++    await ctx.plugin(LlmRuntime)
++    await ctx.plugin(LlmPiAi, { providers: { 'isolated-google': {
++      api: 'google-generative-ai', apiKeyEnv: 'PI_TEST_KEY', baseURL: endpoint,
++      models: [{ id: model, name: model }], outputControlByModel: { [model]: {
++        endpoint, protocol: 'google-generative-ai', modes: ['json_schema'],
++        keywords: ['type', 'properties', 'required', 'additionalProperties'],
++      } },
++    } } })
++    const schema = { type: 'object', properties: { bug: { type: 'string' } }, required: ['bug'], additionalProperties: false }
++    const prepared = await ctx.llm.prepareCall({ provider: 'isolated-google', model })
++    const outputControl = { mode: 'json_schema' as const, schema: { name: 'report', version: '1', schema } }
++    const chunks = []
++    for await (const chunk of prepared.stream({ ...prepared.config, outputControl, messages: [createUserMessage({ content: [{ type: 'text', text: 'Give a test bug' }], source: { kind: 'model', provider: 'isolated-google', model } })] })) chunks.push(chunk)
++    expect(chunks.find(chunk => chunk.type === 'finish')).toMatchObject({ outputControl: { effectiveMode: 'json_schema' } })
++    expect(server.paths[0]).toMatch(/^\/v1beta\/models\/gemini-test:streamGenerateContent\?alt=sse$/)
++    expect(server.headers[0]?.['x-goog-api-key']).toBe('test-key')
++    expect(server.requests[0]).toMatchObject({ generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema } })
++    expect(server.requests[0]).not.toHaveProperty('response_format')
++  })
++
+   it('resolves a catalog model dynamically and uses a private endpoint', async () => {
+     const server = await mockServer([{ events: textEvents }])
+     const ctx = await harness(server.url)
+diff --git a/packages/llm/llm-pi-ai/tests/output-control.spec.ts b/packages/llm/llm-pi-ai/tests/output-control.spec.ts
+new file mode 100644
+index 00000000..e446039d
+--- /dev/null
++++ b/packages/llm/llm-pi-ai/tests/output-control.spec.ts
+@@ -0,0 +1,82 @@
++import { describe, expect, it } from 'vitest'
++import type { LlmOutputControl } from '@deepseek-ai/dsh-llm'
++import { modelOutputPlan, preserveOpenAIResponsesToolOptIn, toNativeOutputPayload, withGoCodingSession } from '../src/output-control.ts'
++
++const schema = { type: 'object', properties: { bug: { type: 'string' } }, required: ['bug'], additionalProperties: false }
++const contract: LlmOutputControl = { mode: 'json_schema', schema: { name: 'report', version: 'v1', schema } }
++const capability: Pick<import('../src/config.ts').PiAiOutputRouteCapability, 'modes' | 'keywords'> = { modes: ['json_schema', 'json_object'], keywords: ['type','properties','required','additionalProperties'] }
++const spec = (protocol: string) => {
++  const endpoint = 'https://local.invalid/v1'
++  return modelOutputPlan({ outputControlByModel: { sample: { ...capability, protocol, endpoint } } },
++    { id: 'sample', api: protocol, baseUrl: endpoint }, { outputControl: contract })
++}
++describe('provider payload output control', () => {
++  it('maps final format per wire and does not erase existing options', () => {
++    expect(toNativeOutputPayload({ stream: true }, spec('openai-completions')))
++      .toEqual({ stream: true, response_format: { type: 'json_schema', json_schema: { name: 'report', schema, strict: true } } })
++    expect(toNativeOutputPayload({ text: { verbosity: 'low' } }, spec('openai-responses')))
++      .toEqual({ text: { verbosity: 'low', format: { type: 'json_schema', name: 'report', schema, strict: true } } })
++    expect(toNativeOutputPayload({}, spec('openai-responses'), { ...capability, implicitResponseStrict: true }))
++      .toEqual({ text: { format: { type: 'json_schema', name: 'report', schema } } })
++    expect(toNativeOutputPayload({ config: { temperature: 0 } }, spec('google-generative-ai')))
++      .toEqual({ config: { temperature: 0, responseMimeType: 'application/json', responseJsonSchema: schema } })
++    expect(toNativeOutputPayload({ output_config: { effort: 'low' } }, spec('anthropic-messages')))
++      .toEqual({ output_config: { effort: 'low', format: { type: 'json_schema', schema } } })
++  })
++  it('disallows carrying a declaration across a URL or protocol change', () => {
++    const config = { outputControlByModel: { sample: { ...capability, protocol: 'openai-completions', endpoint: 'https://local.invalid/v1' } } }
++    expect(() => modelOutputPlan(config, { id: 'sample', api: 'openai-responses', baseUrl: 'https://local.invalid/v1' }, { outputControl: contract }))
++      .toThrow(/uncertified/)
++    expect(() => modelOutputPlan(config, { id: 'sample', api: 'openai-completions', baseUrl: 'https://local.invalid/v2' }, { outputControl: contract }))
++      .toThrow(/uncertified/)
++  })
++  it('requires and transmits an exact OpenRouter provider pin without fallback', () => {
++    const model = { id: 'sample', api: 'openai-completions', baseUrl: 'https://openrouter.ai/api/v1' }
++    const uncertified = { ...capability, protocol: model.api, endpoint: model.baseUrl }
++    expect(() => modelOutputPlan({ outputControlByModel: { sample: uncertified } }, model, { outputControl: contract }))
++      .toThrow(/uncertified/)
++    const plan = modelOutputPlan({ outputControlByModel: { sample: { ...uncertified, openRouterProvider: 'inferact-vllm/nvfp4' } } },
++      model, { outputControl: contract })
++    expect(toNativeOutputPayload({}, plan)).toMatchObject({ provider: {
++      only: ['inferact-vllm/nvfp4'], allow_fallbacks: false, require_parameters: true,
++    } })
++    const baseline = modelOutputPlan({ outputControlByModel: { sample: {
++      ...uncertified, modes: ['prompt_only'], openRouterProvider: 'inferact-vllm/nvfp4',
++    } } }, model, {})
++    const baselineWire = toNativeOutputPayload({}, baseline)
++    expect(baselineWire.provider).toEqual(plan.receipt.providerPin ? {
++      only: ['inferact-vllm/nvfp4'], allow_fallbacks: false, require_parameters: true,
++    } : undefined)
++    expect(baselineWire).not.toHaveProperty('response_format')
++    expect(() => toNativeOutputPayload({ models: ['fallback'] }, plan)).toThrow(/model fallback/)
++  })
++  it('changes only named active wire function strictness, throws if projected away', () => {
++    const endpoint = 'https://local.invalid/v1'
++    const protocol = 'openai-completions'
++    const plan = modelOutputPlan({ outputControlByModel: { sample: { ...capability, strictToolArguments: true, protocol, endpoint } } },
++      { id: 'sample', api: protocol, baseUrl: endpoint }, { strictToolArguments: ['check'],
++        tools: [{ name: 'check', description: 'Check bug', parameters: schema }] })
++    const payload = { tools: [{ type: 'function', function: { name: 'check', parameters: schema } }] }
++    expect(toNativeOutputPayload(payload, plan)).toEqual({ tools: [{ type: 'function', function: { name: 'check', parameters: schema, strict: true } }] })
++    expect(() => toNativeOutputPayload({}, plan)).toThrow(/definition missing/)
++  })
++  it('sets ordinary native OpenAI Responses function strict:false but leaves compatible gateways alone', () => {
++    const tools = [{ type: 'function', name: 'read', parameters: { type: 'object', properties: {} } },
++      { type: 'function', name: 'write', strict: true }, { type: 'web_search' }]
++    const wire = { tools }
++    expect(preserveOpenAIResponsesToolOptIn(wire, 'https://api.openai.com/v1', 'openai-responses', ['write']))
++      .toEqual({ tools: [{ ...tools[0], strict: false }, tools[1], tools[2]] })
++    expect(preserveOpenAIResponsesToolOptIn(wire, 'https://api.deepseek.com', 'openai-responses', []))
++      .toBe(wire)
++  })
++  it('makes Go session stable per conversation only on its scoped route; opt-out leaves headers untouched', () => {
++    const url = 'https://opencode.ai/inference/go/openai/v1'
++    const a = withGoCodingSession(url, 'go', { 'User-Agent': 'deepseek-harness/0.2.2' }, true, 'a')
++    expect(a['x-opencode-session']).toMatch(/^ses_/)
++    expect(a['user-agent']).toBe('deepseek-harness/0.2.2')
++    expect(withGoCodingSession(url, 'go', {}, true, 'a')['x-opencode-session']).toBe(a['x-opencode-session'])
++    expect(withGoCodingSession(url, 'go', {}, true, 'b')['x-opencode-session']).not.toBe(a['x-opencode-session'])
++    expect(withGoCodingSession('https://local.invalid', 'go', {}, false, 'a')).toEqual({})
++    expect(() => withGoCodingSession('https://local.invalid', 'go', {}, true, 'a')).toThrow(/non-Go endpoint/)
++  })
++})
+diff --git a/packages/llm/llm/src/index.ts b/packages/llm/llm/src/index.ts
+index 14be9c87..e379dc58 100644
+--- a/packages/llm/llm/src/index.ts
++++ b/packages/llm/llm/src/index.ts
+@@ -46,6 +46,8 @@ export * from './brand.ts'
+ export * from './error.ts'
+ export * from './api-key.ts'
+ export * from './types.ts'
++import type { LlmOutputControlReceipt } from './output-control.ts'
++export * from './output-control.ts'
+ export * from './content.ts'
+ export * from './assistant-stream.ts'
+ export * from './message.ts'
+@@ -166,7 +168,11 @@ export function assertUsableApiKey(raw: string, pkg: string, ref: string): strin
+ }
+ 
+ /** One model call whose config and adapter registration were resolved together. */
++type PlanOutputControl = (options: Pick<GenerateOptions, 'outputControl' | 'strictToolArguments' | 'tools'>) => LlmOutputControlReceipt
++
+ export interface PreparedLlmCall {
++  readonly outputControlVersion?: 1
++  readonly planOutputControl?: PlanOutputControl
+   /** Detached, deep-frozen config with any adapter-owned default materialized. */
+   readonly config: LlmCallConfig
+   /** Immutable retry policy captured with the adapter registration. */
+@@ -193,6 +199,8 @@ export interface PreparedLlmCall {
+ 
+ /** One adapter-owned model-resolution generation bound to its eventual stream call. */
+ export interface PreparedAdapterCall {
++  readonly outputControlVersion?: 1
++  readonly planOutputControl?: PlanOutputControl
+   /** Exact model metadata from the same adapter generation as {@link stream}. */
+   readonly model: LlmResolvedModelInfo
+   /** Dispatch through that generation without re-reading dynamic connection facts. */
+@@ -990,6 +998,9 @@ export class LlmRuntime extends TypertRemoteService {
+       config: resolvedConfig,
+       retryPolicy: registration.retryPolicy,
+       adapterDefaults,
++      ...(adapterCall.outputControlVersion === 1 && adapterCall.planOutputControl
++        ? { outputControlVersion: 1 as const, planOutputControl: adapterCall.planOutputControl }
++        : {}),
+       ...context === undefined ? {} : { context },
+       ...modelInfo.inputModalities === undefined
+         ? {}
+@@ -1006,6 +1017,11 @@ export class LlmRuntime extends TypertRemoteService {
+             'INVALID_PREPARED_CALL',
+           )
+         }
++        if ((options.outputControl?.mode && options.outputControl.mode !== 'prompt_only') || options.strictToolArguments?.length) {
++          if (adapterCall.outputControlVersion !== 1 || !adapterCall.planOutputControl)
++            throw new LlmError('prepared adapter does not support output control', 'OUTPUT_CONTROL_UNSUPPORTED')
++          adapterCall.planOutputControl(options)
++        }
+         dispatched = true
+         return this.streamWithRegistration(options, {
+           registration,
+@@ -1078,6 +1094,11 @@ export class LlmRuntime extends TypertRemoteService {
+       let dispatch: (options: GenerateOptions) => AsyncIterable<StreamChunk>
+       if (prepared === undefined) {
+         const adapterCall = await adapter.prepareCall(options.provider, options.model, options.signal)
++        if ((options.outputControl?.mode && options.outputControl.mode !== 'prompt_only') || options.strictToolArguments?.length) {
++          if (adapterCall.outputControlVersion !== 1 || !adapterCall.planOutputControl)
++            throw new LlmError('adapter does not support output control', 'OUTPUT_CONTROL_UNSUPPORTED')
++          adapterCall.planOutputControl(options)
++        }
+         modelInfo = this.normalizeModelInfo(registration, options.model, adapterCall.model)
+         resolvedConfig = this.resolveCallWithInfo(options, modelInfo).config
+         dispatch = options => adapterCall.stream(options)
+diff --git a/packages/llm/llm/src/output-control.ts b/packages/llm/llm/src/output-control.ts
+new file mode 100644
+index 00000000..22bdc823
+--- /dev/null
++++ b/packages/llm/llm/src/output-control.ts
+@@ -0,0 +1,172 @@
++import { createHash } from 'node:crypto'
++import { HarnessError } from './error.ts'
++
++export type LlmOutputMode = 'prompt_only' | 'json_object' | 'json_schema'
++export interface LlmSchemaProjection {
++  /** RFC 6901 pointer to a schema object, not a data path. */
++  pointer: string
++  /** Assertion expressly authorized for omission from this schema object. */
++  keyword: string
++}
++export interface LlmOutputControl {
++  mode: LlmOutputMode
++  schema?: { name: string; version: string; schema: Record<string, unknown> }
++  projections?: readonly LlmSchemaProjection[]
++  fallback?: 'reject' | 'prompt_only'
++}
++export interface LlmOutputControlReceipt {
++  requestedMode: LlmOutputMode
++  effectiveMode: LlmOutputMode
++  /** A local capability decision, not proof a remote gateway performed constrained decoding. */
++  reason?: string
++  schemaName?: string
++  schemaVersion?: string
++  schemaHash?: string
++  /** Origin only: configured paths, queries, and headers can contain credentials. */
++  endpoint: string
++  protocol: string
++  /** Pin sent to a routing gateway, not an independently verified upstream receipt. */
++  providerPin?: string
++  projections: readonly LlmSchemaProjection[]
++  strictToolArguments: readonly string[]
++}
++export interface LlmOutputCapability {
++  modes: readonly LlmOutputMode[]
++  /** Exact JSON Schema keywords certified on this model/endpoint combination. */
++  keywords?: readonly string[]
++  strictToolArguments?: boolean
++  outputWithTools?: boolean
++  /** For a Responses endpoint that has implicit schema enforcement and no strict flag. */
++  implicitResponseStrict?: boolean
++  /** Exact OpenRouter upstream routing tag; omitted on direct providers. */
++  openRouterProvider?: string
++}
++export interface LlmOutputPlan {
++  receipt: LlmOutputControlReceipt
++  schema?: Record<string, unknown>
++}
++type JsonObject = Record<string, unknown>
++const object = (x: unknown): x is JsonObject => typeof x === 'object' && x !== null && !Array.isArray(x)
++const single = ['items', 'contains', 'not', 'if', 'then', 'else', 'additionalProperties', 'propertyNames', 'unevaluatedProperties']
++const many = ['anyOf', 'oneOf', 'allOf', 'prefixItems']
++const maps = ['properties', '$defs', 'definitions', 'patternProperties', 'dependentSchemas']
++const optionalAssertions = new Set(['uniqueItems', 'minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties', 'pattern', 'format', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'contains', 'minContains', 'maxContains'])
++const token = (s: string) => s.replaceAll('~', '~0').replaceAll('/', '~1')
++const formats: Record<string, readonly LlmOutputMode[]> = {
++  'openai-completions': ['prompt_only', 'json_object', 'json_schema'],
++  'openai-responses': ['prompt_only', 'json_object', 'json_schema'],
++  'google-generative-ai': ['prompt_only', 'json_object', 'json_schema'],
++  'anthropic-messages': ['prompt_only', 'json_schema'],
++}
++const no = (code: string, message: string): never => { throw new HarnessError(message, code) }
++const invalid = (message: string): never => no('OUTPUT_CONTROL_INVALID', message)
++const unsupported = (message: string): never => no('OUTPUT_CONTROL_UNSUPPORTED', message)
++
++function schemaNodes(root: JsonObject): Map<string, JsonObject> {
++  const out = new Map<string, JsonObject>()
++  function visit(value: unknown, at: string, depth: number) {
++    if (typeof value === 'boolean') return
++    if (!object(value)) return invalid('output schema contains a non-schema child')
++    if (depth > 64 || out.size >= 8192) return invalid('output schema exceeds structural size limit')
++    out.set(at, value)
++    for (const kind of single) if (Object.hasOwn(value, kind)) visit(value[kind], at + '/' + kind, depth + 1)
++    for (const kind of many) if (Object.hasOwn(value, kind)) {
++      const children = value[kind]
++      if (!Array.isArray(children)) return invalid('output schema contains a non-array composition')
++      children.forEach((sub, i) => visit(sub, at + '/' + kind + '/' + i, depth + 1))
++    }
++    for (const kind of maps) if (Object.hasOwn(value, kind)) {
++      const children = value[kind]
++      if (!object(children)) return invalid('output schema contains a non-object schema map')
++      for (const [key, sub] of Object.entries(children)) visit(sub, at + '/' + kind + '/' + token(key), depth + 1)
++    }
++  }
++  visit(root, '', 0)
++  return out
++}
++
++function normalizeSchema(source: unknown): JsonObject {
++  let encoded: string | undefined
++  try {
++    encoded = JSON.stringify(source, (_, value: unknown) => {
++      if (value === undefined || (typeof value === 'number' && !Number.isFinite(value))
++        || typeof value === 'function' || typeof value === 'symbol') invalid('output schema must be plain JSON')
++      return value
++    })
++  } catch {
++    return invalid('output schema must be plain JSON')
++  }
++  if (!encoded || Buffer.byteLength(encoded) > 256 * 1024) return invalid('output schema exceeds JSON byte limit')
++  const clone: unknown = JSON.parse(encoded)
++  if (!object(clone) || !object(source)) return invalid('output schema root must be an object')
++  return clone
++}
++
++/** Plan one final-output mode and independently select strict tool arguments for the exact route. */
++export function planLlmOutputControl(input: {
++  request?: LlmOutputControl
++  strictToolArguments?: readonly string[]
++  toolNames?: readonly string[]
++  capability?: LlmOutputCapability
++  protocol: string
++  baseURL: string
++}): LlmOutputPlan {
++  const { request, capability, protocol } = input
++  const requested = request?.mode ?? 'prompt_only'
++  if (!['prompt_only', 'json_object', 'json_schema'].includes(requested)) return invalid('unknown output mode')
++  if (request?.fallback !== undefined && request.fallback !== 'reject' && request.fallback !== 'prompt_only')
++    return invalid('unknown output fallback')
++  if (requested !== 'json_schema' && (request?.schema || request?.projections?.length))
++    return invalid('schema and projections require json_schema mode')
++  if ((request?.projections?.length ?? 0) > 128) return invalid('too many output-schema projections')
++  const tools = [...(input.strictToolArguments ?? [])]
++  if (new Set(tools).size !== tools.length || tools.some(t => !input.toolNames?.includes(t)))
++    return invalid('strict tool arguments must name unique active tools')
++  if (tools.length && (!capability?.strictToolArguments || !['openai-completions', 'openai-responses', 'anthropic-messages'].includes(protocol)))
++    return unsupported('strict tool arguments are not certified for this route')
++  let endpoint: string
++  try { endpoint = new URL(input.baseURL).origin }
++  catch { return invalid('invalid output-control provider endpoint') }
++  const receipt: LlmOutputControlReceipt = {
++    requestedMode: requested, effectiveMode: requested,
++    endpoint, protocol, projections: [], strictToolArguments: tools,
++  }
++  const fallback = (reason: string): LlmOutputPlan => {
++    if (request?.fallback !== 'prompt_only') return unsupported(reason)
++    return { receipt: { ...receipt, effectiveMode: 'prompt_only', reason } }
++  }
++  if (requested === 'prompt_only') return { receipt }
++  let schema: JsonObject | undefined
++  if (requested === 'json_schema') {
++    const shape = request?.schema
++    if (!shape || !/^[a-zA-Z0-9_-]{1,64}$/.test(shape.name)
++      || typeof shape.version !== 'string' || shape.version.length < 1 || shape.version.length > 64)
++      return invalid('json_schema requires a valid named, versioned schema')
++    schema = normalizeSchema(shape.schema)
++    receipt.schemaName = shape.name
++    receipt.schemaVersion = shape.version
++    const projected = new Set<string>()
++    for (const projection of request?.projections ?? []) {
++      if (!projection || typeof projection.pointer !== 'string' || typeof projection.keyword !== 'string'
++        || !optionalAssertions.has(projection.keyword))
++        return invalid('projection must identify an authorized optional assertion')
++      const key = JSON.stringify([projection.pointer, projection.keyword])
++      const node = schemaNodes(schema).get(projection.pointer)
++      if (!node || !Object.hasOwn(node, projection.keyword) || projected.has(key))
++        return invalid('projection does not identify a unique existing assertion')
++      delete node[projection.keyword]
++      projected.add(key)
++    }
++    receipt.schemaHash = createHash('sha256').update(JSON.stringify(schema)).digest('hex')
++    for (const node of schemaNodes(schema).values()) {
++      if (Object.keys(node).some(key => !capability?.keywords?.includes(key)))
++        return fallback('output schema contains an uncertified keyword')
++    }
++  }
++  if (!formats[protocol]?.includes(requested) || !capability?.modes.includes(requested))
++    return fallback('output mode is not certified for this model and protocol')
++  if (input.toolNames?.length && !capability.outputWithTools)
++    return fallback('joint final output and tools are not certified for this route')
++  receipt.projections = request?.projections?.map(p => ({ ...p })) ?? []
++  return { receipt, ...(schema ? { schema } : {}) }
++}
+diff --git a/packages/llm/llm/src/types.ts b/packages/llm/llm/src/types.ts
+index 8a48b898..86b9abe8 100644
+--- a/packages/llm/llm/src/types.ts
++++ b/packages/llm/llm/src/types.ts
+@@ -4,6 +4,7 @@
+  * mapped interfaces make the content, source, and finish unions extensible.
+  */
+ 
++import type { LlmOutputControl, LlmOutputControlReceipt } from './output-control.ts'
+ import type { Branded } from '@deepseek-ai/dsh-brand'
+ import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+ import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
+@@ -505,6 +506,8 @@ export type StreamChunk =
+     reason: FinishReason
+     /** Replay metadata for a successful response; see {@link ReplayEnvelope}. */
+     replayState?: ReplayEnvelope
++    /** Provider wire settings applied to this response, independent of validation. */
++    outputControl?: LlmOutputControlReceipt
+   }
+ 
+ /**
+@@ -581,6 +584,10 @@ export interface GenerateOptions<Purpose extends string = LlmRequestPurpose> {
+   system?: string
+   /** Tool schemas (adapters map to the provider's `tools` field). */
+   tools?: ToolSchema[]
++  /** Output envelope request; never interpreted as a validation waiver. */
++  outputControl?: LlmOutputControl
++  /** Independent strict-argument opt-in by active tool name. */
++  strictToolArguments?: readonly string[]
+   /** Session-folded tool history used for route projection; omission sends complete declarations without tool updates. */
+   toolHistory?: ToolHistory
+   temperature?: number
+diff --git a/packages/llm/llm/tests/output-control.spec.ts b/packages/llm/llm/tests/output-control.spec.ts
+new file mode 100644
+index 00000000..b05f9dee
+--- /dev/null
++++ b/packages/llm/llm/tests/output-control.spec.ts
+@@ -0,0 +1,53 @@
++import { describe, expect, it } from 'vitest'
++import { planLlmOutputControl } from '../src/index.ts'
++import type { LlmOutputControl } from '../src/index.ts'
++
++const schema = {
++  type: 'object',
++  required: ['issues'],
++  additionalProperties: false,
++  properties: { issues: { type: 'array', items: { type: 'string' }, uniqueItems: true } },
++}
++const request: LlmOutputControl = { mode: 'json_schema', schema: { name: 'bug_report', version: '1', schema } }
++const capability = {
++  modes: ['prompt_only', 'json_object', 'json_schema'] as const,
++  keywords: ['type', 'required', 'additionalProperties', 'properties', 'items'],
++  strictToolArguments: true,
++}
++const input = { request, protocol: 'openai-completions', baseURL: 'https://local.invalid/v1?a=private', capability }
++describe('output-control planning', () => {
++  it('fails closed on unknown route and keyword', () => {
++    expect(() => planLlmOutputControl(input)).toThrow(/uncertified keyword/)
++    expect(() => planLlmOutputControl({ protocol: input.protocol, baseURL: input.baseURL, request: { mode: 'json_object' } }))
++      .toThrow(/not certified/)
++  })
++  it('only drops allowed explicit keyword without mutating caller schema, and emits a hash', () => {
++    const projections = [{ pointer: '/properties/issues', keyword: 'uniqueItems' }]
++    const plan = planLlmOutputControl({ ...input, request: { ...request, projections } })
++    expect(plan.schema).toEqual({ ...schema, properties: { issues: { type: 'array', items: { type: 'string' } } } })
++    expect(schema.properties.issues.uniqueItems).toBe(true)
++    expect(plan.receipt).toMatchObject({ requestedMode: 'json_schema', effectiveMode: 'json_schema',
++      schemaName: 'bug_report', schemaVersion: '1', endpoint: 'https://local.invalid', projections })
++    expect(plan.receipt.schemaHash).toMatch(/^[a-f0-9]{64}$/)
++    expect(() => planLlmOutputControl({ ...input, request: { ...request, projections: [{ pointer: '', keyword: 'required' }] } }))
++      .toThrow(/authorized optional assertion/)
++  })
++  it('reports explicit fallback separately, never degrades unsupported tool strictness', () => {
++    const plan = planLlmOutputControl({ protocol: input.protocol, baseURL: input.baseURL, request: { ...request, fallback: 'prompt_only' } })
++    expect(plan.receipt).toMatchObject({ requestedMode: 'json_schema', effectiveMode: 'prompt_only' })
++    expect(plan.schema).toBeUndefined()
++    expect(() => planLlmOutputControl({ protocol: input.protocol, baseURL: input.baseURL, request: { mode: 'prompt_only', fallback: 'prompt_only' },
++      strictToolArguments: ['check'], toolNames: ['check'] })).toThrow(/strict tool arguments are not certified/)
++  })
++  it('does not infer structured output support with tools or on a different protocol', () => {
++    expect(() => planLlmOutputControl({ ...input, request: { mode: 'json_object' }, toolNames: ['check'] }))
++      .toThrow(/joint final output and tools/)
++    expect(() => planLlmOutputControl({ ...input, request: { mode: 'json_object' }, protocol: 'anthropic-messages' }))
++      .toThrow(/not certified/)
++  })
++  it('can keep the final response unstructured with explicitly strict tool args', () => {
++    const plan = planLlmOutputControl({ ...input, request: { mode: 'prompt_only' },
++      strictToolArguments: ['check'], toolNames: ['check'] })
++    expect(plan.receipt).toMatchObject({ effectiveMode: 'prompt_only', strictToolArguments: ['check'] })
++  })
++})

@@ -62,7 +62,7 @@ export class DurableStore {
       const encoded=json(data);
       if(maxBytes && Buffer.byteLength(encoded,'utf8')>maxBytes)throw new SceanError('STAGE_CHECKPOINT_TOO_LARGE');
       await handle.writeFile(encoded, 'utf8'); await handle.sync(); await handle.close(); handle = null;
-      if (commit) await this.inject('beforeRename', { file, data: clone(data) });
+      if (commit && (this.fault || this.inject !== DurableStore.prototype.inject)) await this.inject('beforeRename', { file, data: clone(data) });
       checkAbort(signal);
       // Give a transient Windows sharing violation a bounded chance to clear.
       // Every attempt still replaces the destination atomically, or leaves it untouched.
@@ -72,7 +72,7 @@ export class DurableStore {
       ));
       await this.syncDir(dir);
       // Abort after publication cannot erase a committed round.
-      if (commit) await this.inject('afterRename', { file, data: clone(data) });
+      if (commit && (this.fault || this.inject !== DurableStore.prototype.inject)) await this.inject('afterRename', { file, data: clone(data) });
     } finally {
       await handle?.close(); await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
     }

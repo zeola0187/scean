@@ -1,5 +1,7 @@
 import {checkAbort,clone,hash,json,safeId,SceanError} from './contracts.mjs';
 
+import {chapterWorkers, transactionQueue} from './chapter-workers.mjs';
+
 const now=()=>new Date().toISOString(), head=r=>r.head??r.turns.at(-1)?.commitId??null;
 const sourceRow=t=>({commitId:t.commitId,input:t.input,body:t.body});
 const failureCode=e=>typeof e?.code==='string'&&/^[A-Z][A-Z0-9_]{1,99}$/.test(e.code)?e.code
@@ -125,7 +127,7 @@ export async function recoverSettlement(store,runId){
    }
  });
 }
-export async function executeSettlement(store,runId,{summarize,requiredActors,maintain,apply,signal,retryId}={}){
+export async function executeSettlement(store,runId,{summarize,requiredActors,maintain,apply,signal,retryId,concurrency=2}={}){
  let acquired=false;
  const start=await update(store,runId,r=>{
    const a=r.chapterSettlement.active;if(!a)return false;
@@ -139,12 +141,14 @@ export async function executeSettlement(store,runId,{summarize,requiredActors,ma
  if(!acquired||!initial||initial.status!=='running')return start;
  if(retryId!==undefined&&initial.retryIds.at(-1)!==retryId)return start;
  const id=initial.id;
- const save=(fn,s=signal)=>update(store,runId,r=>{
+ const transact=transactionQueue();
+ const serializeRoutePin=transactionQueue();
+ const save=(fn,s=signal)=>transact(()=>update(store,runId,r=>{
    const a=r.chapterSettlement.active;
    if(!a||a.id!==id||a.status!=='running'||!activeSource(r,a.target))fail('CHAPTER_SETTLEMENT_SOURCE_CHANGED');
    return fn(a,r);
- },s);
- let currentActor=null,stage='summary';
+ },s));
+ let stage='summary';
  try{
    // Reconcile any canonical narrative receipt left by a crash before starting new work.
    let r=await save((a,run)=>{
@@ -186,35 +190,43 @@ export async function executeSettlement(store,runId,{summarize,requiredActors,ma
      return changed;
    });
    const actors=Object.keys(r.chapterSettlement.active.characters).filter(key=>r.chapterSettlement.active.characters[key].status!=='completed');
-   for(const characterId of actors){
-     currentActor=characterId;
-     r=await save(a=>{const w=a.characters[characterId];w.attempts++;w.operationId='chapter-actor-'+hash([a.id,characterId,w.attempts]).slice(0,36);w.status='running';w.error=null;});
-     const dispatchHook=async({stage:callStage,jobKind,part,total},dispatch)=>{
-       const row=(await save(a=>{
-         const w=a.characters[characterId];w.dispatches=w.dispatches.slice(-15);
-         const id='chapter-dispatch-'+hash([w.operationId,w.dispatches.map(d=>d.id),callStage]).slice(0,32);
-         w.dispatches.push({id,stage:callStage,jobKind,part,total,status:'running',startedAt:now()});
-       })).chapterSettlement.active.characters[characterId].dispatches.at(-1);
-       try{
-         const value=await dispatch();checkAbort(signal);
-         await save(a=>{
-           const d=a.characters[characterId].dispatches.find(d=>d.id===row.id);if(!d||d.status!=='running')fail('CHAPTER_DISPATCH_STALE');
-           Object.assign(d,{status:'completed',finishedAt:now(),model:typeof value?.model==='string'?value.model.slice(0,160):null,
-             usage:Object.fromEntries(Object.entries(value?.usage??{}).filter(([k,v])=>/^[A-Za-z_]{1,48}$/.test(k)&&Number.isFinite(v)&&v>=0)),
-             receipts:(value?.attempts??[]).slice(0,8).map(x=>({requestId:typeof x?.requestId==='string'?x.requestId.slice(0,160):null,reservationId:typeof x?.reservationId==='string'?x.reservationId.slice(0,160):null,route:x?.route?.actual??null}))});
-         });
-         return value;
-       }catch(e){await save(a=>{const d=a.characters[characterId].dispatches.find(d=>d.id===row.id);if(d?.status==='running')Object.assign(d,{status:'failed',finishedAt:now(),code:failureCode(e)});return !!d;},undefined).catch(()=>{});throw e;}
-     };
-     const result=await maintain({run:r,chapter,turns,characterId,signal,dispatchHook,workOperationId:r.chapterSettlement.active.characters[characterId].operationId});
-     checkAbort(signal);
-     if(!result?.workspace||!result.receipt)fail('CHAPTER_CHARACTER_WORK_INCOMPLETE');
-     r=await save(a=>{
-       const w=a.characters[characterId],row={characterId,workspace:result.workspace,receipt:result.receipt,compactionStatus:result.compactionStatus??null};
-       Object.assign(w,{status:'completed',error:null,result:clone(row),resultHash:hash(row)});
-     });
-     currentActor=null;
-   }
+   const sourceSnapshot=r;
+   await chapterWorkers(actors,concurrency,async characterId=>{
+     try {
+       const workOperationId=(await save(a=>{const w=a.characters[characterId];w.attempts++;w.operationId='chapter-actor-'+hash([a.id,characterId,w.attempts]).slice(0,36);w.status='running';w.error=null;})).chapterSettlement.active.characters[characterId].operationId;
+       const dispatchHook=async({stage:callStage,jobKind,part,total},dispatch)=>{
+         const row=(await save(a=>{
+           const w=a.characters[characterId];w.dispatches=w.dispatches.slice(-15);
+           const id='chapter-dispatch-'+hash([w.operationId,w.dispatches.map(d=>d.id),callStage]).slice(0,32);
+           w.dispatches.push({id,stage:callStage,jobKind,part,total,status:'running',startedAt:now()});
+         })).chapterSettlement.active.characters[characterId].dispatches.at(-1);
+         try{
+           const value=await dispatch();checkAbort(signal);
+           await save(a=>{
+             const d=a.characters[characterId].dispatches.find(d=>d.id===row.id);if(!d||d.status!=='running')fail('CHAPTER_DISPATCH_STALE');
+             Object.assign(d,{status:'completed',finishedAt:now(),model:typeof value?.model==='string'?value.model.slice(0,160):null,
+               usage:Object.fromEntries(Object.entries(value?.usage??{}).filter(([k,v])=>/^[A-Za-z_]{1,48}$/.test(k)&&Number.isFinite(v)&&v>=0)),
+               receipts:(value?.attempts??[]).slice(0,8).map(x=>({requestId:typeof x?.requestId==='string'?x.requestId.slice(0,160):null,reservationId:typeof x?.reservationId==='string'?x.reservationId.slice(0,160):null,route:x?.route?.actual??null}))});
+           });
+           return value;
+         }catch(e){await save(a=>{const d=a.characters[characterId].dispatches.find(d=>d.id===row.id);if(d?.status==='running')Object.assign(d,{status:'failed',finishedAt:now(),code:failureCode(e)});return !!d;},null).catch(()=>{});throw e;}
+       };
+       const result=await maintain({run:sourceSnapshot,chapter,turns,characterId,signal,dispatchHook,serializeRoutePin,workOperationId});
+       checkAbort(signal);
+       if(!result?.workspace||!result.receipt)fail('CHAPTER_CHARACTER_WORK_INCOMPLETE');
+       await save(a=>{
+         const w=a.characters[characterId],row={characterId,workspace:result.workspace,receipt:result.receipt,compactionStatus:result.compactionStatus??null};
+         Object.assign(w,{status:'completed',error:null,result:clone(row),resultHash:hash(row)});
+       });
+     } catch(error) {
+       await save(a=>{
+         const w=a.characters[characterId];
+         if(w.status!=='running')return false;
+         w.status=signal?.aborted?'interrupted':'failed';w.error=failureCode(error);
+       },null).catch(()=>{});
+       throw error;
+     }
+   },signal);
    return await save((a,run)=>{
      const entries=Object.entries(a.characters);if(entries.some(([,w])=>w.status!=='completed'))fail('CHAPTER_CHARACTER_WORK_INCOMPLETE');
      const rows=entries.flatMap(([,w])=>w.result?.skipped?[]:[w.result]);
@@ -228,7 +240,7 @@ export async function executeSettlement(store,runId,{summarize,requiredActors,ma
    await update(store,runId,r=>{
      const a=r.chapterSettlement.active;if(!a||a.id!==id||a.status!=='running')return false;
      a.status=signal?.aborted?'interrupted':'failed';a.failure=failureCode(e);
-     const w=stage==='summary'?a.summary:currentActor?a.characters[currentActor]:null;
+     const w=stage==='summary'?a.summary:null;
      if(w&&w.status!=='completed'){w.status=a.status;w.error=a.failure;}
    }).catch(()=>{});
    throw e;

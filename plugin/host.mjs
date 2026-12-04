@@ -62,8 +62,33 @@ function terminalDraft(run,draft){
   if(outcome.status==='unknown')return {...plain(draft),status:'unknown',requestOutcome:outcome};
   return {runId:run.runId,input:'',requestId:null,status:outcome.status,...(outcome.status==='retired'?{retiredRequestId:draft.requestId}:{})};
 }
+// Share one bounded observation window across readers of a required chapter.
+// Cancelling a read leaves the chapter owner and other readers independent.
+async function waitForChapterOwner(owner, signal) {
+  if (!owner.readerWindow) {
+    owner.readerWindow = new Promise(resolve => {
+      const finish = () => {
+        if (owner.readerWindowClosed) return;
+        owner.readerWindowClosed = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, 1750);
+      timer.unref?.();
+      owner.promise.then(finish, finish);
+    });
+  }
+  if (!signal) return owner.readerWindow;
+  signal.throwIfAborted();
+  let onAbort;
+  const cancelled = new Promise(resolve => { onAbort=resolve; signal.addEventListener('abort',onAbort,{once:true}); });
+  try { await Promise.race([owner.readerWindow,cancelled]); }
+  finally { signal.removeEventListener('abort',onAbort); }
+  signal.throwIfAborted();
+}
+
 export class SceanHost {
-  constructor({engine,root,now=()=>Date.now(),bindingTtlMs=86400000,summaryEnabled=false,chapterModelsEnabled=false,chapterRetrievalEnabled=false,chapterProviderSettings,chapterRuntimeFactory,modelRouting,onChapterConfigurationChanged,maxConcurrentOperations=4,jobLedgerOptions={},notificationOptions={},worldRoutineAutomatic=true,worldRoutineTrace,characterWorkspaceLimits}) {
+  constructor({engine,root,now=()=>Date.now(),bindingTtlMs=86400000,summaryEnabled=false,chapterModelsEnabled=false,chapterRetrievalEnabled=false,chapterProviderSettings,chapterRuntimeFactory,modelRouting,onChapterConfigurationChanged,maxConcurrentOperations=4,jobLedgerOptions={},notificationOptions={},worldRoutineAutomatic=true,worldRoutineTrace,characterWorkspaceLimits,chapterConcurrency=2}) {
     this.routineRunIds=new Set();this.worldRoutine=new WorldRoutineHost(this,{automatic:worldRoutineAutomatic,onTrace:worldRoutineTrace});
     this.summaryEnabled=summaryEnabled===true;this.summaryRunning=new Map();
     this.chapterModelsEnabled=chapterModelsEnabled===true;this.chapterRunning=new Map();this.chapterAutoArmed=new Set();this.closing=false;
@@ -73,6 +98,8 @@ export class SceanHost {
     this.engine=engine;this.root=root;this.now=now;this.bindingTtlMs=bindingTtlMs;this.openings=new OpeningSelections(this);this.scripts=new ScriptStore({root});this.scriptSaves=new Set();
     this.presentations=engine.store?.root?new PresentationHost({store:engine.store,now}):null;this.presentationSaves=new Set();this.ideaJobs=new Map();
     if(!Number.isSafeInteger(maxConcurrentOperations)||maxConcurrentOperations<1||maxConcurrentOperations>16)fail('HOST_CONCURRENCY','Use a Host concurrency limit between 1 and 16.');
+    if(!Number.isInteger(chapterConcurrency)||chapterConcurrency<1||chapterConcurrency>3)fail('INVALID_CHAPTER_CONCURRENCY');
+    this.chapterConcurrency=chapterConcurrency;
     this.characterWorkspaceLimits=characterWorkspaceLimits;
     this.maxConcurrentOperations=maxConcurrentOperations;this.auxRunning=new Map();this.jobs=new HostJobs(this,jobLedgerOptions);this.notifications=new HostNotifications(this,notificationOptions);
     this.agentDiagnostics=new AgentDiagnostics(this);this.diagnosticGrants=new Map();this.running=new Map();this.activeOperations=new Map();this.usedOperations=new Set();this.progressByRun=new Map();this.draftQueues=new Map();this.metadata={schemaVersion:1,runs:[],bindings:[],drafts:{}};this.writeQueue=Promise.resolve();
@@ -174,7 +201,7 @@ export class SceanHost {
   requireModelAuthority(authority){if(!authority.principal||authority.allowGlobalSettings!==true)fail('MODEL_SETTINGS_DENIED','模型設定只供已驗證的舞臺操作者使用。');}
   async saveAgentModels(request,signal){
     if(this.closing)fail('HOST_CLOSING');
-    const work=this.modelRouting.save({scope:request.scope,roles:request.roles,settlementMode:request.settlementMode,architectPolicy:request.architectPolicy,expectedRevision:request.expectedRevision,operationId:request.operationId,signal});this.routingSaves.add(work);
+    const work=this.modelRouting.save({scope:request.scope,roles:request.roles,settlementMode:request.settlementMode,architectPolicy:request.architectPolicy,outputModes:request.outputModes,expectedRevision:request.expectedRevision,operationId:request.operationId,signal});this.routingSaves.add(work);
     try{await work;return await this.modelRouting.status(request.scope);}finally{this.routingSaves.delete(work);}
   }
   async playerDefaultsAction(request,signal,authority){
@@ -625,13 +652,13 @@ export class SceanHost {
     if(this.closing||this.chapterRunning.has(runId))return null;
     const reserved=new Set([...this.running.keys(),...this.summaryRunning.keys(),...this.chapterRunning.keys(),...this.auxRunning.keys(),...this.jobs.active.keys()]);
     if(!reserved.has(runId)&&reserved.size>=this.maxConcurrentOperations)return null;
-    const controller=new AbortController(),owner={controller,operationId:retryId??'required-chapter',fingerprint:null,promise:null};
+    const controller=new AbortController(),owner={controller,operationId:retryId??'required-chapter',requiredSettlement:true,fingerprint:null,promise:null};
     this.chapterRunning.set(runId,owner);
     const work=(async()=>{
       try{
         const cognitive=await import('../core/character-workspace.mjs');
         return await executeSettlement(this.engine.store,runId,{
-          signal:controller.signal,retryId,
+          signal:controller.signal,retryId,concurrency:this.chapterConcurrency,
           summarize:async(run,active)=>{
             const operationId=active.summary.operationId;
             const previous=run.narrative?.operations?.[operationId];
@@ -648,7 +675,7 @@ export class SceanHost {
             }
             const request={runId,operationId,expectedVersion:run.version,expectedHead:headOf(run),signal:controller.signal,
               onProgress:event=>{owner.batching=plain(event.batching);}};
-            const options={enabled:true,summaryTimeoutMs:180000};
+            const options={enabled:true,summaryTimeoutMs:180000,chapterConcurrency:this.chapterConcurrency};
             return chapterId?backfillChapterSummary(this.engine,{...request,chapterId},options):
               autoChapter(this.engine,request,{...options,requiredSettlement:active.id});
           },
@@ -1041,7 +1068,7 @@ export class SceanHost {
           if(!service)fail('INSPIRATION_UNAVAILABLE');
           if(request.action==='inspirationSettings'){value=await service.status(request.runId);break;}
           this.assertMutationAvailable(request.runId);
-          try{value=await service.configure(request.runId,{mode:request.mode,interval:request.interval,expectedRevision:request.expectedRevision,loreEnabled:request.loreEnabled,expectedLookupRevision:request.expectedLookupRevision});}
+          try{value=await service.configure(request.runId,{mode:request.mode,interval:request.interval,expectedRevision:request.expectedRevision,loreEnabled:request.loreEnabled,expectedLookupRevision:request.expectedLookupRevision,contextual:request.contextual});}
           catch(error){fail(/^INSPIRATION_[A-Z_]+$/.test(error.message)?error.message:'INSPIRATION_SETTINGS_FAILED');}
           break;
         }
@@ -1128,7 +1155,17 @@ export class SceanHost {
         case 'summaryStart':value=await this.summaryStart(request,signal);break;
         case 'summaryCancel':value=this.summaryCancel(request);break;
         case 'chapterStatus':value=await this.chapterStatus(request);break;
-        case 'chapterSettlementStatus':value=await this.chapterSettlementStatus(request);break;
+        case 'chapterSettlementStatus': {
+          const owner=request.observeOwner===true ? this.chapterRunning.get(request.runId) : null;
+          if (owner?.requiredSettlement && owner.promise && !owner.readerWindowClosed) {
+            this.requireRun(request.runId);
+            await waitForChapterOwner(owner,signal);
+            // Scope, run lifecycle, ownership and canonical data may have changed during the wait.
+            return this.request({...request,observeOwner:false},signal,authority);
+          }
+          value=await this.chapterSettlementStatus(request);
+          break;
+        }
         case 'chapterSettlementRetry':value=await this.chapterSettlementRetry(request);break;
         case 'chapterSettings':value=await this.chapterSettings(request,signal);break;
         case 'chapterSummarize':case 'chapterAuto':value=await this.chapterStart(request.action,request,signal);break;

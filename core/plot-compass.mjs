@@ -52,7 +52,7 @@ export async function compassAction(engine,q,signal){
     const direction=limit(q.direction??'',1000,true);
     if(!Array.isArray(q.tags)||q.tags.length>5)error('COMPASS_INVALID');
     const tags=[...new Set(q.tags.map(x=>limit(x,24)))];
-    const ctx={runId:id,requestId:q.requestId, ...(run.modelSelection?{modelSelection:run.modelSelection}:{}), ...(run.stageModelSelections?.ideas?{stageModelSelections:{ideas:run.stageModelSelections.ideas}}:{})};
+    const ctx={runId:id,requestId:q.requestId,outputWorkKind:'plot_compass',outputWorkChoices:[...spans], ...(run.modelSelection?{modelSelection:run.modelSelection}:{}), ...(run.stageModelSelections?.ideas?{stageModelSelections:{ideas:run.stageModelSelections.ideas}}:{})};
     if(model.captureRoutes)ctx.routePin=await model.captureRoutes({run,requestId:q.requestId,kind:'ideas',signal});
     signal?.throwIfAborted();const d=await model.describe?.({stage:'ideas',context:ctx,signal}),caps=d?.capabilities??d??{};
     const turns=run.turns.length?playerIdeasInput(run,{contextWindow:caps.contextWindow,outputReserve:caps.outputLimit}).turns:[];

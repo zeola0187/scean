@@ -5,7 +5,7 @@ import {effectiveReaderBooks} from './author-worldbook.mjs';
 // Human/operator-only fixed-Snapshot projection. Authorization belongs to Host;
 // this pure module must never be used as an Agent context or permission grant.
 export const OWNER_WORLDBOOK_WIRE_BYTES=48*1024;
-const PARSER_VERSION=1,MAX_ENTRIES=20000;
+const PARSER_VERSION=2,MAX_ENTRIES=20000;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const bytes=v=>Buffer.byteLength(JSON.stringify(v),'utf8');
@@ -79,7 +79,10 @@ function metadata(entry){
   return {value:out,redacted,truncated};
 }
 function project(run,extraBook){
-  const sourceRows=candidates(run.snapshot),entries=[],books=[];
+  const rows=candidates(run.snapshot), embedded=rows.find(row=>row.path==='card.data.character_book');
+  // The normalized compatibility copy is not an independently selected book.
+  // Only collapse the proven embedded alias; separate sources and same-title rows stay intact.
+  const sourceRows=rows.filter(row=>!(embedded && row.path==='worldbook' && row.source?.kind==='embedded' && object(row.raw) && hash(row.raw)===hash(embedded.raw))),entries=[],books=[];
   if(extraBook)sourceRows.push({raw:extraBook,path:'run.author.worldbook',source:{id:'run-author'},parents:[]});
   const coverage={status:'complete',books:sourceRows.length,entries:0,invalidEntries:0,unsupportedBooks:0,missingBooks:0,sensitiveOmissions:0,truncatedMetadata:0,entryLimitReached:false,scope:'recognized_snapshot_worldbook_entries',credentialScreening:'known_patterns_only'};
   for(const candidate of sourceRows){

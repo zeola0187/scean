@@ -6,9 +6,11 @@ import {resolveDshHome} from '@deepseek-ai/dsh-home-paths';
 import {SceanEngine} from '../core/engine.mjs';
 import {Memory} from '../core/memory.mjs';
 import {DurableStore} from '../adapters/store.mjs';
+import {ModelAdmission} from '../adapters/model-admission.mjs';
 import {UsageLedger} from '../adapters/budget.mjs';
 import {createOpenRouterEmbedding} from '../adapters/model.mjs';
 import {SceanHost} from './host.mjs';
+import {configureForumMediumOverride} from './forum-medium-override.mjs';
 import {createNativeModelPort} from './native-model.mjs';
 import {sceanRemote} from './protocol.mjs';
 import {VERSION} from './version.mjs';
@@ -17,7 +19,8 @@ import {createChapterConfiguration} from './chapter-runtime.mjs';
 import {AgentModelRouting} from './agent-models.mjs';
 
 import {StageInspiration} from '../core/inspiration.mjs';
-import {nativeInspirationProviders,inspirationTopic} from './inspiration-providers.mjs';
+import {nativeInspirationProviders,inspirationContext} from './inspiration-providers.mjs';
+import {readModelSettings} from '../core/model-routing.mjs';
 
 export const inject=['typert','llm','agentDefaultModel'];
 export async function apply(ctx,config={}){
@@ -25,17 +28,18 @@ export async function apply(ctx,config={}){
   await mkdir(dataRoot,{recursive:true});
   const statusFile=join(dataRoot,'runtime-status.json');
   let embed,memoryEmbeddingFailure=null,chapterConfiguration,host;
-  const status=async phase=>writeFile(statusFile,JSON.stringify({schemaVersion:1,plugin:'@local/dsh-scean',version:VERSION,phase,host:hostname(),namespace:'scean',panel:'local-scean',client:'@local/dsh-scean',modelSelectionSource:config.modelSelection?'plugin':'dsh_current_selection',usageMode:'journal_only',localDollarLimit:null,localGenerationLimit:null,memory:{embeddingConfigured:typeof embed==='function',embeddingModel:typeof embed==='function'?'openrouter/nebius/qwen3-embedding-8b':null,retrieval:typeof embed==='function'?'embedding_bm25_rrf':'bm25',configurationFailure:memoryEmbeddingFailure,rerankConfigured:false,providerConnectivity:'not_probed'},backgroundModels:{rollingSummary:config.summaryEnabled===true,chapters:host?.chapterModelsEnabled??config.chapterModelsEnabled===true},chapterContext:{enabled:host?.chapterRetrievalEnabled??config.chapterRetrievalEnabled===true,embeddingConfigured:host?.engine.chapterRecall?.capabilities().embedding===true,configurationFailure:host?.chapterRetrievalEnabled&&!host?.engine.chapterRecall?.capabilities().embedding?'EMBEDDING_CONFIGURATION_MISSING':null,rerank:host?.chapterRetrievalEnabled?'shared_chapter_configuration':'disabled',tokenQuota:null,providerConnectivity:'not_probed',settingsRevision:host?.globalSettingsRevision??null},at:new Date().toISOString()},null,2));
+  const status=async phase=>writeFile(statusFile,JSON.stringify({schemaVersion:1,plugin:'@local/dsh-scean',version:VERSION,forumMediumOverrideSupport:1,phase,host:hostname(),namespace:'scean',panel:'local-scean',client:'@local/dsh-scean',modelSelectionSource:config.modelSelection?'plugin':'dsh_current_selection',usageMode:'journal_only',localDollarLimit:null,localGenerationLimit:null,memory:{embeddingConfigured:typeof embed==='function',embeddingModel:typeof embed==='function'?'openrouter/nebius/qwen3-embedding-8b':null,retrieval:typeof embed==='function'?'embedding_bm25_rrf':'bm25',configurationFailure:memoryEmbeddingFailure,rerankConfigured:false,providerConnectivity:'not_probed'},backgroundModels:{rollingSummary:config.summaryEnabled===true,chapters:host?.chapterModelsEnabled??config.chapterModelsEnabled===true},chapterContext:{enabled:host?.chapterRetrievalEnabled??config.chapterRetrievalEnabled===true,embeddingConfigured:host?.engine.chapterRecall?.capabilities().embedding===true,configurationFailure:host?.chapterRetrievalEnabled&&!host?.engine.chapterRecall?.capabilities().embedding?'EMBEDDING_CONFIGURATION_MISSING':null,rerank:host?.chapterRetrievalEnabled?'shared_chapter_configuration':'disabled',tokenQuota:null,providerConnectivity:'not_probed',settingsRevision:host?.globalSettingsRevision??null},at:new Date().toISOString()},null,2));
   await status('initializing');
   // budgetPath is intentionally ignored: the historical budget ledger is evidence.
   const usageLedger=new UsageLedger(resolve(config.usagePath??join(dataRoot,'usage-a1.jsonl')));
+  const admission=new ModelAdmission(config.modelConcurrency);
   const store=new DurableStore({root:join(dataRoot,'store')});
   const modelRouting=new AgentModelRouting({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,store,config,chapterSelection:async()=>{const status=await chapterConfiguration.settings.status({transport:false});return {...status.settings.rerank,revision:status.revision};}});
   ctx.on('llm/adapters-updated',()=>{modelRouting.epoch++;});
-  const model=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,routing:modelRouting,usageLedger,selection:config.modelSelection,stageSelections:config.stageModelSelections,maxTokens:config.maxTokens,stageMaxTokens:config.stageMaxTokens,timeoutMs:config.timeoutMs,stageTimeoutMs:{writer:300000},technicalRetries:config.technicalRetries,promptCachePrefixRoute:config.promptCachePrefixRoute});
+  const model=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,routing:modelRouting,usageLedger,admission,selection:config.modelSelection,stageSelections:config.stageModelSelections,maxTokens:config.maxTokens,stageMaxTokens:config.stageMaxTokens,timeoutMs:config.timeoutMs,stageTimeoutMs:{writer:300000},technicalRetries:config.technicalRetries,promptCachePrefixRoute:config.promptCachePrefixRoute});
   if(config.enableExistingEmbedding===true){
     try{
-      const rawEmbed=createOpenRouterEmbedding({usageLedger,caseId:'native-scean-embedding'});
+      const rawEmbed=createOpenRouterEmbedding({usageLedger,admission,caseId:'native-scean-embedding'});
       embed=({texts,signal,kind,context})=>rawEmbed(texts,{signal,kind,context});
     }catch(error){
       if(error.code!=='EMBEDDING_CONFIGURATION_MISSING')throw error;
@@ -43,12 +47,18 @@ export async function apply(ctx,config={}){
     }
   }
   const memory=new Memory({embed,embeddingModel:embed?'openrouter/nebius/qwen3-embedding-8b':'disabled'});
-  chapterConfiguration=createChapterConfiguration({ctx,config,dataRoot,usageLedger,legacyNativeModel:model,modelRouting});
-  const ideaModel=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,usageLedger,selection:config.modelSelection,maxTokens:4996,timeoutMs:60000,technicalRetries:0});
-  const inspiration=new StageInspiration({store,provider:nativeInspirationProviders({generate:request=>ideaModel.generate({stage:'inspiration',...request})}),topicForRun:inspirationTopic,timeoutMs:85000});
+  chapterConfiguration=createChapterConfiguration({ctx,config,dataRoot,usageLedger,admission,legacyNativeModel:model,modelRouting});
+  const ideaModel=createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,usageLedger,admission,selection:config.modelSelection,maxTokens:4996,timeoutMs:60000,technicalRetries:0});
+  const inspiration=new StageInspiration({store,provider:nativeInspirationProviders({generate:async request=>{
+    const scope=request.context??{};
+    if(scope.outputWorkKind!=='inspiration_plan'||!scope.runId)return ideaModel.generate({stage:'inspiration',...request});
+    const [global,local]=await Promise.all([readModelSettings(store,'@global'),readModelSettings(store,scope.runId)]);
+    return ideaModel.generate({stage:'inspiration',...request,context:{...scope,outputModes:{...global.outputModes,...local.outputModes}}});
+  }}),contextForRun:(run,recent)=>({...inspirationContext(run,recent),structuredOutputScope:{runId:run.runId,requestId:'inspiration-'+(run.turns.at(-1)?.commitId??run.turns.length)}}),timeoutMs:145000});
   const engine=new SceanEngine({store,model,memory,inspiration,allowIndependentStatRequestOnSameModel:config.allowIndependentStatRequestOnSameModel===true,directorWorldbookLookup:({run})=>inspiration.loreEnabled(run.runId),recentWindow:config.recentWindow??6});
+  configureForumMediumOverride(join(dataRoot,'host'));
   host=await new SceanHost({engine,modelRouting,root:join(dataRoot,'host'),summaryEnabled:config.summaryEnabled===true,chapterModelsEnabled:config.chapterModelsEnabled===true,chapterRetrievalEnabled:config.chapterRetrievalEnabled===true,
-    chapterProviderSettings:chapterConfiguration.settings,chapterRuntimeFactory:chapterConfiguration.runtimeFactory,onChapterConfigurationChanged:()=>status('ready'),maxConcurrentOperations:config.maxConcurrentOperations??4}).init();
+    chapterProviderSettings:chapterConfiguration.settings,chapterRuntimeFactory:chapterConfiguration.runtimeFactory,onChapterConfigurationChanged:()=>status('ready'),chapterConcurrency:config.chapterConcurrency??2,maxConcurrentOperations:config.maxConcurrentOperations??4}).init();
   // Credentials may become ready after this independently useful RP service.
   // Resolve them dynamically and apply an existing shared revision once ready.
   ctx.inject(['credentials'],async()=>{

@@ -531,6 +531,12 @@ const MESSAGES = {
   RUN_NOT_FOUND: '找不到這個存檔，可能已被移到回收區。',
   OPENING_STALE: '開場資訊已經更新，請重新選擇。', OPENING_EXPIRED: '開場選擇已逾時，請重新選擇。',
   VERSION_CONFLICT: '故事剛剛更新過，請重新整理後再試。', STALE_HISTORY_TARGET: '最後一段已經變更，請重新確認。',
+  OUTPUT_CONTROL_UNSUPPORTED: '這個模型路線不支援所選的輸出格式。舞台沒有自動降級或改用其他模型。請檢查進階工坊裡的輸出格式設定。',
+  OUTPUT_SCHEMA_UNSUPPORTED: '這項工作沒有可用的供應商 Schema，或目前路線不支援該結構。沒有自動降級。',
+  SCHEMA_KEYWORD_UNSUPPORTED: '這個模型路線無法約束 Schema 中的必要規則。舞台沒有略過規則或自動降級。',
+  STRICT_TOOL_UNSUPPORTED: '這個模型路線不支援目前要求的工具格式約束。舞台沒有自動改換模型。',
+  INVALID_OUTPUT_CONTROL: '這項工作無法套用目前的輸出格式設定。請檢查進階工坊裡的設定。',
+  MODEL_OUTPUT_REFUSAL: '模型拒絕產生回覆。這不是 JSON 格式錯誤，不會以格式修復代替。',
   MODEL_TIMEOUT: '模型沒有在時間內完成，這一輪沒有保存。', CANCELLED: '已取消，這一輪沒有保存。',
   NEEDS_TIME_PRECISION: '故事需要你確認這一步的時間。',
   IDEAS_STALE: '故事剛剛有更新，請再按一次「想法」。', IDEAS_BUSY: '正在取得想法，請稍候。',
@@ -621,16 +627,23 @@ function createOperations({store, call, reload, syncDraftWrites=async()=>{}, get
   }
 
   async function submit(kind, payload, {input = payload.input ?? null, timeConfirmation = payload.timeConfirmation ?? null, expectedRewriteHead = null} = {}) {
-    const r = run(); if (!r || op()?.phase === 'running' || (['turn','regenerate','stageResume','settlementResume'].includes(kind)&&r.chapterSettlement?.blocked===true)) return;
-    const operationId = uuid(), my = ++polling, viewerId = getViewerId();
+    const r = run(); if (!r || op()?.phase === 'running' || op()?.phase === 'committed_read' || (['turn','regenerate','stageResume','settlementResume'].includes(kind)&&r.chapterSettlement?.blocked===true)) return;
+    const previousOp = op(), operationId = uuid(), my = ++polling, viewerId = getViewerId();
     store.set(s => ({...s, notice: null, op: {kind, phase: 'running', stage: kind === 'settlementResume' ? 'post_stat' : 'memory', startedAt: Date.now(), operationId, requestId: payload.requestId ?? null, input, timeConfirmation, failure: null, savedBody: kind === 'settlementResume' ? s.op?.savedBody ?? null : null, savedBodyHash: kind === 'settlementResume' ? s.op?.savedBodyHash ?? null : null}}));
     try {
-      const fresh = await call('runView', {runId: r.runId});if((fresh.lifecycleRevision??0)!==(r.lifecycleRevision??0)){onRunUnavailable();return;}if(my!==polling)return;store.set(x => x.runId === r.runId ? {...x, run: fresh} : x);
+      const fresh = await call('runView', {runId: r.runId});
+      if (my !== polling) return;
+      if ((fresh.lifecycleRevision ?? 0) !== (r.lifecycleRevision ?? 0)) { onRunUnavailable(); return; }
+      store.set(x => x.runId === r.runId ? {...x, run: fresh} : x);
+      if (kind !== 'rollback' && fresh.chapterSettlement?.blocked) {
+        store.set(s => ({...s, op:previousOp, ...(kind === 'turn' ? {draft:input} : {})}));
+        return;
+      }
       if (kind === 'regenerate' && (store.get().runId !== r.runId || !expectedRewriteHead || fresh.lastTurn?.commitId !== expectedRewriteHead)) throw Object.assign(Error('最後一段已變更，請重新確認要修改的正文。'),{code:'STALE_HISTORY_TARGET'});
       if(kind==='turn'){await syncDraftWrites();if(my!==polling)return;await call('draftSave',{runId:r.runId,input,requestId:payload.requestId,...(viewerId?{viewerId}:{}),expectedLifecycleRevision:fresh.lifecycleRevision??0});if(my!==polling)return;}
       const receipt = await call('operationSubmit', {...payload, kind, runId: r.runId, operationId, ...(viewerId ? {viewerId} : {}), ...base(fresh)});
       if(my===polling) patch({acceptedAt:receipt?.acceptedAt??null,receiptAt:Date.now()});
-      if (receipt?.operationId && receipt.operationId !== operationId) patch({operationId: receipt.operationId});
+      if (my === polling && receipt?.operationId && receipt.operationId !== operationId) patch({operationId: receipt.operationId});
     } catch (error) {
       if(my!==polling)return;
       if (error.code === 'CONNECTION_UNKNOWN' || error.name === 'AbortError') { patch({phase: 'unknown', checking: true}); return watch(my); }
@@ -644,17 +657,20 @@ function createOperations({store, call, reload, syncDraftWrites=async()=>{}, get
     let reading = false, readAttempt = null, retriesLeft = 1;
     for (let i = 0; token === polling; i++) {
       const o = op(); if (!o) return;
-      let receipt, progress;
+      let receipt;
       try {
-        [receipt, progress] = await Promise.all([
-          call('operationStatus', {runId: run().runId, ...(o.operationId ? {operationId: o.operationId} : {}), ...(o.phase === 'unknown' && o.requestId ? {requestId: o.requestId} : {})}),
-          call('progress', {runId: run().runId}).catch(() => null)]);
-      } catch (error) { if (i > 40) return patch({phase: 'unknown', checking: false}); await sleep(1200); continue; }
+        receipt = await call('operationStatus', {runId: run().runId, ...(o.operationId ? {operationId: o.operationId} : {}), ...(o.phase === 'unknown' && o.requestId ? {requestId: o.requestId} : {})});
+      } catch (error) { if (token !== polling) return; if (i > 40) return patch({phase: 'unknown', checking: false}); await sleep(1200); continue; }
       if (token !== polling) return;
-      const ownedProgress = progress?.operationId === o.operationId && progress?.requestId === o.requestId ? progress : null;
-      const stage = ownedProgress?.stage ?? receipt?.stage;
-      const attemptId = ownedProgress?.attemptId ?? receipt?.attemptId;
-      if (receipt?.requestOutcome?.status === 'committed' || DONE.has(receipt?.status)) return settle({status: 'committed'});
+      // HostJobs.view already projects the active owner's stage and attempt.
+      const {stage, attemptId} = receipt ?? {};
+      const committedHere = receipt?.requestOutcome?.status === 'committed' && receipt.requestOutcome.operationId === o.operationId;
+      if (committedHere || DONE.has(receipt?.status) || receipt?.status === 'retired') {
+        if (receipt.runId !== run()?.runId || receipt.operationId !== o.operationId || receipt.requestId !== o.requestId ||
+            !Number.isSafeInteger(receipt.canonical?.version) || !Object.hasOwn(receipt.canonical,'head'))
+          return patch({phase: 'unknown', checking: false});
+        return settle({status: 'committed', canonical: receipt.canonical, retired: receipt.status === 'retired'});
+      }
       if (PENDING.has(receipt?.status) || receipt?.status === 'cancel-requested') {
         if ((stage && stage !== op()?.stage) || op()?.phase !== 'running') patch({stage: stage ?? op()?.stage, phase: 'running', checking: false});
         if (receipt.status === 'cancel-requested' && !op()?.cancelRequested) patch({cancelRequested:true});
@@ -679,12 +695,33 @@ function createOperations({store, call, reload, syncDraftWrites=async()=>{}, get
   async function settle(receipt) {
     const token = ++polling, o = op();
     if (receipt.status === 'committed') {
-      await reload({highlight: true});
-      if (token === polling) {
+      const currentRun = run(), viewer = getViewerId();
+      const ownsRead = () => token === polling && getViewerId() === viewer &&
+        store.get().runId === currentRun.runId && op()?.operationId === o.operationId;
+      // Keep the small authority stamp for read-only retries. Never retain the receipt's prose.
+      const canonical = receipt.canonical;
+      patch({phase: 'committed_read', checking: true, canonical, savedBody: null, savedBodyHash: null});
+      if ((receipt.retired || ['regenerate','rollback'].includes(o.kind)) && currentRun.head !== canonical?.head)
+        store.set(s => ({...s, turns: s.turns.filter(t => t.commitId !== currentRun.head), recapIndex: null, pins: null}));
+      for (let read = 0; ownsRead(); read++) {
+        try {
+          const loaded = await reload({highlight: true, canonical, lifecycle: currentRun.lifecycleRevision ?? 0, ownsRead});
+          if (!loaded || !ownsRead()) return;
+          break;
+        } catch (error) {
+          if (!ownsRead()) return;
+          if (error.code === 'RUN_LIFECYCLE_CHANGED') { onRunUnavailable(); return; }
+          if (read === 0) { await sleep(250); continue; }
+          patch({checking: false});
+          return;
+        }
+      }
+      if (ownsRead()) {
         store.set(s => ({...s, op: null, flash: Date.now()}));
         requestAnimationFrame(()=>{if(token===polling && run()?.runId && !document.querySelector('#composer-input')?.disabled){
+          const now=Date.now(), confirmedTurn=run().lastTurn?.requestId===o.requestId;
           const last={runId:run().runId,requestId:o.requestId,sentAt:o.startedAt,hostAcceptedAt:o.acceptedAt??null,
-            receiptAt:o.receiptAt??null,previewReadableAt:o.previewReadableAt??null,firstReadableAt:o.previewReadableAt??(document.querySelector('.turn .prose')?Date.now():null),safeInputAt:Date.now()};
+            receiptAt:o.receiptAt??null,previewReadableAt:o.previewReadableAt??null,firstReadableAt:o.previewReadableAt??(confirmedTurn&&document.querySelector('.turn .prose')?now:null),draftReadyAt:now,safeInputAt:run().chapterSettlement?.blocked?null:now};
           store.set({lastTurnPerformance:last});
         }});
       }
@@ -739,16 +776,17 @@ function createOperations({store, call, reload, syncDraftWrites=async()=>{}, get
       try { const r = await call('cancel', {runId: run().runId, operationId: o.operationId, ...(o.requestId ? {requestId: o.requestId} : {})}); if (!r?.cancelRequested) patch({cancelling: false, cancelRefused: r?.reason ?? 'not_running'}); }
       catch { patch({cancelling: false}); }
     },
-    recheck() { const o = op(); if (!o) return; patch({phase: 'unknown', checking: true}); return watch(++polling); },
+    recheck() { const o = op(); if (!o) return; if (o.phase === 'committed_read') return o.checking ? undefined : settle({status:'committed', canonical:o.canonical}); patch({phase: 'unknown', checking: true}); return watch(++polling); },
     regenerate(guidance, target) { const last = store.get().turns.at(-1); if (last) return submit('regenerate', {requestId: uuid(), ...(guidance ? {guidance} : {})}, {input: last.input,expectedRewriteHead:target}); },
     rollback() { return submit('rollback', {confirmation: 'rollback-last-committed-turn'}, {input: store.get().turns.at(-1)?.input ?? ''}); },
     // Returns the uncommitted input to the composer; nothing was saved.
-    dismiss() { const o = op(); polling++; store.set(s => ({...s, op: null, draft: o?.input && o.kind === 'turn' ? o.input : s.draft})); },
+    dismiss() { const o = op(); if (o?.phase === 'committed_read') return; polling++; store.set(s => ({...s, op: null, draft: o?.input && o.kind === 'turn' ? o.input : s.draft})); },
     // Reattach to an operation the Host still owns (e.g. after reopening the panel).
     async adopt(runId) {
+      const token = polling;
       try {
         const receipt = await call('operationStatus', {runId});
-        if ((store.get().runId ?? run()?.runId) !== runId) return;
+        if (token !== polling || op() || (store.get().runId ?? run()?.runId) !== runId) return;
         if(['failed','cancelled','interrupted'].includes(receipt?.status) && (receipt.failure?.stageAvailable||receipt.failure?.bodyAvailable)){
           store.set(s=>({...s,op:{kind:receipt.kind,operationId:receipt.operationId,requestId:receipt.requestId,input:receipt.kind==='turn'&&s.draft?s.draft:null,adopted:true}}));
           return settle(receipt);
@@ -833,6 +871,21 @@ function nestedQuotes(body,blocked){
   else if(stack.at(-1)?.end===c){const row=stack.pop();if(stack.length)ranges.push([row.start,i+1]);}
  }return ranges;
 }
+// Rejoin only display fragments on both sides of the same nested quotation.
+function joinNestedSpeech(body,spans){
+ if(spans.length<2)return spans;
+ const ends=new Map(nestedQuotes(body,codeRanges(body)));
+ const out=[];
+ for(const s of spans){
+  const prev=out.at(-1);
+  let end=prev?.end;
+  if(prev?.speakerId===s.speakerId)while(ends.has(end)&&ends.get(end)<=s.start)end=ends.get(end);
+  if(prev?.speakerId===s.speakerId&&s.start>prev.end&&end===s.start&&!/[\r\n<>]/.test(body.slice(prev.end,s.start))){
+   prev.end=s.end;prev.text=body.slice(prev.start,prev.end);
+  }else out.push({...s});
+ }
+ return out;
+}
 const intersects=(a,b)=>a[0]<b[1]&&b[0]<a[1];
 function boundaries(body){const result=new Set([0,body.length]);for(const row of new Intl.Segmenter('und',{granularity:'grapheme'}).segment(body))result.add(row.index);return result;}
 function occurrence(body,text,n){let start=0,positions=[];while(positions.length<=256){const i=body.indexOf(text,start);if(i<0)break;positions.push(i);start=i+text.length;}if(positions.length>256||!positions.length||n===undefined&&positions.length!==1)return null;const at=n??1;return Number.isSafeInteger(at)&&at>=1&&at<=positions.length?positions[at-1]:null;}
@@ -862,9 +915,9 @@ function dialoguePalette(actors=[]){
  return result;
 }
 
-return {DIALOGUE_OUTPUT_GUIDE,writerDialogueContract,decodeWriterDialogue,writerDialogueStatus,makeDialoguePresentation,validDialoguePresentation,dialoguePalette};})();
+return {DIALOGUE_OUTPUT_GUIDE,writerDialogueContract,decodeWriterDialogue,writerDialogueStatus,makeDialoguePresentation,validDialoguePresentation,dialoguePalette,joinNestedSpeech};})();
 const m4=(()=>{const {h}=m1;
-const {validDialoguePresentation}=m5;
+const {validDialoguePresentation,joinNestedSpeech}=m5;
 
 // Presentation helpers for Stage v2. Story text is always inserted as text.
 
@@ -894,6 +947,7 @@ function proseNodes(turn, run, {onSpeaker, draft = false} = {}) {
   if (!draft && turn.dialoguePresentation) {
     try { spans = validDialoguePresentation(turn.dialoguePresentation, {body, bodyHash: turn.bodyHash, runId: run.runId, snapshotHash: run.snapshot?.hash, commitId: turn.commitId, actors})?.spans ?? []; } catch { spans = []; }
   }
+  spans = joinNestedSpeech(body, spans);
   const pieces = []; let at = 0;
   for (const s of spans) { if (s.start > at) pieces.push({text: body.slice(at, s.start)}); pieces.push({text: body.slice(s.start, s.end), speakerId: s.speakerId}); at = s.end; }
   if (at < body.length) pieces.push({text: body.slice(at)});
@@ -1321,11 +1375,13 @@ function lastTools(s, {store, ops}) {
 // scean-stat-frozen-v1
 function renderPending(s, actions) {
   const {ops} = actions, op = s.op, label = {regenerate: '重寫這段', settlementResume: '繼續整理', rollback: '收回這一步'}[op.kind] ?? '你';
-  const input = op.input ? h('div', {class: 'you is-pending'}, h('span', {class: 'you-tag'}, label), h('p', null, op.input), h('span', {class: 'unsaved'}, '尚未保存')) : null;
+  const input = op.input && op.phase !== 'committed_read' ? h('div', {class: 'you is-pending'}, h('span', {class: 'you-tag'}, label), h('p', null, op.input), h('span', {class: 'unsaved'}, '尚未保存')) : null;
   const btn = (text, fn, cls = 'ghost') => h('button', {class: `${cls} small`, type: 'button', onclick: fn}, text);
   const card = (tone, title, text, ...buttons) => h('div', {class: `status-card tone-${tone}`, role: tone === 'bad' ? 'alert' : 'status'}, h('strong', {class: 'status-title'}, title), text ? h('p', null, text) : null, buttons.length ? h('div', {class: 'row'}, buttons) : null);
   let status;
   switch (op.phase) {
+    case 'committed_read':
+      status = card('neutral', '這次操作已保存', op.checking ? '正在讀取最新正文。' : '暫時讀不到最新正文，可以重新讀取。', op.checking ? null : btn('重新讀取正文', () => ops.recheck(), 'primary')); break;
     case 'running': {
       const at = phaseIndex(op.stage);
       status = h('div', {class: 'status-card tone-busy', role: 'status'},
@@ -1696,6 +1752,7 @@ function openArchitectWorkspace(run,actions) {
   document.body.append(dialog);dialog.showModal();void show('brief');
 }
 
+/* OUTPUT_MODES_UI */
 async function openRuntimeSettings(run,lastTurn,actions) {
   const api=globalThis.__SCEAN_NATIVE__?.request;
   if(!run?.runId || !api || document.querySelector('#stage-runtime-settings')) return;
@@ -1722,12 +1779,30 @@ async function openRuntimeSettings(run,lastTurn,actions) {
     consultLimit=number('每輪最多次數',1,8);timeoutSeconds=number('每次期限（秒）',1,600);readLimit=number('每次諮詢最多查詢資料次數',1,12);
     add('p','指定獨立供應商後，該供應商可收到本局的作者資料、相關角色知識與當輪諮詢。',budget);
   }
+  const outputModes=mountOutputModes(document);dialog.append(outputModes.root);outputModes.setDisabled(true);
+  const globalModes=mountOutputModes(document,{global:true});globalModes.root.firstElementChild.textContent='全域輸出格式預設（進階）';dialog.append(globalModes.root);globalModes.setDisabled(true);
+  const globalSave=add('button','儲存全域輸出格式',globalModes.root),globalMsg=add('p',undefined,globalModes.root);globalSave.disabled=true;
+  let globalSnapshot;
+  function showGlobal(value){
+    globalSnapshot=value;globalModes.render(value);globalModes.setDisabled(false);globalSave.disabled=false;
+  }
+  globalSave.onclick=async()=>{
+    if(!dialog.open||!current()||!globalSnapshot)return;
+    const modes=globalModes.changes();
+    if(!modes){globalMsg.textContent='全域輸出格式沒有變更。';return;}
+    globalModes.setDisabled(true);globalSave.disabled=true;
+    try{
+      const value=await api('agentModelDefaultsSave',{roles:globalSnapshot.settings.roles,outputModes:modes,expectedRevision:globalSnapshot.settings.revision,operationId:crypto.randomUUID()});
+      if(!dialog.open||!current())return;showGlobal(value);globalMsg.textContent='已儲存。從下一個新請求起生效。';
+    }catch(error){if(dialog.open){globalMsg.textContent=error.code==='VERSION_CONFLICT'?'全域設定已變更，請關閉後重新讀取。':'無法儲存全域輸出格式。';}}
+  };
   const msg=add('p','正在讀取…'), save=add('button','儲存'), exit=add('button','關閉');
   for(const el of [role,model,effort,policy])el.parentElement.style.display='block';
   const current=()=>!actions||actions.store.get().run?.runId===run.runId&&actions.store.get().run?.snapshot?.hash===run.snapshot?.hash;
   const unsubscribe=actions?.store.subscribe(()=>{if(!current()&&dialog.open)dialog.close();});
   document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{unsubscribe?.();dialog.remove();},{once:true});exit.onclick=()=>dialog.close();
-  let snapshot,catalog,loading=0; save.disabled=true;
+  let snapshot,catalog,loading=0,modelEdited=false; save.disabled=true;
+  void api('agentModelDefaults',{}).then(value=>{if(dialog.open&&current())showGlobal(value);}).catch(()=>{});
   const labels={architect:'故事架構師',director:'導演',writer:'Writer',character:'角色',stat:'PostStat',adjudicator:'裁定',summary:'章節摘要',calendar:'日曆',forum:'論壇',ideas:'靈感'};
   const pair=x=>JSON.stringify([x.provider,x.model]);
   async function refreshEfforts(existing) {
@@ -1741,10 +1816,12 @@ async function openRuntimeSettings(run,lastTurn,actions) {
       for(const v of c.efforts)opt(effort,v,v);
       effort.value=existing??'';if(effort.selectedIndex<0){msg.textContent='原推理設定目前無法使用，請重新選擇。';effort.selectedIndex=0;}
       effort.disabled=false;save.disabled=false;
-    }catch{if(ticket===loading)msg.textContent='無法確認模型支援的推理設定。';}
+    }catch{if(ticket===loading){msg.textContent='無法確認模型支援的推理設定。可以保留目前的模型並儲存輸出格式。';effort.disabled=true;save.disabled=modelEdited;}}
   }
   function roleChanged(){
     const r=role.value,sel=snapshot.settings.roles[r],effective=snapshot.effective?.[r];
+    modelEdited=false;
+    if(sel&&![...model.options].some(o=>o.value===pair(sel)))opt(model,pair(sel),'已儲存，目前無法選用：'+sel.provider+' / '+sel.model);
     model.value=sel?pair(sel):'';
     msg.textContent=effective?'本輪以後的有效設定：'+effective.provider+' / '+effective.model+' · '+(effective.reasoningEffort??'供應商預設'):'使用繼承設定';
     return refreshEfforts(sel?.reasoningEffort);
@@ -1754,18 +1831,18 @@ async function openRuntimeSettings(run,lastTurn,actions) {
     if(!dialog.open)return;
     for(const r of catalog.roles)if(r!=='architect'||run.architect?.enabled)opt(role,r,labels[r]??r);
     opt(model,'','繼承設定');for(const p of catalog.providers)for(const m of p.models)opt(model,JSON.stringify([p.id,m.id]),p.name+' / '+m.name);
-    policy.value=snapshot.settings.settlementMode??'legacy';
+    policy.value=snapshot.settings.settlementMode??'legacy';outputModes.render(snapshot);outputModes.setDisabled(false);
     if(budget){consultLimit.value=snapshot.architectPolicy.maxConsultations;timeoutSeconds.value=snapshot.architectPolicy.timeoutMs/1000;readLimit.value=snapshot.architectPolicy.maxReadCalls;}
-    role.onchange=roleChanged;model.onchange=()=>refreshEfforts();await roleChanged();
+    role.onchange=roleChanged;model.onchange=()=>{modelEdited=true;return refreshEfforts();};effort.onchange=()=>{modelEdited=true;};await roleChanged();
     save.onclick=async()=>{if(!current()){dialog.close();return;}save.disabled=true;
       try{
         if(budget&&(!consultLimit.reportValidity()||!timeoutSeconds.reportValidity()||!readLimit.reportValidity())){save.disabled=false;return;}
         const bounds=budget?{maxConsultations:Number(consultLimit.value),timeoutMs:Number(timeoutSeconds.value)*1000,maxReadCalls:Number(readLimit.value)}:null;
         const changed=bounds&&(bounds.maxConsultations!==snapshot.architectPolicy.maxConsultations||bounds.timeoutMs!==snapshot.architectPolicy.timeoutMs||bounds.maxReadCalls!==snapshot.architectPolicy.maxReadCalls);
         const roles={...snapshot.settings.roles};const r=role.value;
-        if(model.value){const [provider,id]=JSON.parse(model.value);roles[r]={provider,model:id,...(effort.value?{reasoningEffort:effort.value}:{})};}else roles[r]=null;
-        snapshot=await api('agentModelsSave',{runId:run.runId,roles,...(changed?{architectPolicy:bounds}:{}),settlementMode:policy.value,expectedRevision:snapshot.settings.revision,operationId:crypto.randomUUID()});
-        msg.textContent='已儲存。新回合將使用這項設定。';save.disabled=false;
+        if(modelEdited){if(model.value){const [provider,id]=JSON.parse(model.value);roles[r]={provider,model:id,...(effort.value?{reasoningEffort:effort.value}:{})};}else roles[r]=null;}
+        snapshot=await api('agentModelsSave',{runId:run.runId,roles,outputModes:outputModes.changes(),...(changed?{architectPolicy:bounds}:{}),settlementMode:policy.value,expectedRevision:snapshot.settings.revision,operationId:crypto.randomUUID()});
+        outputModes.render(snapshot);modelEdited=false;msg.textContent='已儲存。新回合將使用這項設定。';save.disabled=false;
       }catch{msg.textContent='儲存失敗。請關閉後重新讀取設定。';}
     };
   }catch{msg.textContent='無法讀取這場演出的模型設定。';}
@@ -1774,34 +1851,35 @@ function openSceanReferenceSettings(run){
  const rpc=globalThis.__SCEAN_NATIVE__?.request;
  if(!run?.runId||!rpc||document.querySelector('[data-stage-reference-settings]'))return;
  const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
- const dialog=make('dialog'),form=make('form'),mode=make('select'),interval=make('input'),lore=make('input'),message=make('p'),history=make('div'),save=make('button','儲存設定'),close=make('button','關閉');
+ const dialog=make('dialog'),form=make('form'),mode=make('select'),interval=make('input'),lore=make('input'),contextual=make('input'),message=make('p'),history=make('div'),save=make('button','儲存設定'),close=make('button','關閉');
  dialog.dataset.stageReferenceSettings='';dialog.setAttribute('aria-label','查書與靈感');
  Object.assign(dialog.style,{maxWidth:'min(94vw,36rem)',width:'100%',boxSizing:'border-box',color:'CanvasText',background:'Canvas',padding:'1rem',border:'1px solid GrayText',borderRadius:'12px',maxHeight:'85dvh',overflow:'auto'});
  Object.assign(form.style,{display:'grid',gap:'.55rem'});
  interval.type='number';interval.min='1';interval.max='1000';interval.step='1';interval.required=true;
- lore.type='checkbox';save.type='submit';save.disabled=true;close.type='button';
+ lore.type=contextual.type='checkbox';save.type='submit';save.disabled=true;close.type='button';
  message.setAttribute('role','status');history.setAttribute('aria-label','靈感批次');
  const addLabel=(text,input)=>{const l=make('label',text+' ');l.append(input);form.append(l);};
  form.append(make('h2','查書與靈感'));
  addLabel('允許導演按需查世界書（單 Writer 模式）',lore);
  addLabel('靈感來源',mode);
  addLabel('每幾個有效回合準備一批',interval);
- form.append(make('small','兩項各自開關。更改靈感模式或間隔後從現在計數；啟用聯想或搜尋可能產生用量。'),save,close,message,history);
+ addLabel('允許把近期玩家行動與正文節錄送給靈感模型；搜尋只送經檢查的抽象查詢。',contextual);
+ form.append(make('small','兩項各自開關。更改靈感模式或間隔後從現在計數；啟用聯想或搜尋可能產生用量。舊團未勾選同意前，不會啟動新靈感批次。'),save,close,message,history);
  dialog.append(form);document.body.append(dialog);
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  dialog.showModal();
  const common={runId:run.runId,expectedLifecycleRevision:run.lifecycleRevision??0};
  const labels={off:'關閉',model:'模型聯想',search:'外部搜尋（DeepSeek）'};
- const states={ready:'已備妥',injected:'已送入 Writer',running:'背景準備中',expired:'已過期',failed:'未取得素材（舊紀錄）',missed:'本次略過',interrupted:'重啟中斷'};
+ const states={ready:'已備妥',injected:'已提供給演出模型',running:'背景準備中',expired:'已過期',failed:'未取得素材（舊紀錄）',missed:'本次略過',interrupted:'重啟中斷'};
  let current;
  const show=value=>{
   current=value;mode.replaceChildren(...[...new Set([...value.availableModes,value.mode])].map(key=>{const o=make('option',labels[key]);o.value=key;if(!value.availableModes.includes(key))o.disabled=true;return o;}));
-  mode.value=value.mode;interval.value=value.interval;lore.checked=value.loreEnabled===true;save.disabled=false;
+  mode.value=value.mode;interval.value=value.interval;lore.checked=value.loreEnabled===true;contextual.checked=value.contextual===true;save.disabled=false;
   const open=new Set([...history.querySelectorAll('details[open]')].map(d=>d.dataset.id));
   history.replaceChildren(make('h3','最近批次'),...value.batches.slice(0,10).map(b=>{
    const d=make('details');d.dataset.id=b.id;d.open=open.has(b.id);
-   const failures={search_empty:'搜尋沒找到可用素材',search_failed:'外部搜尋失敗',compose_timeout:'搜尋成功，整理逾時',compose_limit:'搜尋成功，整理輸出遭截斷',compose_failed:'搜尋成功，整理失敗',model_timeout:'模型聯想逾時',model_limit:'模型聯想輸出遭截斷',model_failed:'模型聯想失敗',provider_unavailable:'素材來源未設定'};
+   const failures={planner_timeout:'選題逾時',planner_limit:'選題輸出遭截斷',planner_failed:'未能取得有效選題',planner_repeated:'與近期題目相似，已略過',planner_private:'題目未通過隱私檢查',search_empty:'搜尋沒找到可用素材',search_failed:'外部搜尋失敗',compose_timeout:'搜尋成功，整理逾時',compose_limit:'搜尋成功，整理輸出遭截斷',compose_failed:'搜尋成功，整理失敗',model_timeout:'模型聯想逾時',model_limit:'模型聯想輸出遭截斷',model_failed:'模型聯想失敗',provider_unavailable:'素材來源未設定'};
    d.append(make('summary',String(b.turn)+' 輪 · '+(failures[b.failure]??states[b.state]??b.state)+(b.injectedTurn?' → 第 '+b.injectedTurn+' 輪':'')));
    if(b.reference)d.append(make('p',b.reference));if(b.query)d.append(make('p','查詢：'+b.query));for(const s of b.sources??[])d.append(make('p',s));return d;
   }));
@@ -1811,7 +1889,7 @@ function openSceanReferenceSettings(run){
   e.preventDefault();if(!current||save.disabled)return;
   if(!Number.isInteger(interval.valueAsNumber)||interval.valueAsNumber<1||interval.valueAsNumber>1000){message.textContent='回合數必須是 1～1000 的整數。';return;}
   save.disabled=true;
-  try{const v=await rpc('inspirationSettingsSave',{...common,mode:mode.value,interval:interval.valueAsNumber,loreEnabled:lore.checked,expectedRevision:current.revision,expectedLookupRevision:current.lookupRevision});if(dialog.open){show(v);message.textContent='已儲存。';}}
+  try{const v=await rpc('inspirationSettingsSave',{...common,mode:mode.value,interval:interval.valueAsNumber,loreEnabled:lore.checked,contextual:contextual.checked,expectedRevision:current.revision,expectedLookupRevision:current.lookupRevision});if(dialog.open){show(v);message.textContent='已儲存。';}}
   catch(e){message.textContent=e.code==='INSPIRATION_SETTINGS_CHANGED'?'設定已變動，請關閉視窗再開一次。':'尚未儲存。若正在生成，請等本輪結束再試。';}
   finally{save.disabled=false;}
  };
@@ -1969,18 +2047,27 @@ const SHEETS = {
           h('label', {class: 'ghost small file-pick'}, '匯入筆記', h('input', {type: 'file', accept: '.json,application/json', hidden: true, onchange: e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importNotes(s, actions, f); }}))),
         h('p', {class: 'fine'}, '演出備份（進階工坊 › 備份與匯入匯出）不包含筆記與世界動態的已讀紀錄。要保留筆記，請另外「匯出筆記」；重新匯入同一場演出後，再「匯入筆記」就能接回原本的段落。')]};
     }
-    if (mode === 'owner' && !s.spoilerOk[s.runId]) return {title: '設定集', body: [tabs, h('div', {class: 'empty-state is-warn'}, h('strong', null, '完整設定集包含劇透'),
+    const tier = typeof mode === 'object' ? mode.tier : mode;
+    if (tier === 'owner' && !s.spoilerOk[s.runId]) return {title: '設定集', body: [tabs, h('div', {class: 'empty-state is-warn'}, h('strong', null, '完整設定集包含劇透'),
       h('p', null, '這是本局固定版本的全部設定，包括故事還沒揭露的祕密。閱讀不會改變角色知道的事。'),
       h('button', {class: 'primary', type: 'button', onclick: () => actions.store.set(x => ({...x, spoilerOk: {...x.spoilerOk, [x.runId]: true}}))}, '我了解，顯示完整設定集'))]};
-    const entryId = typeof mode === 'object' ? mode.entryId : null, tier = typeof mode === 'object' ? mode.tier : mode;
+    const entryId = typeof mode === 'object' ? mode.entryId : null;
+    const previousCursors = typeof mode === 'object' ? mode.previousCursors ?? [] : [];
+    const cursor = typeof mode === 'object' ? mode.cursor ?? 0 : 0;
+    const offset = typeof mode === 'object' ? mode.offset ?? 0 : 0;
+    const pageArg = {tier, cursor, previousCursors, offset};
     const action = tier === 'owner' ? 'ownerWorldbook' : 'playerWorldbook';
-    const d = useData(s, actions, ['lore', tier, entryId], () => actions.call(action, {runId: s.runId, expectedSnapshotHash: s.run.snapshot?.hash, ...(entryId ? {entryId} : {})}));
+    const d = useData(s, actions, ['lore', s.runId, tier, entryId, cursor], () => actions.call(action, {runId: s.runId, expectedSnapshotHash: s.run.snapshot?.hash, ...(entryId ? {entryId} : {cursor, limit:30})}));
     const banner = tier === 'owner' ? h('p', {class: 'spoiler-banner', role: 'note'}, '完整設定集・含劇透・不代表你已知') : h('p', {class: 'public-banner', role: 'note'}, '作者標為公開的設定・不代表你在故事中已經得知');
-    if (!d) return {title: '設定集', body: [tabs, banner, wait()]}; if (d.error) return {title: '設定集', body: [tabs, banner, failed(d)]};
+    if (!d) return {title: '設定集', body: [tabs, banner, wait()]}; if (d.error) return {title: '設定集', body: [tabs, banner, failed(d, () => { if(cursor) actions.sheet('lore', tier); else actions.store.set({sheetData:null}); })]};
     const v = d.value;
-    if (entryId) return {title: v.entry?.title ?? '設定', body: [h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('lore', tier)}, '‹ 回到列表'), banner, h('p', {class: 'lore-text'}, v.entry?.content ?? '')]};
-    return {title: '設定集', body: [typeof mode === 'string' ? tabs : null, banner,
-      (v.entries ?? []).length ? h('ul', {class: 'lore'}, v.entries.map(e => h('li', null, h('button', {class: 'lore-row', type: 'button', onclick: () => actions.sheet('lore', {tier, entryId: e.id})}, h('strong', null, e.title || '未命名條目'), e.bookTitle ? h('small', null, e.bookTitle) : null)))) : h('p', {class: 'meta'}, '沒有可以顯示的條目。')]};
+    if (entryId) return {title: v.entry?.title ?? '設定', body: [h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('lore', pageArg)}, '‹ 回到列表'), banner, h('p', {class: 'lore-text'}, v.entry?.content ?? '')]};
+    return {title: '設定集', body: [tabs, banner,
+      Number.isInteger(v.total) && v.total > 0 ? h('p', {class:'meta', role:'status'}, '共 '+v.total+' 條・目前顯示 '+(offset+1)+'–'+(offset+(v.entries?.length??0))+' 條') : null,
+      (v.entries ?? []).length ? h('ul', {class: 'lore'}, v.entries.map(e => h('li', null, h('button', {class: 'lore-row', type: 'button', onclick: () => actions.sheet('lore', {...pageArg, entryId: e.id})}, h('strong', null, e.title || '未命名條目'), e.bookTitle ? h('small', null, e.bookTitle) : null)))) : h('p', {class: 'meta'}, '沒有可以顯示的條目。'),
+      h('div', {class:'row', 'aria-label':'設定集分頁'},
+        previousCursors.length ? h('button', {type:'button',class:'ghost small',onclick:()=>actions.sheet('lore',{tier,...previousCursors.at(-1),previousCursors:previousCursors.slice(0,-1)})}, '上一頁') : null,
+        v.nextCursor != null ? h('button', {type:'button',class:'ghost small',onclick:()=>actions.sheet('lore',{tier,cursor:v.nextCursor,offset:offset+(v.entries?.length??0),previousCursors:[...previousCursors,{cursor,offset}]})}, '載入更多（下一頁）') : null)]};
   },
 
   // 回顧: chapters, full summaries, search over saved story text, and a passage view. The passage view
@@ -2156,14 +2243,37 @@ async function loadShelf() {
 let shownOffer = null;
 function jumpToLatestBody(){const body=reader?.latestBody();if(body){const bar=document.querySelector('.reader-bar')?.getBoundingClientRect().bottom??0;window.scrollBy({top:body.getBoundingClientRect().top-Math.max(12,bar+12),behavior:'instant'});}}
 
-async function reload({highlight = false} = {}) {
-  const runId = store.get().runId; if (!runId) return;
-  const epoch = selectionEpoch;
-  const [run, history, pins] = await Promise.all([call('runView', {runId}), call('historyPage', {runId, limit: 20, changes: true}), call('playerPins', {runId}).catch(() => null)]);
-  const recapIndex = run?.snapshot?.hash ? await call('playerRecap', {runId, expectedSnapshotHash: run.snapshot.hash}).catch(() => null) : null;
-  if (epoch !== selectionEpoch) return; // a newer selection owns the view
-  const before = store.get().pins?.pins?.map(p => p.id) ?? [], gone = (pins?.dropped ?? []).filter(d => before.includes(d.id));
-  store.set(s => ({...s, run, pins, recapIndex, ...(gone.length ? {notice: `有 ${gone.length} 則釘選來自已收回或重寫的段落，已移除。`} : {}), turns: history.turns ?? [], history: {hasMore: !!history.hasMore, beforeCursor: history.beforeCursor ?? null}, highlight: highlight ? history.turns?.at(-1)?.commitId ?? null : s.highlight}));
+let reloadSerial = 0, pinsSerial = 0;
+async function reload({highlight = false, canonical, lifecycle, ownsRead = () => true} = {}) {
+  const runId = store.get().runId, epoch = selectionEpoch, serial = ++reloadSerial;
+  const current = () => serial === reloadSerial && epoch === selectionEpoch && store.get().runId === runId;
+  if (!runId) return false;
+  const [run, history] = await Promise.all([call('runView', {runId}), call('historyPage', {runId, limit: 20, changes: true})]);
+  if (!current() || !ownsRead()) return false;
+  if (lifecycle !== undefined && (run?.lifecycleRevision ?? 0) !== lifecycle)
+    throw Object.assign(Error('Run lifecycle changed'), {code:'RUN_LIFECYCLE_CHANGED'});
+  const head = run?.head ?? null;
+  if (run?.runId !== runId || history?.runId !== runId || history.head !== head ||
+      !Array.isArray(history.turns) || (history.turns.at(-1)?.commitId ?? null) !== head ||
+      (canonical && (run.version < canonical.version || (run.version === canonical.version && head !== canonical.head))))
+    throw Object.assign(Error('History and run changed during reload'), {code:'HISTORY_CURSOR_STALE'});
+  const before = store.get().pins?.pins?.map(p => p.id) ?? [];
+  store.set(s => ({...s, run, pins: null, recapIndex: null, turns: history.turns, history: {hasMore: !!history.hasMore, beforeCursor: history.beforeCursor ?? null}, highlight: highlight && (!canonical || head === canonical.head) ? head : null}));
+
+  // Independent projections cannot unblock input or overwrite a newer selection,
+  // commit, lifecycle, or explicit pin edit.
+  const sameView = () => current() && store.get().run?.version === run.version &&
+    store.get().run?.head === run.head && store.get().run?.lifecycleRevision === run.lifecycleRevision;
+  const pinRead = ++pinsSerial;
+  void call('playerPins', {runId}).then(pins => {
+    if (!sameView() || pinRead !== pinsSerial) return;
+    const gone = (pins?.dropped ?? []).filter(d => before.includes(d.id));
+    store.set({pins, ...(gone.length ? {notice: `有 ${gone.length} 則釘選來自已收回或重寫的段落，已移除。`} : {})});
+  }).catch(() => {});
+  if (run.snapshot?.hash) void call('playerRecap', {runId, expectedSnapshotHash:run.snapshot.hash, expectedHead:head}).then(recapIndex => {
+    if (sameView() && recapIndex?.runId === runId && recapIndex.head === head && recapIndex.snapshotHash === run.snapshot.hash) store.set({recapIndex});
+  }).catch(() => {});
+  return true;
 }
 
 const ops = createOperations({store,call,reload,syncDraftWrites:()=>draftKeeper.flush().catch(()=>{}),onRunUnavailable:()=>{void actions.home();},getViewerId: () => store.get().viewerId});
@@ -2203,17 +2313,23 @@ const actions = {
     const updated=await call('chapterSettlementRetry',{runId:state.runId,operationId:uuid(),expectedLifecycleRevision:state.run.lifecycleRevision??0,...(state.viewerId?{viewerId:state.viewerId}:{})});
     if(epoch===selectionEpoch){if(updated?.blocked!==undefined)store.set(s=>({...s,run:{...s.run,chapterSettlement:updated}}));else await actions.refreshChapterSettlement();}
   },
-  async refreshChapterSettlement(){
+  async refreshChapterSettlement(observeOwner=false){
     const s=store.get(),epoch=selectionEpoch;if(!s.runId||!s.run?.chapterSettlement?.required)return;
-    const result=await call('chapterSettlementStatus',{runId:s.runId});
-    if(epoch===selectionEpoch&&store.get().runId===s.runId&&JSON.stringify(store.get().run?.chapterSettlement)!==JSON.stringify(result))store.set(x=>({...x,run:{...x.run,chapterSettlement:result}}));
+    const chapter=s.run.chapterSettlement;
+    const observe=observeOwner && chapter.blocked && (chapter.status==='running' || (chapter.status==='pending' && chapter.automation?.running));
+    const result=await call('chapterSettlementStatus',{runId:s.runId,...(observe?{observeOwner:true}:{})});
+    if(epoch===selectionEpoch&&store.get().run===s.run&&JSON.stringify(s.run.chapterSettlement)!==JSON.stringify(result))store.set(x=>{
+      const m=x.lastTurnPerformance;
+      const ready=s.run.chapterSettlement.blocked && !result.blocked && !x.op && m?.safeInputAt===null && m.runId===s.runId && m.requestId===s.run.lastTurn?.requestId;
+      return {...x,run:{...x.run,chapterSettlement:result},...(ready?{lastTurnPerformance:{...m,safeInputAt:Date.now()}}:{})};
+    });
   },
   recycleRun(row){const r=store.get().run;recycle.confirm(row.runId===r?.runId?{...row,title:r.snapshot?.card?.name,playerName:r.playerIdentity?.name,revision:r.snapshot?.revision,turnCount:r.turnCount}:row,'runTrash');},
   recycleBin(){void recycle.show();},
   async home() { const epoch=++selectionEpoch;await draftKeeper.flush().catch(() => {});if(epoch!==selectionEpoch)return;recycle.reset(); ops.stop(); store.set({screen: 'shelf', runId: null, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null}); await loadShelf().catch(error => store.set({error})); },
   async open(runId) {
     const epoch=++selectionEpoch;await draftKeeper.flush().catch(()=>{});if(epoch!==selectionEpoch)return;recycle.reset();ops.stop();
-    store.set({screen: 'reader', runId, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null, draft: '', notice: null, highlight: null, feed: null});
+    store.set({screen: 'reader', runId, run: null, turns: [], op: null, sheet: null, confirm: null, ideas: null, draft: '', notice: null, highlight: null, feed: null, pins: null, recapIndex: null});
     try {
       const openingDraftVersion=draftKeeper.version();await reload();if(epoch!==selectionEpoch)return;
       // R4: drafts are saved per page viewer; read the same key back so a failed or
@@ -2285,13 +2401,22 @@ const actions = {
     for (const one of ids) await call('guideSeen', {id: one}).catch(() => null);
   },
   async pin(pin) {
-    const runId = store.get().runId;
-    try { const r = await call('playerPinAdd', {runId, commitId: pin.commitId, index: pin.index}); const pins = await call('playerPins', {runId}); store.set({pins, notice: r?.created === false ? '這件事已經釘選了。' : (pin.thread ? '已釘選。之後這件事有變化，會在這裡更新。' : '已釘選這一則。')}); }
-    catch (error) { store.set({notice: error?.code === 'PIN_LIMIT' ? '釘選最多 20 則；請先取消幾則。' : friendly(error)}); }
+    const runId = store.get().runId, epoch = selectionEpoch;
+    try {
+      const r = await call('playerPinAdd', {runId, commitId: pin.commitId, index: pin.index});
+      if (epoch !== selectionEpoch) return;
+      const read = ++pinsSerial, pins = await call('playerPins', {runId});
+      if (epoch === selectionEpoch && read === pinsSerial) store.set({pins, notice: r?.created === false ? '這件事已經釘選了。' : (pin.thread ? '已釘選。之後這件事有變化，會在這裡更新。' : '已釘選這一則。')});
+    } catch (error) { if (epoch === selectionEpoch) store.set({notice: error?.code === 'PIN_LIMIT' ? '釘選最多 20 則；請先取消幾則。' : friendly(error)}); }
   },
   async unpin(pinId) {
-    const runId = store.get().runId;
-    try { await call('playerPinRemove', {runId, pinId}); store.set({pins: await call('playerPins', {runId})}); } catch (error) { store.set({notice: friendly(error)}); }
+    const runId = store.get().runId, epoch = selectionEpoch;
+    try {
+      await call('playerPinRemove', {runId, pinId});
+      if (epoch !== selectionEpoch) return;
+      const read = ++pinsSerial, pins = await call('playerPins', {runId});
+      if (epoch === selectionEpoch && read === pinsSerial) store.set({pins});
+    } catch (error) { if (epoch === selectionEpoch) store.set({notice: friendly(error)}); }
   },
   async deleteNote(noteId) { const runId = store.get().runId; await call('playerNoteDelete', {runId, noteId}).catch(error => store.set({notice: friendly(error)})); store.set(s => ({...s, sheetData: null})); },
   latestBody(){jumpToLatestBody();},
@@ -2312,7 +2437,7 @@ function mount() {
   const checkLifecycle=async()=>{if(lifecyclePolling||document.visibilityState!=='visible')return;lifecyclePolling=true;const epoch=selectionEpoch;try{const state=store.get();if(state.screen==='shelf'){await loadShelf();}else if(state.run){const value=await call('runLifecycleStatus',{runId:state.runId});if(epoch===selectionEpoch&&(value.status!=='active'||value.lifecycleRevision!==(state.run.lifecycleRevision??0))){await actions.home();store.set({notice:'這場演出的回收狀態已改變，請重新選擇。'});}}}catch{}finally{lifecyclePolling=false;}};
   setInterval(checkLifecycle,2000);
   let settlementPolling=false;
-  setInterval(async()=>{if(settlementPolling||document.visibilityState!=='visible')return;settlementPolling=true;try{await actions.refreshChapterSettlement();}catch{}finally{settlementPolling=false;}},2200);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void checkLifecycle();});
+  setInterval(async()=>{if(settlementPolling||document.visibilityState!=='visible')return;settlementPolling=true;try{await actions.refreshChapterSettlement(true);}catch{}finally{settlementPolling=false;}},2200);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void checkLifecycle();});
   let lastFlash = 0, feedVersion = null, lastSheetView = null, readingY = null;
   setInterval(() => { const s = store.get(); if (s.screen === 'reader' && s.runId && document.visibilityState === 'visible' && !s.op) void actions.loadFeed(); }, 45000);
   // A shelf shown without a card scope (Studio still starting, or a record being re-created) heals itself.
