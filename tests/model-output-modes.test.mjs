@@ -60,13 +60,15 @@ test('format-only save works without a catalog lookup for unchanged model and le
   assert.throws(()=>validateOutputModes({writer:'typo'}),{code:'INVALID_MODEL_OUTPUT_MODE'});
   assert.throws(()=>validateOutputModes({unknown:'json_schema'}),{code:'INVALID_MODEL_OUTPUT_MODE'});
 });
-test('both renderer documents compile the output-mode selector into a hashed inline script',async()=>{
+test('legacy compiles the output-mode selector; Stage v2 edits output modes in the settings center',async()=>{
   const bundle=await compileStagePlayer(path.resolve('.'));
+  assert.match(bundle.html,/function mountOutputModes/);assert.match(bundle.html,/outputModes\.changes\(\)/);assert.match(bundle.html,/data|dataset\.outputWorkKind/);
+  // UX 2.0: one home for output formats. Stage v2 no longer embeds the legacy
+  // selector; the settings center Agent detail owns per-Agent output formats.
+  assert.doesNotMatch(bundle.nextHtml,/function mountOutputModes/);
+  assert.match(bundle.nextHtml,/function createSettingsCenter/);assert.match(bundle.nextHtml,/輸出格式 Structured Outputs/);assert.match(bundle.nextHtml,/outputModeOptions/);
   for(const html of [bundle.html,bundle.nextHtml]){
-    assert.match(html,/function mountOutputModes/);
-    assert.match(html,/outputModes\.changes\(\)/);
-    assert.match(html,/data|dataset\.outputWorkKind/);
-    assert.doesNotMatch(html,/\/\* OUTPUT_MODES_UI \*\//);
+    assert.doesNotMatch(html,/\/\* (OUTPUT_MODES_UI|SETTINGS_CENTER) \*\//);
     for(const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(script[1]));
   }
 });

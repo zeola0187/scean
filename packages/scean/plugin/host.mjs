@@ -10,7 +10,7 @@ import {materializeInitialState} from '../core/state-blueprint.mjs';
 import {OpeningSelections,savedOpenings} from './opening-selection.mjs';
 import {snapshotCardScope,sameCardScope,sameCardContext} from './card-scope.mjs';
 import {updateSummary,closeChapter,recoverNarrative,narrativeView,selectNarrative,invalidateNarrative} from '../core/narrative.mjs';
-import {updateChapterSettings,chapterEligibility,autoChapter,backfillChapterSummary,chapterSummaryView,legacyChapterEligibility} from '../core/chapter-summary.mjs';
+import {updateChapterSettings,chapterEligibility,autoChapter,backfillChapterSummary,chapterSummaryView,legacyChapterEligibility,validateChapterSettings,systemNewRunChapterDefaults} from '../core/chapter-summary.mjs';
 import {beginSettlement,executeSettlement,recoverSettlement,settlementBlocks,settlementStatus} from '../core/chapter-settlement.mjs';
 import {chapterContextSources} from '../core/chapter-recall.mjs';
 import {chapterCapacity} from '../core/context-capacity-diagnostics.mjs';
@@ -40,6 +40,11 @@ import {changeRunLifecycle,lifecycleView} from '../core/run-lifecycle.mjs';
 import {ScriptStore,scriptSummary} from '../core/script-store.mjs';
 import {payloadFromSnapshot,snapshotFromPayload,validatePortableScript} from '../core/portable-script.mjs';
 import {storyClockLabel} from '../core/story-clock.mjs';
+function validChapterDefaults(row){
+  if(!row||row.schemaVersion!==1||!Number.isSafeInteger(row.revision)||row.revision<0||Object.keys(row).some(k=>!['schemaVersion','revision','settings','operationId','fingerprint'].includes(k)))fail('HOST_METADATA','章節摘要預設值格式不正確。');
+  try{validateChapterSettings(row.settings);}catch{fail('HOST_METADATA','章節摘要預設值格式不正確。');}
+  if(row.revision===0?(row.operationId!==undefined||row.fingerprint!==undefined):(!row.operationId||row.fingerprint!==hash({settings:row.settings,expectedRevision:row.revision-1,operationId:row.operationId})))fail('HOST_METADATA','章節摘要預設值格式不正確。');
+}
 const LIFECYCLE_ACTIONS=new Set(['runRecycleList','runLifecycleStatus','runTrash','runRestore']);
 const RUN_MUTATIONS=new Set(['compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen','worldRoutinePulse','worldRoutineRetry','diaryRequest','inspirationSettingsSave','playerBind','draftSave','turn','rollback','regenerate','operationSubmit','summaryStart','chapterSettings','chapterSummarize','chapterAuto','chapterClose','banList','writingModeSave','proseStyleSave','agentModelsSave','presentationApply','presentationRestore']);
 const PLAYBACK_STATUSES=new Set(['available','unselected','source_missing','source_recycled','source_pending','session_archived','unavailable']);
@@ -115,6 +120,10 @@ export class SceanHost {
     for(const row of this.metadata.openingSelections??[])this.openings.rows.set(row.offerId,row);
     this.metadata.playerDefaults??={schemaVersion:1,revision:0,name:null};
     if(!Array.isArray(this.metadata.guideSeen))this.metadata.guideSeen=[];
+    // New-Run chapter summary defaults (Host-wide). They seed only Runs created
+    // after a save; existing Runs keep their own saved chapterSettings.
+    this.metadata.chapterDefaults??={schemaVersion:1,revision:0,settings:systemNewRunChapterDefaults()};
+    validChapterDefaults(this.metadata.chapterDefaults);
     const defaults=this.metadata.playerDefaults;if(defaults.schemaVersion!==1||!Number.isSafeInteger(defaults.revision)||defaults.revision<0||defaults.name!==null&&playerName(defaults.name)!==defaults.name)fail('PLAYER_SETTINGS_INVALID','主角預設設定格式不正確。');
     if(Object.keys(defaults).some(k=>!['schemaVersion','revision','name','operationId','fingerprint'].includes(k))||defaults.revision===0&&(defaults.operationId!==undefined||defaults.fingerprint!==undefined)||defaults.revision>0&&(!defaults.operationId||defaults.fingerprint!==hash({name:defaults.name,expectedRevision:defaults.revision-1,operationId:defaults.operationId})))fail('PLAYER_SETTINGS_INVALID','主角預設設定格式不正確。');
     // Canonical store is authoritative: restore runs after a crash between create and host-index publication.
@@ -205,6 +214,26 @@ export class SceanHost {
     const work=this.modelRouting.save({scope:request.scope,roles:request.roles,settlementMode:request.settlementMode,architectPolicy:request.architectPolicy,outputModes:request.outputModes,expectedRevision:request.expectedRevision,operationId:request.operationId,signal});this.routingSaves.add(work);
     try{await work;return await this.modelRouting.status(request.scope);}finally{this.routingSaves.delete(work);}
   }
+  async chapterDefaultsAction(request,signal,authority){
+    if(!authority.principal||authority.allowGlobalSettings!==true)fail('CHAPTER_DEFAULTS_DENIED','只有已驗證的舞臺操作者可設定新演出的章節摘要預設值。');
+    const current=this.metadata.chapterDefaults;
+    if(request.action==='chapterDefaults')return {...plain(current),system:systemNewRunChapterDefaults()};
+    if(this.closing)fail('HOST_CLOSING','Host 正在關閉。');
+    safeId(request.operationId);
+    let settings;try{settings=validateChapterSettings(request.settings);}catch{fail('INVALID_CHAPTER_SETTINGS','章節摘要預設值格式不正確：門檻 4,000–100,000、保留回合 0–50、詳細程度 精簡／自動／精確。');}
+    const fingerprint=hash({settings,expectedRevision:request.expectedRevision,operationId:request.operationId});
+    if(current.operationId===request.operationId){if(current.fingerprint!==fingerprint)fail('IDEMPOTENCY_CONFLICT','請保留原設定重試。');return {...plain(current),system:systemNewRunChapterDefaults()};}
+    if(this.chapterDefaultsBusy)fail('CHAPTER_DEFAULTS_BUSY','章節摘要預設值正在保存。');
+    if(request.expectedRevision!==current.revision)fail('VERSION_CONFLICT','新演出預設值已在其他地方更新，請重新讀取。');
+    signal?.throwIfAborted();this.chapterDefaultsBusy=true;
+    const next={schemaVersion:1,revision:current.revision+1,settings,operationId:request.operationId,fingerprint};
+    this.metadata.chapterDefaults=next;
+    try{await this.persist();return {...plain(next),system:systemNewRunChapterDefaults()};}
+    catch(error){let actual;try{actual=JSON.parse(await readFile(join(this.root,'host.json'),'utf8')).chapterDefaults;}catch{}
+      if(actual?.fingerprint===fingerprint)return {...plain(next),system:systemNewRunChapterDefaults()};
+      this.metadata.chapterDefaults=current;throw error;
+    }finally{this.chapterDefaultsBusy=false;}
+  }
   async playerDefaultsAction(request,signal,authority){
     if(!authority.principal||authority.allowGlobalSettings!==true)fail('PLAYER_SETTINGS_DENIED','只有已驗證的舞臺操作者可設定預設主角名稱。');
     const current=this.metadata.playerDefaults;
@@ -224,9 +253,13 @@ export class SceanHost {
       this.metadata.playerDefaults=current;throw error;
     }finally{this.playerDefaultsBusy=false;}
   }
-  async createRun({snapshot,initialState,runId,openingId,modelSelection,stageModelSelections,playerName}={}){
+  captureNewRunChapterDefaults(){
+    const current=this.metadata.chapterDefaults;
+    return plain({revision:current?.revision??0,settings:current?.settings??systemNewRunChapterDefaults()});
+  }
+  async createRun({snapshot,initialState,runId,openingId,modelSelection,stageModelSelections,playerName}={},chapterDefaults=this.captureNewRunChapterDefaults()){
     if(!snapshot||snapshot.schemaVersion!==1)fail('SNAPSHOT','A saved schemaVersion 1 snapshot is required.');
-    const run=await this.engine.createRun({snapshot:plain(snapshot),chapterAutoEnabled:true,initialState:initialState??{world:{},characters:{}},...(runId?{runId}:{}),...(openingId!==undefined?{openingId}:{}),...(modelSelection!==undefined?{modelSelection}:{}),...(stageModelSelections!==undefined?{stageModelSelections}:{}),...(playerName!==undefined?{playerName}:{})});
+    const run=await this.engine.createRun({snapshot:plain(snapshot),chapterAutoEnabled:chapterDefaults.settings.autoEnabled,chapterDefaults,initialState:initialState??{world:{},characters:{}},...(runId?{runId}:{}),...(openingId!==undefined?{openingId}:{}),...(modelSelection!==undefined?{modelSelection}:{}),...(stageModelSelections!==undefined?{stageModelSelections}:{}),...(playerName!==undefined?{playerName}:{})});
     const id=run.runId??run.id;
     if(!id)fail('CORE_CONTRACT','Core did not return a run identity.');
     if(!this.metadata.runs.some(r=>r.runId===id))this.metadata.runs.push({runId:id,cardId:snapshot.cardId,revision:snapshot.revision,createdAt:new Date(this.now()).toISOString()});
@@ -1043,6 +1076,7 @@ export class SceanHost {
       signal?.throwIfAborted();
       if(OPERATOR_READ_ACTIONS.has(request.action))requireReaderAuthority(request.action,authority);
       if(['playerDefaults','playerDefaultsSave'].includes(request.action))return {ok:true,value:await this.playerDefaultsAction(request,signal,authority)};
+      if(['chapterDefaults','chapterDefaultsSave'].includes(request.action))return {ok:true,value:await this.chapterDefaultsAction(request,signal,authority)};
       // R7: which one-time stage tips this player has dismissed. UI preference only.
       if(request.action==='guideState')return {ok:true,value:{seen:[...this.metadata.guideSeen]}};
       if(request.action==='guideSeen'){

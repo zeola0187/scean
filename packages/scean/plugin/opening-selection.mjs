@@ -93,16 +93,18 @@ export class OpeningSelections {
     const job=(async()=>{
       let existing;try{existing=await this.host.engine.store.read(row.runId);}catch(error){if(error.code!=='RUN_NOT_FOUND')throw error;}
       this.current(row,await resolveScope());signal?.throwIfAborted();
+      // Freeze settings with admission so a retry is not changed by later global edits.
+      row.chapterDefaults??=this.host.captureNewRunChapterDefaults();
       row.admitted=true;await this.host.persist();
       // After this admission point, publication drains to a receipt; closing the
       // page or cancelling its request cannot erase an already accepted Run.
       if(existing){if(existing.snapshot.hash!==snapshot.hash||existing.playerIdentity?.name!==name)fail('OPENING_RUN_CONFLICT','開局保存結果不符，請重新整理故事列表。');await this.host.refreshRuns();}
-      else await this.host.createRun({snapshot,initialState:row.initialState,runId:row.runId,openingId:snapshot.opening.id,playerName:name});
+      else await this.host.createRun({snapshot,initialState:row.initialState,runId:row.runId,openingId:snapshot.opening.id,playerName:name},row.chapterDefaults);
       row.result={runId:row.runId,binding:this.host.issueBinding(row.runId,row.authoringSessionId,row.generation)};
       try{await this.host.persist();}catch(error){row.result=null;throw error;}
       return clone(row.result);
     })();
-    row.promise=job;try{return await job;}finally{row.promise=null;if(!row.admitted&&!row.result){delete row.selectedIndex;delete row.playerName;}}
+    row.promise=job;try{return await job;}finally{row.promise=null;if(!row.admitted&&!row.result){delete row.selectedIndex;delete row.playerName;delete row.chapterDefaults;}}
   }
   async cancel(request,scope){
     const row=this.bound(request,scope);

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zeola0187/scean/releases/tag/v2.0.0"><img alt="Release v2.0.0" src="https://img.shields.io/badge/release-v2.0.0-8a2236"></a>
+  <a href="https://github.com/zeola0187/scean/releases/tag/v2.0.1"><img alt="Release v2.0.1" src="https://img.shields.io/badge/release-v2.0.1-8a2236"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-4b3a63">
   <img alt="DSH 0.2.2-rc.5" src="https://img.shields.io/badge/DSH-0.2.2--rc.5-2f5a46">
   <a href="LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-6b5a48"></a>
@@ -104,7 +104,7 @@ Suite 由兩半組成：
 **需求：** Windows x64 · DeepSeek Harness **0.2.2-rc.5**（官方 [Windows stable 頻道](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml)；此版本在 GitHub 上仍標示為預發布）· 你自己的模型供應商帳號
 
 1. **安裝 DSH**：從 [DeepSeek 官方網站](https://www.deepseek.com/harness/) 安裝。較新的 alpha 版或其他平台不在本版驗收範圍。
-2. **安裝 Suite**：在 DSH 的「插件」頁選擇安裝，貼入 `https://github.com/zeola0187/scean` 並啟用 Suite。若要固定版本，請改用 [v2.0.0 Release](https://github.com/zeola0187/scean/releases/tag/v2.0.0) 提供的 Suite 安裝包並核對 SHA-256。Suite 已包含舞台與 Card Studio，**不必另裝兩個子套件**。
+2. **安裝 Suite**：在 DSH 的「插件」頁選擇安裝，貼入 `https://github.com/zeola0187/scean` 並啟用 Suite。若要固定版本，請改用 [v2.0.1 Release](https://github.com/zeola0187/scean/releases/tag/v2.0.1) 提供的 Suite 安裝包並核對 SHA-256。Suite 已包含舞台與 Card Studio，**不必另裝兩個子套件**。
 3. **設定模型並開始**：在 DSH 設定自己的模型供應商與憑證。從「創作入口」進入 Card Studio，或從「舞臺」進入舞台。第一次可以先選「試玩範例故事」。
 
 > [!IMPORTANT]
@@ -336,8 +336,8 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 
 ## 📜 授權
 
-本專案以 [AGPL-3.0-only](LICENSE) 授權。適用範圍見 [LICENSE-SCOPE](LICENSE-SCOPE.md)，第三方元件見 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。v2.0.0 對應的完整原始碼：<https://github.com/zeola0187/scean/tree/v2.0.0>。
+本專案以 [AGPL-3.0-only](LICENSE) 授權。適用範圍見 [LICENSE-SCOPE](LICENSE-SCOPE.md)，第三方元件見 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。v2.0.1 對應的完整原始碼：<https://github.com/zeola0187/scean/tree/v2.0.1>。
 
 <p align="center"><sub>SCEAN 舞台 · 布幕已經拉開，故事等你寫下第一句。</sub></p>
 
-> **候選版：** [SCEAN 2.0.1-rc.portable.2](https://github.com/zeola0187/scean/releases/tag/v2.0.1-rc.portable.2) 新增可攜式劇本。日常遊玩仍可選擇 [穩定版 2.0.0](https://github.com/zeola0187/scean/releases/tag/v2.0.0)。
+> **目前穩定版：** [SCEAN 2.0.1](https://github.com/zeola0187/scean/releases/tag/v2.0.1) 整合可攜式劇本與新版遊玩設定。

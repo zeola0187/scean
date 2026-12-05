@@ -463,6 +463,10 @@
       "path": "packages/scean/isolated/web/writing-mode-ui.mjs"
     },
     {
+      "path": "packages/scean/isolated/web/settings-center.mjs",
+      "source": "isolated/web/settings-center.mjs"
+    },
+    {
       "path": "packages/scean/licenses/aventuras-chapter-provenance.json",
       "source": "licenses/aventuras-chapter-provenance.json"
     },

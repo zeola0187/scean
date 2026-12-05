@@ -15,6 +15,10 @@ test('generated Stage v2 passes its draft keeper to composer input, insertion an
       this.value = ''; this.style = {}; this.scrollHeight = 40; this.handlers = new Map();
     }
     setAttribute(k, v) { this[k] = v; }
+    // The send button doubles as the cancel button while a turn runs.
+    get classList() { const self=this; return {add(c){self.class=[...new Set([...(self.class??'').split(' ').filter(Boolean),c])].join(' ');},remove(c){self.class=(self.class??'').split(' ').filter(x=>x&&x!==c).join(' ');},contains(c){return (self.class??'').split(' ').includes(c);}}; }
+    get firstChild() { return this.children[0]; }
+    get lastChild() { return this.children.at(-1); }
     addEventListener(k, fn) { this.handlers.set(k, fn); }
     querySelector(selector) {
       const part = selector.slice(1);
@@ -62,5 +66,6 @@ test('generated Stage v2 passes its draft keeper to composer input, insertion an
   assert.equal(input.value,'');
   assert.equal(state.draft,'');
   assert.equal(send.disabled,true);
+  assert.equal(send.classList.contains('is-cancel'),false);
   assert.deepEqual(events,[['edited'],['edited'],['edited'],['discard'],['accept','run-a',''],['send',final,undefined]]);
 });

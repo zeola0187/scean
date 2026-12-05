@@ -30,6 +30,13 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
       }catch{return {...defaults,persistence:'unavailable'};}
     };
     if(action==='native.presentationGet')return readPresentation();
+    // Stage-only reading preferences (work theme override). Kept apart from the
+    // shared presentation key so Studio's appearance saves never drop it.
+    if(action==='native.stagePrefsGet'||action==='native.stagePrefsSave'){
+      const key='scean.stage.prefs.v1',genres=['auto','neutral','campus','road','fantasy'];
+      if(action==='native.stagePrefsSave'){if(Object.keys(payload).length!==1||!genres.includes(payload.genre))throw denied('NATIVE_PRESENTATION_INVALID');try{globalThis.localStorage.setItem(key,JSON.stringify({schemaVersion:1,genre:payload.genre}));return {schemaVersion:1,genre:payload.genre,persistence:'saved'};}catch{return {schemaVersion:1,genre:payload.genre,persistence:'unavailable'};}}
+      try{const v=JSON.parse(globalThis.localStorage.getItem(key)??'null');return {schemaVersion:1,genre:genres.includes(v?.genre)?v.genre:'auto',persistence:v?'saved':'default'};}catch{return {schemaVersion:1,genre:'auto',persistence:'unavailable'};}
+    }
     if(action==='native.presentationSizeSave'){
       if(Object.keys(payload).length!==1||!['normal','large'].includes(payload.readingSize))throw denied('NATIVE_PRESENTATION_INVALID');
       const {persistence,...prior}=readPresentation(),value={...prior,readingSize:payload.readingSize};
@@ -82,7 +89,7 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
       let models;try{models=await call({action:'models'});}catch{models={mode:'native',source:'DSH authenticated host',status:'unavailable'};}
       return {mode:'native',dataRootLabel:'SCEAN 插件獨立資料目錄',models,studio:{available:false},native:true,stageMode:getStageUi?.()??null,...viewer()};
     }
-    if(['agentModelCatalog','agentModelDefaults','agentModelDefaultsSave','playerDefaults','playerDefaultsSave','chapterProviderSettings','chapterProviderSave','chapterProviderClear'].includes(action)){
+    if(['agentModelCatalog','agentModelDefaults','agentModelDefaultsSave','playerDefaults','playerDefaultsSave','chapterDefaults','chapterDefaultsSave','chapterProviderSettings','chapterProviderSave','chapterProviderClear'].includes(action)){
       const value=await call({...payload,action});if(disposed)throw denied('NATIVE_PANEL_CLOSED');return value;
     }
     if(action==='worldRoutineRead'){

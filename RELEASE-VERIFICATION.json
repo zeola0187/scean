@@ -1,12 +1,15 @@
 {
-  "version": "2.0.0",
-  "windowsDsh": "0.2.2-rc.5",
+  "version": "2.0.1",
+  "sourceBaseline": "public d9ea7c19f9dc787c540694ac58afcf3540ef97e5",
   "targetedOffline": {
-    "passed": 52,
+    "passed": 12,
     "failed": 0
   },
-  "legacyReaderFixture": "not included",
-  "runtimeFiles": 312,
+  "chromiumSettingsAcceptance": {
+    "passed": 43,
+    "failed": 0
+  },
+  "runtimeFiles": 316,
   "modelCalls": 0,
   "physicalPhoneGameplayTested": false
 }

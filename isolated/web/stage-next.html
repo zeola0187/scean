@@ -403,6 +403,135 @@ mark { background: var(--mark-hit, color-mix(in srgb, var(--accent) 28%, transpa
 #plot-compass-panel button:disabled{opacity:.5;cursor:default}
 #plot-compass-panel .hint{font-size:.88rem;color:var(--muted);margin:5px 0}
 #plot-compass-panel textarea,#plot-compass-panel input{font:inherit}
+
+/* ---- SCEAN 2.0 settings center: one management surface, neutral tokens ---- */
+body.has-settings{overflow:hidden}
+.sc-layer{--sc-bg:#f3f4f6;--sc-panel:#ffffff;--sc-raised:#f7f8fa;--sc-ink:#16181d;--sc-muted:#5d6470;--sc-line:#dde0e6;--sc-accent:#2d45b8;--sc-on-accent:#fff;--sc-accent-soft:#e6eafb;
+  --sc-run:#7a3fb8;--sc-run-soft:#f1e9fb;--sc-global:#1f6f9a;--sc-global-soft:#e3f1f8;--sc-inherit:#5d6470;--sc-inherit-soft:#eef0f3;--sc-dsh:#2e6b3f;--sc-dsh-soft:#e5f3e8;
+  --sc-warn:#8a5300;--sc-warn-soft:#fff3dc;--sc-bad:#b42318;--sc-bad-soft:#fdecea;--sc-ok:#1e7a46;--sc-pending:#a35d00;--sc-pending-soft:#fff1d6;
+  position:fixed;inset:0;z-index:60;display:grid;grid-template-rows:auto 1fr auto;background:var(--sc-bg);color:var(--sc-ink);font:15px/1.6 var(--font-ui);}
+:root[data-mode="dark"] .sc-layer{--sc-bg:#101216;--sc-panel:#171a20;--sc-raised:#1d2128;--sc-ink:#e8eaef;--sc-muted:#9aa1ad;--sc-line:#2b3039;--sc-accent:#93a4ff;--sc-on-accent:#0f1115;--sc-accent-soft:#232a4a;
+  --sc-run:#c9a6ff;--sc-run-soft:#2d2140;--sc-global:#7cc4ea;--sc-global-soft:#16303d;--sc-inherit:#a3aab6;--sc-inherit-soft:#23272f;--sc-dsh:#79d197;--sc-dsh-soft:#173022;
+  --sc-warn:#f0b45a;--sc-warn-soft:#352812;--sc-bad:#ff8a7a;--sc-bad-soft:#3a1c19;--sc-ok:#6fd49b;--sc-pending:#f5b347;--sc-pending-soft:#3a2a12;}
+.sc-layer :focus-visible{outline:2px solid var(--sc-accent);outline-offset:2px}
+.sc-layer .primary{background:var(--sc-accent);color:var(--sc-on-accent)}
+.sc-layer .ghost{border-color:var(--sc-line);color:var(--sc-ink);background:var(--sc-panel)} .sc-layer .ghost:hover{background:var(--sc-raised)}
+.sc-layer .danger{background:var(--sc-bad);color:#fff;border:0} .sc-layer .danger:disabled{opacity:.45}
+.sc-layer .link{background:none;border:0;color:var(--sc-accent);padding:0;text-decoration:underline;text-underline-offset:3px}
+.sc-top{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:16px;padding:12px 24px;background:var(--sc-panel);border-bottom:1px solid var(--sc-line)}
+.sc-top h1{font-size:18px;font-weight:700;letter-spacing:.02em}
+.sc-back{min-height:36px;padding:0 12px;border:1px solid var(--sc-line);border-radius:8px;background:var(--sc-panel);font-weight:600}
+.sc-search-wrap{position:relative;max-width:440px;width:100%;justify-self:center}
+.sc-search{width:100%;min-height:38px;padding:0 14px;border:1px solid var(--sc-line);border-radius:999px;background:var(--sc-raised);color:inherit}
+.sc-results{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:2;background:var(--sc-panel);border:1px solid var(--sc-line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:6px;max-height:60vh;overflow:auto}
+.sc-result{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:8px;background:none;text-align:left}
+.sc-result:hover,.sc-result:focus-visible{background:var(--sc-accent-soft)} .sc-result small{color:var(--sc-muted)}
+.sc-context{font-size:13px;color:var(--sc-muted);max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-body{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:0}
+.sc-nav{padding:16px 12px;border-right:1px solid var(--sc-line);overflow:auto;background:var(--sc-panel)}
+.sc-nav-group{font-size:12px;font-weight:700;color:var(--sc-muted);letter-spacing:.08em;margin:14px 10px 6px} .sc-nav-group:first-child{margin-top:0}
+.sc-nav-item{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:8px;background:none;text-align:left;color:inherit}
+.sc-nav-item:hover{background:var(--sc-raised)} .sc-nav-item.on{background:var(--sc-accent-soft);color:var(--sc-accent);font-weight:700}
+.sc-nav-icon{width:20px;text-align:center;opacity:.8} .sc-nav-text{display:grid} .sc-nav-text small{font-size:11px;color:var(--sc-muted);font-weight:400}
+.sc-main{overflow:auto;padding:28px clamp(16px,4vw,48px) 96px;outline:none}
+.sc-mobile-back{display:none}
+.sc-section-head{max-width:880px;margin:0 auto 20px} .sc-section-head h2{font-size:24px;font-weight:700} .sc-section-head p{color:var(--sc-muted);margin-top:4px}
+.sc-section-body{max-width:880px;margin:0 auto;display:grid;gap:18px}
+.sc-group{background:var(--sc-panel);border:1px solid var(--sc-line);border-radius:12px;overflow:hidden}
+.sc-group-title{font-size:13px;font-weight:700;color:var(--sc-muted);letter-spacing:.06em;padding:12px 18px 0}
+.sc-group-body{display:grid}
+.sc-group-hint{font-size:13px;color:var(--sc-muted);padding:8px 18px 0}
+.sc-row{display:grid;grid-template-columns:minmax(180px,34%) minmax(0,1fr);gap:16px;padding:14px 18px;border-top:1px solid var(--sc-line);align-items:start}
+.sc-group-body>.sc-row:first-child,.sc-group-title+.sc-group-body>.sc-row:first-child{border-top:0}
+.sc-row-label{display:grid;gap:2px} .sc-row-title{font-weight:600} .sc-row-hint{font-size:13px;color:var(--sc-muted);line-height:1.5}
+.sc-row-control{display:grid;gap:6px;justify-items:start;min-width:0} .sc-row-meta{font-size:13px;color:var(--sc-muted)}
+.sc-row.sc-flash{animation:sc-flash 1.6s ease-out} @keyframes sc-flash{0%,30%{background:var(--sc-accent-soft)}100%{background:transparent}}
+[data-sc-anchor].sc-flash{animation:sc-flash 1.6s ease-out;border-radius:10px}
+.sc-text,.sc-select,.sc-number,.sc-textarea{min-height:38px;padding:6px 10px;border:1px solid var(--sc-line);border-radius:8px;background:var(--sc-raised);color:inherit;font:inherit;max-width:100%}
+.sc-text{width:min(100%,420px)} .sc-select{width:min(100%,420px)} .sc-textarea{width:100%;min-height:110px;resize:vertical;line-height:1.6}
+.sc-text[readonly]{opacity:.7}
+.sc-number{width:120px;font-variant-numeric:tabular-nums} .sc-number[aria-invalid]{border-color:var(--sc-bad);background:var(--sc-bad-soft)}
+.sc-number-wrap{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap} .sc-unit{color:var(--sc-muted);font-size:14px} .sc-number-range{font-size:12px;color:var(--sc-muted)}
+.sc-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--sc-line);border-radius:10px;background:var(--sc-raised)}
+.sc-seg button{min-height:32px;padding:0 12px;border:0;border-radius:7px;background:none;color:inherit;font-size:14px}
+.sc-seg button.on{background:var(--sc-panel);color:var(--sc-accent);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.sc-switch{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.sc-switch input{position:absolute;opacity:0;width:44px;height:26px;margin:0;cursor:pointer}
+.sc-switch-track{width:44px;height:26px;border-radius:999px;background:var(--sc-line);position:relative;transition:background .15s}
+.sc-switch-track::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+.sc-switch input:checked+.sc-switch-track{background:var(--sc-accent)} .sc-switch input:checked+.sc-switch-track::after{transform:translateX(18px);background:var(--sc-on-accent)}
+.sc-switch input:focus-visible+.sc-switch-track{outline:2px solid var(--sc-accent);outline-offset:2px} .sc-switch input:disabled+.sc-switch-track{opacity:.5}
+.sc-badge{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.sc-badge-run{background:var(--sc-run-soft);color:var(--sc-run)} .sc-badge-global{background:var(--sc-global-soft);color:var(--sc-global)}
+.sc-badge-inherit{background:var(--sc-inherit-soft);color:var(--sc-inherit)} .sc-badge-dsh{background:var(--sc-dsh-soft);color:var(--sc-dsh)}
+.sc-badge-host{background:var(--sc-inherit-soft);color:var(--sc-inherit)} .sc-badge-pending{background:var(--sc-pending-soft);color:var(--sc-pending);margin-left:6px}
+.sc-notice{padding:12px 16px;border-radius:10px;border:1px solid transparent;display:grid;gap:4px;font-size:14px}
+.sc-notice-info{background:var(--sc-raised);border-color:var(--sc-line)} .sc-notice-warn{background:var(--sc-warn-soft);color:var(--sc-warn)} .sc-notice-bad{background:var(--sc-bad-soft);color:var(--sc-bad)}
+.sc-notice .ghost{justify-self:start;margin-top:6px}
+.sc-scope{display:flex;flex-wrap:wrap;align-items:center;gap:10px} .sc-scope-label{font-weight:700} .sc-scope-note{font-size:13px;color:var(--sc-muted)}
+.sc-table-wrap{background:var(--sc-panel);border:1px solid var(--sc-line);border-radius:12px;overflow:auto}
+.sc-table{width:100%;border-collapse:collapse;font-size:14px}
+.sc-table th,.sc-table td{padding:10px 14px;text-align:left;border-top:1px solid var(--sc-line);vertical-align:middle}
+.sc-table thead th{border-top:0;font-size:12px;color:var(--sc-muted);font-weight:700;letter-spacing:.04em;background:var(--sc-raised)}
+.sc-table tbody tr{cursor:pointer} .sc-table tbody tr:hover{background:var(--sc-raised)} .sc-table tbody tr.on{background:var(--sc-accent-soft)}
+.sc-agent-name{display:grid;border:0;background:none;padding:0;text-align:left;color:inherit} .sc-agent-name small{color:var(--sc-muted);font-size:12px}
+.sc-inherit{display:block;font-size:11px;color:var(--sc-muted);font-weight:400}
+.sc-eff{display:grid} .sc-eff small{color:var(--sc-muted);font-size:12px}
+.sc-mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
+.sc-muted{color:var(--sc-muted)} .sc-en{font-weight:400;color:var(--sc-muted);font-size:.8em}
+.sc-agent-detail{display:grid;gap:14px}
+.sc-detail-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;padding:4px 2px}
+.sc-detail-head h3{font-size:20px} .sc-detail-head p{color:var(--sc-muted);font-size:14px}
+.sc-empty-hint{padding:20px;text-align:center;color:var(--sc-muted);border:1px dashed var(--sc-line);border-radius:12px}
+.sc-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:13px}
+.sc-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%} .sc-inline .sc-text{flex:1 1 200px}
+.sc-stack{display:grid;gap:8px;justify-items:start}
+.sc-check{display:flex;gap:8px;align-items:flex-start;font-size:14px} .sc-check input{width:18px;height:18px;margin-top:3px;accent-color:var(--sc-accent)}
+.sc-inline-status{font-size:13px;color:var(--sc-muted);padding:0 18px 12px}
+.sc-progress-card{background:var(--sc-panel);border:1px solid var(--sc-line);border-radius:12px;padding:14px 18px;display:grid;gap:8px}
+.sc-progress-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.sc-progress{height:8px;border-radius:999px;background:var(--sc-raised);overflow:hidden;border:1px solid var(--sc-line)} .sc-progress span{display:block;height:100%;background:var(--sc-accent)}
+.sc-details{background:var(--sc-panel);border:1px solid var(--sc-line);border-radius:12px;padding:12px 18px;display:grid;gap:10px} .sc-details summary{cursor:pointer;font-weight:600}
+.sc-details .sc-row{padding:10px 0;border:0}
+.sc-danger-zone{border:1px solid var(--sc-bad);border-radius:12px;padding:16px 18px;display:grid;gap:10px;background:var(--sc-panel)} .sc-danger-zone h3{color:var(--sc-bad);font-size:15px}
+.sc-danger-zone .sc-inline-status{padding:0}
+.sc-pre{max-height:420px;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--sc-raised);border:1px solid var(--sc-line);border-radius:8px;padding:12px;margin:0 18px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.sc-preview{width:calc(100% - 36px);height:360px;margin:0 18px 12px;border:1px solid var(--sc-line);border-radius:8px;background:#fff}
+.sc-group>.primary,.sc-group>.ghost{margin:0 18px 14px;justify-self:start}
+.sc-kbd-list{font-size:14px} .sc-kbd-list kbd{font:12px ui-monospace,Consolas,monospace;padding:1px 6px;border:1px solid var(--sc-line);border-bottom-width:2px;border-radius:5px;background:var(--sc-raised)}
+.sc-loading{display:flex;gap:10px;align-items:center;color:var(--sc-muted);padding:24px}
+.sc-spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--sc-line);border-top-color:var(--sc-accent);animation:sc-spin .8s linear infinite} @keyframes sc-spin{to{transform:rotate(360deg)}}
+.sc-savebar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--sc-panel);border-top:1px solid var(--sc-line);box-shadow:0 -6px 18px rgba(0,0,0,.06)}
+.sc-savebar-text{font-weight:700;color:var(--sc-pending)} .sc-savebar-status{font-size:13px;color:var(--sc-muted)} .sc-grow{flex:1}
+.sc-guard{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,12,16,.45);z-index:3}
+.sc-guard-card{width:min(420px,calc(100vw - 32px));background:var(--sc-panel);border-radius:14px;padding:22px;display:grid;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.3)} .sc-guard-card h2{font-size:18px}
+.sc-file{font-size:14px}
+.sc-stack-groups{display:grid;gap:18px}
+.sc-group-body>[data-sc-anchor]:empty{display:none}.sc-group-body>[data-sc-anchor]:empty+.sc-row{border-top:0}
+@media (min-width:760px) and (max-width:1099px){
+  .sc-body{grid-template-columns:184px minmax(0,1fr)} .sc-nav{padding:14px 8px} .sc-main{padding:24px 18px 110px}
+  .sc-hide-narrow{display:none} .sc-table th,.sc-table td{padding:9px 10px} .sc-eff .sc-mono{word-break:break-all}
+  .sc-row{grid-template-columns:1fr;gap:8px}
+}
+@media (max-width:759px){
+  .sc-top{grid-template-columns:auto 1fr;gap:10px;padding:10px 14px}
+  .sc-top h1{display:none} .sc-search-wrap{grid-column:2;justify-self:stretch;max-width:none} .sc-context{grid-column:1/-1;max-width:none;font-size:12px}
+  .sc-body{grid-template-columns:1fr}
+  .sc-layer[data-view="section"] .sc-nav{display:none} .sc-layer[data-view="nav"] .sc-main{display:none}
+  .sc-nav{border-right:0;padding:12px} .sc-nav-item{min-height:48px;font-size:16px}
+  .sc-main{padding:12px 12px 96px} .sc-mobile-back{display:inline-flex;align-items:center;min-height:40px;border:0;background:none;color:var(--sc-accent);font-weight:700;padding:0;margin-bottom:6px}
+  .sc-section-head h2{font-size:20px}
+  .sc-row{grid-template-columns:1fr;gap:8px;padding:12px 14px}
+  .sc-hide-narrow{display:none} .sc-table th,.sc-table td{padding:9px 10px}
+  .sc-text,.sc-select{width:100%} .sc-seg{max-width:100%}
+  .sc-savebar{padding:10px 12px;flex-wrap:wrap} .sc-savebar .sc-grow{display:none}
+}
+/* reader additions */
+.settings-btn{gap:6px} .bar-tools .settings-btn{font-size:17px;padding:0 10px}
+.send.is-cancel{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
+.turn-nav{display:inline-flex;align-items:center;gap:2px} .turn-nav .turn-step{min-width:32px;padding:0 8px}
+.menu .menu-group{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.08em;padding:14px 4px 4px;list-style:none}
+.menu .menu-quick{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 4px}
 </style></head>
 <body>
 <div id="app"></div>
@@ -531,21 +660,21 @@ const MESSAGES = {
   RUN_NOT_FOUND: '找不到這個存檔，可能已被移到回收區。',
   OPENING_STALE: '開場資訊已經更新，請重新選擇。', OPENING_EXPIRED: '開場選擇已逾時，請重新選擇。',
   VERSION_CONFLICT: '故事剛剛更新過，請重新整理後再試。', STALE_HISTORY_TARGET: '最後一段已經變更，請重新確認。',
-  OUTPUT_CONTROL_UNSUPPORTED: '這個模型路線不支援所選的輸出格式。舞台沒有自動降級或改用其他模型。請檢查進階工坊裡的輸出格式設定。',
+  OUTPUT_CONTROL_UNSUPPORTED: '這個模型路線不支援所選的輸出格式。舞台沒有自動降級或改用其他模型。請到「設定 › Agent 中心」檢查輸出格式。',
   OUTPUT_SCHEMA_UNSUPPORTED: '這項工作沒有可用的供應商 Schema，或目前路線不支援該結構。沒有自動降級。',
   SCHEMA_KEYWORD_UNSUPPORTED: '這個模型路線無法約束 Schema 中的必要規則。舞台沒有略過規則或自動降級。',
   STRICT_TOOL_UNSUPPORTED: '這個模型路線不支援目前要求的工具格式約束。舞台沒有自動改換模型。',
-  INVALID_OUTPUT_CONTROL: '這項工作無法套用目前的輸出格式設定。請檢查進階工坊裡的設定。',
+  INVALID_OUTPUT_CONTROL: '這項工作無法套用目前的輸出格式設定。請到「設定 › Agent 中心」檢查輸出格式。',
   MODEL_OUTPUT_REFUSAL: '模型拒絕產生回覆。這不是 JSON 格式錯誤，不會以格式修復代替。',
   MODEL_TIMEOUT: '模型沒有在時間內完成，這一輪沒有保存。', CANCELLED: '已取消，這一輪沒有保存。',
   NEEDS_TIME_PRECISION: '故事需要你確認這一步的時間。',
   IDEAS_STALE: '故事剛剛有更新，請再按一次「想法」。', IDEAS_BUSY: '正在取得想法，請稍候。',
   // Model setup and provider problems: say what was (not) saved and where to fix it.
-  MODEL_SETUP: '還沒有可用的模型。請在 DSH 的設定裡登入或填入 API key，或到「進階工坊 › 模型與服務」選擇模型。這一輪沒有保存，設定好後按「再試一次」。',
+  MODEL_SETUP: '還沒有可用的模型。請在 DSH 的設定裡登入或填入 API key，或到「設定 › Agent 中心」選擇模型。這一輪沒有保存，設定好後按「再試一次」。',
   QUOTA: '模型帳戶的額度用完了。這一輪沒有保存；補充額度或換一個模型後再試一次。',
   RATE_LIMIT: '模型服務暫時太忙。這一輪沒有保存，稍等一下再試一次。',
   MODEL_SERVER: '模型服務沒有正常回應。這一輪沒有保存，可以再試一次。',
-  CONTEXT_WINDOW_EXCEEDED: '這一輪需要的內容超過模型能處理的長度。這一輪沒有保存；可以在「進階工坊」換用上下文更大的模型，或開啟章節摘要。',
+  CONTEXT_WINDOW_EXCEEDED: '這一輪需要的內容超過模型能處理的長度。這一輪沒有保存；可以在「設定 › Agent 中心」換用上下文更大的模型，或開啟章節摘要。',
   // Grouped codes (R4): each says what happened, whether anything was saved and what to do next.
   BUSY: '舞台正在處理這場演出的其他工作（例如章節整理或世界例行）。你的行動沒有送出，仍留在輸入框；稍等幾秒再送。',
   CHAPTER_SETTLEMENT_REQUIRED: '這一章還在整理摘要與角色記憶。之前的正文都已保存；你的行動沒有送出，仍留在輸入框，整理完成後再按送出。',
@@ -566,7 +695,7 @@ const ALIASES = {AUTH: 'MODEL_SETUP', HTTP_401: 'MODEL_SETUP', HTTP_403: 'MODEL_
 function friendly(error) {
   if (!error) return '';
   const raw = error.code ?? error.failure?.code, code = ALIASES[raw] ?? ALIASES_EXTRA[raw] ?? (/^HTTP_5\d\d$/.test(raw ?? '') ? 'MODEL_SERVER' : raw);
-  return MESSAGES[code] ?? (typeof error.message === 'string' && /[一-鿿]/.test(error.message) ? error.message : '操作沒有完成。已保存的故事沒有被改動；可以再試一次，若一直發生請到「進階工坊 › 診斷」查看。') ;
+  return MESSAGES[code] ?? (typeof error.message === 'string' && /[一-鿿]/.test(error.message) ? error.message : '操作沒有完成。已保存的故事沒有被改動；可以再試一次，若一直發生請到「設定 › 診斷」查看。') ;
 }
 // Codes that mean "nothing was sent", as opposed to "a turn ran and was not saved".
 function notSent(error) { const raw = error?.code ?? error?.failure?.code; return raw === 'CHAPTER_SETTLEMENT_REQUIRED' || raw === 'RUN_BUSY' || ALIASES_EXTRA[raw] === 'BUSY' || raw === 'HOST_CLOSING'; }
@@ -1066,7 +1195,7 @@ function renderShelf(s, actions) {
   const ctx = s.context, scoped = !!ctx?.cardScope;
   const title = s.latest?.snapshot?.card?.name ?? s.scripts[0]?.title ?? '這個作品';
   const head = h('header', {class: 'shelf-bar'}, productNav(actions, 'stage'),
-    h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('settings')}, '顯示'));
+    h('button', {class: 'ghost small settings-btn', type: 'button', 'aria-label': '設定', onclick: () => actions.settings('home')}, h('span', {'aria-hidden': 'true'}, '⚙'), h('span', null, '設定')));
   if (!scoped) return h('div', {class: 'shelf'}, head, h('main', {class: 'shelf-main'},
     h('section', {class: 'empty-state big'}, h('p', {class: 'eyebrow'}, '舞台'), h('h1', null, '這裡還沒有演出'),
       h('p', null, '你的故事和演出都在「書架」。從書架選一部作品繼續，或開始一個新故事。'),
@@ -1104,7 +1233,7 @@ function renderShelf(s, actions) {
     offerCard,
     resume ?? h('header', {class: 'work-head'}, h('p', {class: 'eyebrow'}, '舞台'), h('h1', null, title)),
     scripts, saves,
-    h('footer', {class: 'shelf-foot'},h('button',{class:'link',type:'button',onclick:()=>actions.recycleBin()},'演出回收區'), h('button', {class: 'link', type: 'button', onclick: () => actions.workshop()}, '進階工坊'), h('button', {class: 'link', type: 'button', onclick: () => actions.useLegacy()}, '使用舊版舞台'))));
+    h('footer', {class: 'shelf-foot'},h('button',{class:'link',type:'button',onclick:()=>actions.recycleBin()},'演出回收區'), h('button', {class: 'link', type: 'button', onclick: () => actions.settings('home')}, '設定'))));
 }
 
 return {productNav,renderShelf};})();
@@ -1311,7 +1440,8 @@ function renderBar(s, actions) {
       h('button', {class: 'ghost', type: 'button', onclick: () => actions.sheet('recap')}, '回顧'),
       h('button', {class: 'ghost', type: 'button', onclick: () => actions.sheet('calendar')}, '日曆'),
       h('button', {class: 'ghost', type: 'button', onclick: () => actions.sheet('forum')}, '論壇'),
-      h('button', {class: 'ghost', type: 'button', onclick: () => actions.sheet('lore')}, '設定集')),
+      h('button', {class: 'ghost', type: 'button', onclick: () => actions.sheet('lore')}, '世界資料')),
+    h('button', {class: 'ghost settings-btn', type: 'button', 'aria-label': '設定', title: '設定', onclick: () => actions.settings('agents')}, h('span', {'aria-hidden': 'true'}, '⚙')),
     h('button', {class: 'ghost more', type: 'button', 'aria-label': '更多', onclick: () => actions.sheet('menu')}, h('span', {'aria-hidden': 'true'}, '⋯')),
   ];
 }
@@ -1356,8 +1486,8 @@ function renderFlow(s, actions) {
     if (t.changes?.clock?.changed) out.push(h('div', {class: `time-divider${t.changes.clock.dayChanged ? ' is-day' : ''}`, role: 'separator'}, h('span', null, clockText(t.changes.clock.afterLabel))));
   });
   if (!s.turns.length && !s.op) out.push(h('p', {class: 'first-hint'}, '寫下你想說的話或想做的事，故事就會從這裡繼續。'));
-  if(s.run?.backupCapacityUnavailable)out.push(h('p',{class:'notice warn',role:'status'},'目前無法核對備份容量，可在進階工坊檢查匯出狀態。'));
-  if(s.run?.saveCapacityWarning)out.push(h('p',{class:'notice warn',role:'status'},'本局存檔已接近容量上限，可前往進階工坊匯出備份。'));
+  if(s.run?.backupCapacityUnavailable)out.push(h('p',{class:'notice warn',role:'status'},'目前無法核對備份容量，可到「設定 › 備份與匯入」檢查。'));
+  if(s.run?.saveCapacityWarning)out.push(h('p',{class:'notice warn',role:'status'},'本局存檔已接近容量上限，可到「設定 › 備份與匯入」匯出備份。'));
   if (s.notice) out.push(h('p', {class: 'notice', role: 'status'}, s.notice, h('button', {class: 'link', type: 'button', onclick: () => actions.store.set({notice: null})}, '知道了')));
   const tip = guideTip(s); if (tip) out.push(guideCard(tip, actions));
   return out;
@@ -1415,6 +1545,9 @@ function renderPending(s, actions) {
     default: {
       const unsent = notSent(op.failure), code = diagnosticCode(op.failure);
       status = card(unsent ? 'neutral' : 'bad', unsent ? '還沒有送出' : '這一輪沒有保存', friendly(op.failure) || '操作沒有完成。', ['rollback', 'settlementResume'].includes(op.kind) ? null : btn(unsent ? '再送一次' : '再試一次', () => ops.retry(), 'primary'), btn(op.kind === 'turn' ? '修改行動' : '關閉', () => ops.dismiss()));
+      // F-13: a failure that names a settings page gets a direct shortcut there.
+      const text = friendly(op.failure) ?? '', target = /Agent 中心/.test(text) ? 'agents' : /記憶與摘要|章節摘要/.test(text) ? 'memory' : /備份與匯入/.test(text) ? 'backup' : /設定 › 診斷/.test(text) ? 'diagnostics' : null;
+      if (target) status.querySelector('.row')?.append(btn('打開' + {agents: 'Agent 中心', memory: '記憶與摘要', backup: '備份與匯入', diagnostics: '診斷'}[target], () => actions.settings(target)));
       if (code) status.append(h('details', {class: 'diagnostic-code'}, h('summary', null, '技術細節'), h('p', {class: 'meta'}, '診斷代碼：' + code)));
     }
   }
@@ -1501,10 +1634,11 @@ function createComposer(actions) {
   const ideasBtn = h('button', {class: 'tool', type: 'button', 'aria-expanded': 'false'}, '想法'), waitBtn = h('button', {class: 'tool', type: 'button', 'aria-expanded': 'false'}, '時間…');
   const attached = h('span', {class: 'attached', hidden: true}), hint = h('span', {class: 'composer-hint'}, 'Ctrl + Enter 送出');
   const tray = h('div', {class: 'tray', hidden: true}), blocked = h('p', {class: 'composer-blocked', hidden: true});
-  const latestBtn=h('button',{class:'tool latest-body',type:'button','aria-label':'回到最新回合開頭（含你的輸入）',title:'回到最新正文開頭',onclick:()=>actions.latestBody()},'正文開頭 ↑');
+  const latestBtn=h('button',{class:'tool latest-body',type:'button','aria-label':'跳到最新一輪的開頭（從你的輸入開始讀）',title:'跳到最新一輪的開頭（從你的輸入開始讀）',onclick:()=>actions.latestBody()},'本輪開頭 ↑');
+  const prevTurn=h('button',{class:'tool turn-step',type:'button','aria-label':'上一輪開頭',title:'上一輪開頭',onclick:()=>actions.turnStep(-1)},'‹'),nextTurn=h('button',{class:'tool turn-step',type:'button','aria-label':'下一輪開頭',title:'下一輪開頭',onclick:()=>actions.turnStep(1)},'›');
   const chapterStatus=h('section',{class:'composer-blocked',hidden:true});
   const updateChapter=mountChapterSettlement(chapterStatus,{onRetry:()=>actions.retryChapterSettlement()});
-  const form = h('form', {class: 'composer'}, tray, blocked, chapterStatus, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, waitBtn, latestBtn, ideasBtn, attached, hint));
+  const form = h('form', {class: 'composer'}, tray, blocked, chapterStatus, h('div', {class: 'composer-box'}, input, send), h('div', {class: 'composer-tools'}, waitBtn, h('span', {class: 'turn-nav', role: 'group', 'aria-label': '回合導覽'}, prevTurn, latestBtn, nextTurn), ideasBtn, attached, hint));
   const compass=mountCompass({document,composerElement:form,actionsElement:form.querySelector('.composer-tools'),triggerClass:'tool',topSelector:'.stage-bar',
     request:(action,payload,signal)=>call(action,payload,{signal,timeout:action==='compassGenerate'?180000:15000}),
     getContext:()=>{const s=store.get();return s.run?{...s.run,runId:s.runId,head:s.run.head??s.run.lastTurn?.commitId??null,disabled:!!s.op}:null;}});
@@ -1512,6 +1646,7 @@ function createComposer(actions) {
   const autosize = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, Math.max(120, innerHeight * .28)) + 'px'; };
   input.addEventListener('input', () => { draftKeeper.edited();store.set({draft: input.value}); autosize(); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+  send.addEventListener('click', e => { if (send.classList.contains('is-cancel')) { e.preventDefault(); void ops.cancel(); } });
   form.addEventListener('submit', e => { e.preventDefault(); const s = store.get(); if (!input.value.trim() || s.op) return; close(); const text = input.value, time = s.attachedTime?.value; draftKeeper.edited();draftKeeper.discardPending();draftKeeper.accept(s,'');store.set({draft: '', attachedTime: null}); input.value = ''; autosize(); ops.send(text,time); });
   const insert = text => { draftKeeper.edited();input.value = input.value.trim() ? `${input.value.trim()}\n${text}` : text; store.set({draft: input.value}); autosize(); input.focus(); close(); };
   const close = () => { trayKind = null; tray.hidden = true; ideasBtn.setAttribute('aria-expanded', 'false'); waitBtn.setAttribute('aria-expanded', 'false'); };
@@ -1572,7 +1707,11 @@ function createComposer(actions) {
       updateChapter(s.run?.chapterSettlement,s.run?.snapshot?.characters,s.runId); ideasBtn.disabled = busy; waitBtn.disabled = busy || !s.run?.timeControls && !Object.keys(s.run?.state?.world ?? {}).length;
       send.disabled = busy || !input.value.trim();
       latestBtn.disabled=!s.op?.savedBody&&!s.turns.some(t=>t.body?.trim());
-      blocked.hidden = !s.op; blocked.textContent = s.op?.phase === 'running' ? '這一輪處理中。' : '請先處理上面這一輪，再寫下一個行動。';
+      // F-12: while a turn runs, the send slot becomes the cancel control (same Host cancel as the status card).
+      const cancellable = s.op?.phase === 'running' && !s.op.cancelRefused && s.op.kind !== 'rollback';
+      if (cancellable) { send.disabled = !!s.op.cancelling; send.type = 'button'; send.classList.add('is-cancel'); send.setAttribute('aria-label', '取消這一輪'); send.firstChild.textContent = s.op.cancelling ? '取消中…' : '取消'; send.lastChild.textContent = '■'; }
+      else { send.type = 'submit'; send.classList.remove('is-cancel'); send.setAttribute('aria-label', '送出行動'); send.firstChild.textContent = '送出'; send.lastChild.textContent = '↑'; }
+      blocked.hidden = !s.op; blocked.textContent = s.op?.phase === 'running' ? '這一輪處理中。關閉頁面不會取消；要停止請按「取消」。' : '請先處理上面這一輪，再寫下一個行動。';
       attached.hidden = !s.attachedTime; replace(attached, s.attachedTime ? [`已附加時間：${s.attachedTime.label}`, h('button', {class: 'link', type: 'button', 'aria-label': '移除附加時間', onclick: () => store.set({attachedTime: null})}, '✕')] : null);
       if (busy) {close();compass.close();}
       compass.update();
@@ -1728,7 +1867,7 @@ function openArchitectWorkspace(run,actions) {
       if(section==='capacity'){
         paragraph('存檔 '+(data.bytes==null?'未計算':(data.bytes/1048576).toFixed(2))+' / '+(data.limits.bytes/1048576).toFixed(0)+' MiB');
         paragraph('資料節點 '+(data.nodes??'未計算')+' / '+data.limits.nodes+'；已提交 '+data.turns+' 回合，已退役 '+data.retired+' 筆，提交回執 '+data.receipts+' 筆。');
-        if(data.near.length)paragraph('存檔已接近容量上限，請到進階工坊匯出備份。');
+        if(data.near.length)paragraph('存檔已接近容量上限，請到「設定 › 備份與匯入」匯出備份。');
       }
       if(section==='consultations'){
         for(const c of data.calls){paragraph([statuses[c.status]??c.status,c.model??c.selection.model,c.startedAt,c.finishedAt,c.error].filter(Boolean).join(' · '));paragraph('用量 '+JSON.stringify(c.usage));}
@@ -1752,150 +1891,8 @@ function openArchitectWorkspace(run,actions) {
   document.body.append(dialog);dialog.showModal();void show('brief');
 }
 
-/* OUTPUT_MODES_UI */
-async function openRuntimeSettings(run,lastTurn,actions) {
-  const api=globalThis.__SCEAN_NATIVE__?.request;
-  if(!run?.runId || !api || document.querySelector('#stage-runtime-settings')) return;
-  const dialog=document.createElement('dialog'); dialog.id='stage-runtime-settings';
-  dialog.setAttribute('aria-label','Agent 與結算設定');
-  dialog.style.cssText='width:min(94vw,38rem);max-height:82vh;overflow:auto;padding:1rem;background:Canvas;color:CanvasText';
-  const add=(tag,txt,parent=dialog)=>{const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;parent.append(el);return el;};
-  const field=label=>add('select',undefined,add('label',label+' '));
-  const opt=(sel,id,label)=>{const o=add('option',label,sel);o.value=id;};
-  add('h2','Agent 與結算設定');
-  const role=field('職位'), model=field('供應商與模型'), effort=field('推理強度'), policy=field('PostStat 結算');
-  for(const [v,t] of [['legacy','完整上下文'],['optimized','精簡上下文（試用）'],['shadow','完整結算＋背景影子比對（另計用量）']])opt(policy,v,t);
-  if(lastTurn?.runId===run.runId){
-    const log=add('details');add('summary','最近回合的玩家端時間',log);
-    for(const [key,label] of [['receiptAt','收到 Host 回執'],['previewReadableAt','首次顯示凍結正文'],['firstReadableAt','首次可讀正文'],['safeInputAt','可安全輸入']]){
-      const value=lastTurn[key]; add('p',label+'：'+(value==null?'未觀測':((value-lastTurn.sentAt)/1000).toFixed(2)+' 秒'),log);
-    }
-  }
-  const budget=run.architect?.enabled?add('fieldset'):null;
-  let consultLimit,timeoutSeconds,readLimit;
-  if(budget){
-    add('legend','故事架構師諮詢',budget);
-    const number=(label,min,max)=>{const input=add('input',undefined,add('label',label+' ',budget));input.type='number';input.min=min;input.max=max;input.step='1';input.required=true;input.style.width='5rem';return input;};
-    consultLimit=number('每輪最多次數',1,8);timeoutSeconds=number('每次期限（秒）',1,600);readLimit=number('每次諮詢最多查詢資料次數',1,12);
-    add('p','指定獨立供應商後，該供應商可收到本局的作者資料、相關角色知識與當輪諮詢。',budget);
-  }
-  const outputModes=mountOutputModes(document);dialog.append(outputModes.root);outputModes.setDisabled(true);
-  const globalModes=mountOutputModes(document,{global:true});globalModes.root.firstElementChild.textContent='全域輸出格式預設（進階）';dialog.append(globalModes.root);globalModes.setDisabled(true);
-  const globalSave=add('button','儲存全域輸出格式',globalModes.root),globalMsg=add('p',undefined,globalModes.root);globalSave.disabled=true;
-  let globalSnapshot;
-  function showGlobal(value){
-    globalSnapshot=value;globalModes.render(value);globalModes.setDisabled(false);globalSave.disabled=false;
-  }
-  globalSave.onclick=async()=>{
-    if(!dialog.open||!current()||!globalSnapshot)return;
-    const modes=globalModes.changes();
-    if(!modes){globalMsg.textContent='全域輸出格式沒有變更。';return;}
-    globalModes.setDisabled(true);globalSave.disabled=true;
-    try{
-      const value=await api('agentModelDefaultsSave',{roles:globalSnapshot.settings.roles,outputModes:modes,expectedRevision:globalSnapshot.settings.revision,operationId:crypto.randomUUID()});
-      if(!dialog.open||!current())return;showGlobal(value);globalMsg.textContent='已儲存。從下一個新請求起生效。';
-    }catch(error){if(dialog.open){globalMsg.textContent=error.code==='VERSION_CONFLICT'?'全域設定已變更，請關閉後重新讀取。':'無法儲存全域輸出格式。';}}
-  };
-  const msg=add('p','正在讀取…'), save=add('button','儲存'), exit=add('button','關閉');
-  for(const el of [role,model,effort,policy])el.parentElement.style.display='block';
-  const current=()=>!actions||actions.store.get().run?.runId===run.runId&&actions.store.get().run?.snapshot?.hash===run.snapshot?.hash;
-  const unsubscribe=actions?.store.subscribe(()=>{if(!current()&&dialog.open)dialog.close();});
-  document.body.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{unsubscribe?.();dialog.remove();},{once:true});exit.onclick=()=>dialog.close();
-  let snapshot,catalog,loading=0,modelEdited=false; save.disabled=true;
-  void api('agentModelDefaults',{}).then(value=>{if(dialog.open&&current())showGlobal(value);}).catch(()=>{});
-  const labels={architect:'故事架構師',director:'導演',writer:'Writer',character:'角色',stat:'PostStat',adjudicator:'裁定',summary:'章節摘要',calendar:'日曆',forum:'論壇',ideas:'靈感'};
-  const pair=x=>JSON.stringify([x.provider,x.model]);
-  async function refreshEfforts(existing) {
-    const ticket=++loading;save.disabled=true;effort.replaceChildren();
-    if(!model.value){opt(effort,'','沿用來源設定');effort.disabled=true;save.disabled=false;return;}
-    try{
-      const [provider,id]=JSON.parse(model.value);
-      const c=await api('agentModelCatalog',{selection:{provider,model:id}});
-      if(ticket!==loading||!dialog.open)return;
-      opt(effort,'','依職位初始設定');opt(effort,'provider_default','供應商預設');
-      for(const v of c.efforts)opt(effort,v,v);
-      effort.value=existing??'';if(effort.selectedIndex<0){msg.textContent='原推理設定目前無法使用，請重新選擇。';effort.selectedIndex=0;}
-      effort.disabled=false;save.disabled=false;
-    }catch{if(ticket===loading){msg.textContent='無法確認模型支援的推理設定。可以保留目前的模型並儲存輸出格式。';effort.disabled=true;save.disabled=modelEdited;}}
-  }
-  function roleChanged(){
-    const r=role.value,sel=snapshot.settings.roles[r],effective=snapshot.effective?.[r];
-    modelEdited=false;
-    if(sel&&![...model.options].some(o=>o.value===pair(sel)))opt(model,pair(sel),'已儲存，目前無法選用：'+sel.provider+' / '+sel.model);
-    model.value=sel?pair(sel):'';
-    msg.textContent=effective?'本輪以後的有效設定：'+effective.provider+' / '+effective.model+' · '+(effective.reasoningEffort??'供應商預設'):'使用繼承設定';
-    return refreshEfforts(sel?.reasoningEffort);
-  }
-  try{
-    [catalog,snapshot]=await Promise.all([api('agentModelCatalog',{}),api('agentModels',{runId:run.runId})]);
-    if(!dialog.open)return;
-    for(const r of catalog.roles)if(r!=='architect'||run.architect?.enabled)opt(role,r,labels[r]??r);
-    opt(model,'','繼承設定');for(const p of catalog.providers)for(const m of p.models)opt(model,JSON.stringify([p.id,m.id]),p.name+' / '+m.name);
-    policy.value=snapshot.settings.settlementMode??'legacy';outputModes.render(snapshot);outputModes.setDisabled(false);
-    if(budget){consultLimit.value=snapshot.architectPolicy.maxConsultations;timeoutSeconds.value=snapshot.architectPolicy.timeoutMs/1000;readLimit.value=snapshot.architectPolicy.maxReadCalls;}
-    role.onchange=roleChanged;model.onchange=()=>{modelEdited=true;return refreshEfforts();};effort.onchange=()=>{modelEdited=true;};await roleChanged();
-    save.onclick=async()=>{if(!current()){dialog.close();return;}save.disabled=true;
-      try{
-        if(budget&&(!consultLimit.reportValidity()||!timeoutSeconds.reportValidity()||!readLimit.reportValidity())){save.disabled=false;return;}
-        const bounds=budget?{maxConsultations:Number(consultLimit.value),timeoutMs:Number(timeoutSeconds.value)*1000,maxReadCalls:Number(readLimit.value)}:null;
-        const changed=bounds&&(bounds.maxConsultations!==snapshot.architectPolicy.maxConsultations||bounds.timeoutMs!==snapshot.architectPolicy.timeoutMs||bounds.maxReadCalls!==snapshot.architectPolicy.maxReadCalls);
-        const roles={...snapshot.settings.roles};const r=role.value;
-        if(modelEdited){if(model.value){const [provider,id]=JSON.parse(model.value);roles[r]={provider,model:id,...(effort.value?{reasoningEffort:effort.value}:{})};}else roles[r]=null;}
-        snapshot=await api('agentModelsSave',{runId:run.runId,roles,outputModes:outputModes.changes(),...(changed?{architectPolicy:bounds}:{}),settlementMode:policy.value,expectedRevision:snapshot.settings.revision,operationId:crypto.randomUUID()});
-        outputModes.render(snapshot);modelEdited=false;msg.textContent='已儲存。新回合將使用這項設定。';save.disabled=false;
-      }catch{msg.textContent='儲存失敗。請關閉後重新讀取設定。';}
-    };
-  }catch{msg.textContent='無法讀取這場演出的模型設定。';}
-}
-function openSceanReferenceSettings(run){
- const rpc=globalThis.__SCEAN_NATIVE__?.request;
- if(!run?.runId||!rpc||document.querySelector('[data-stage-reference-settings]'))return;
- const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
- const dialog=make('dialog'),form=make('form'),mode=make('select'),interval=make('input'),lore=make('input'),contextual=make('input'),message=make('p'),history=make('div'),save=make('button','儲存設定'),close=make('button','關閉');
- dialog.dataset.stageReferenceSettings='';dialog.setAttribute('aria-label','查書與靈感');
- Object.assign(dialog.style,{maxWidth:'min(94vw,36rem)',width:'100%',boxSizing:'border-box',color:'CanvasText',background:'Canvas',padding:'1rem',border:'1px solid GrayText',borderRadius:'12px',maxHeight:'85dvh',overflow:'auto'});
- Object.assign(form.style,{display:'grid',gap:'.55rem'});
- interval.type='number';interval.min='1';interval.max='1000';interval.step='1';interval.required=true;
- lore.type=contextual.type='checkbox';save.type='submit';save.disabled=true;close.type='button';
- message.setAttribute('role','status');history.setAttribute('aria-label','靈感批次');
- const addLabel=(text,input)=>{const l=make('label',text+' ');l.append(input);form.append(l);};
- form.append(make('h2','查書與靈感'));
- addLabel('允許導演按需查世界書（單 Writer 模式）',lore);
- addLabel('靈感來源',mode);
- addLabel('每幾個有效回合準備一批',interval);
- addLabel('允許把近期玩家行動與正文節錄送給靈感模型；搜尋只送經檢查的抽象查詢。',contextual);
- form.append(make('small','兩項各自開關。更改靈感模式或間隔後從現在計數；啟用聯想或搜尋可能產生用量。舊團未勾選同意前，不會啟動新靈感批次。'),save,close,message,history);
- dialog.append(form);document.body.append(dialog);
- close.onclick=()=>dialog.close();
- dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- dialog.showModal();
- const common={runId:run.runId,expectedLifecycleRevision:run.lifecycleRevision??0};
- const labels={off:'關閉',model:'模型聯想',search:'外部搜尋（DeepSeek）'};
- const states={ready:'已備妥',injected:'已提供給演出模型',running:'背景準備中',expired:'已過期',failed:'未取得素材（舊紀錄）',missed:'本次略過',interrupted:'重啟中斷'};
- let current;
- const show=value=>{
-  current=value;mode.replaceChildren(...[...new Set([...value.availableModes,value.mode])].map(key=>{const o=make('option',labels[key]);o.value=key;if(!value.availableModes.includes(key))o.disabled=true;return o;}));
-  mode.value=value.mode;interval.value=value.interval;lore.checked=value.loreEnabled===true;contextual.checked=value.contextual===true;save.disabled=false;
-  const open=new Set([...history.querySelectorAll('details[open]')].map(d=>d.dataset.id));
-  history.replaceChildren(make('h3','最近批次'),...value.batches.slice(0,10).map(b=>{
-   const d=make('details');d.dataset.id=b.id;d.open=open.has(b.id);
-   const failures={planner_timeout:'選題逾時',planner_limit:'選題輸出遭截斷',planner_failed:'未能取得有效選題',planner_repeated:'與近期題目相似，已略過',planner_private:'題目未通過隱私檢查',search_empty:'搜尋沒找到可用素材',search_failed:'外部搜尋失敗',compose_timeout:'搜尋成功，整理逾時',compose_limit:'搜尋成功，整理輸出遭截斷',compose_failed:'搜尋成功，整理失敗',model_timeout:'模型聯想逾時',model_limit:'模型聯想輸出遭截斷',model_failed:'模型聯想失敗',provider_unavailable:'素材來源未設定'};
-   d.append(make('summary',String(b.turn)+' 輪 · '+(failures[b.failure]??states[b.state]??b.state)+(b.injectedTurn?' → 第 '+b.injectedTurn+' 輪':'')));
-   if(b.reference)d.append(make('p',b.reference));if(b.query)d.append(make('p','查詢：'+b.query));for(const s of b.sources??[])d.append(make('p',s));return d;
-  }));
- };
- const refresh=async()=>{try{const value=await rpc('inspirationSettings',common);if(dialog.open)show(value);}catch{message.textContent='目前無法載入這場演出的設定。';}};
- form.onsubmit=async e=>{
-  e.preventDefault();if(!current||save.disabled)return;
-  if(!Number.isInteger(interval.valueAsNumber)||interval.valueAsNumber<1||interval.valueAsNumber>1000){message.textContent='回合數必須是 1～1000 的整數。';return;}
-  save.disabled=true;
-  try{const v=await rpc('inspirationSettingsSave',{...common,mode:mode.value,interval:interval.valueAsNumber,loreEnabled:lore.checked,contextual:contextual.checked,expectedRevision:current.revision,expectedLookupRevision:current.lookupRevision});if(dialog.open){show(v);message.textContent='已儲存。';}}
-  catch(e){message.textContent=e.code==='INSPIRATION_SETTINGS_CHANGED'?'設定已變動，請關閉視窗再開一次。':'尚未儲存。若正在生成，請等本輪結束再試。';}
-  finally{save.disabled=false;}
- };
- void refresh();
-}
-
+// Agent, reasoning, output-format, PostStat, Architect budget, lore lookup and
+// inspiration settings now live in the settings center (settings-center.mjs).
 
 const SHEETS = {
   opening(s, actions, offer) {
@@ -2035,20 +2032,20 @@ const SHEETS = {
     const tabs = seg('設定集視角', mode, [['known', '我已知的'], ['public', '公開設定'], ['owner', '完整（含劇透）']], v => actions.sheet('lore', v));
     if (mode === 'known') {
       const d = useData(s, actions, ['notes', s.run?.version], () => actions.call('playerNotes', {runId: s.runId}));
-      if (!d) return {title: '設定集', body: [tabs, wait()]}; if (d.error) return {title: '設定集', body: [tabs, failed(d)]};
+      if (!d) return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs, wait()]}; if (d.error) return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs, failed(d)]};
       const notes = d.value.notes ?? [], live = notes.filter(n => !n.stale), stale = notes.filter(n => n.stale);
       const row = n => h('li', {class: `note${n.stale ? ' is-stale' : ''}`}, h('blockquote', null, n.excerpt), h('p', {class: 'meta'}, n.stale ? '這段已被收回或重寫' : `第 ${n.turn} 段`, ' · ', h('button', {class: 'link', type: 'button', onclick: () => actions.deleteNote(n.id)}, '刪除')));
-      return {title: '設定集', body: [tabs,
+      return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs,
         h('p', {class: 'fine top'}, '這裡只放你自己記下的內容：在故事裡選取文字，按「記下」。不會自動把作者的設定或尚未揭露的祕密放進來。'),
         live.length ? h('ul', {class: 'notes'}, live.map(row)) : h('div', {class: 'empty-state'}, h('strong', null, '還沒有記下任何事'), h('p', null, '讀到想記住的線索、名字或規則時，選取那段文字，按跳出的「記下」。')),
         stale.length ? h('details', {class: 'stale-notes'}, h('summary', null, `已不在故事中的筆記（${stale.length}）`), h('ul', {class: 'notes'}, stale.map(row))) : null,
         h('div', {class: 'row'}, h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('lore', 'public')}, '看作者公開的設定'),
           notes.length ? h('button', {class: 'ghost small', type: 'button', onclick: () => exportNotes(s, notes)}, '匯出筆記') : null,
           h('label', {class: 'ghost small file-pick'}, '匯入筆記', h('input', {type: 'file', accept: '.json,application/json', hidden: true, onchange: e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importNotes(s, actions, f); }}))),
-        h('p', {class: 'fine'}, '演出備份（進階工坊 › 備份與匯入匯出）不包含筆記與世界動態的已讀紀錄。要保留筆記，請另外「匯出筆記」；重新匯入同一場演出後，再「匯入筆記」就能接回原本的段落。')]};
+        h('p', {class: 'fine'}, '演出備份（設定 › 備份與匯入）不包含筆記與世界動態的已讀紀錄。要保留筆記，請另外「匯出筆記」；重新匯入同一場演出後，再「匯入筆記」就能接回原本的段落。')]};
     }
     const tier = typeof mode === 'object' ? mode.tier : mode;
-    if (tier === 'owner' && !s.spoilerOk[s.runId]) return {title: '設定集', body: [tabs, h('div', {class: 'empty-state is-warn'}, h('strong', null, '完整設定集包含劇透'),
+    if (tier === 'owner' && !s.spoilerOk[s.runId]) return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs, h('div', {class: 'empty-state is-warn'}, h('strong', null, '完整設定集包含劇透'),
       h('p', null, '這是本局固定版本的全部設定，包括故事還沒揭露的祕密。閱讀不會改變角色知道的事。'),
       h('button', {class: 'primary', type: 'button', onclick: () => actions.store.set(x => ({...x, spoilerOk: {...x.spoilerOk, [x.runId]: true}}))}, '我了解，顯示完整設定集'))]};
     const entryId = typeof mode === 'object' ? mode.entryId : null;
@@ -2059,10 +2056,10 @@ const SHEETS = {
     const action = tier === 'owner' ? 'ownerWorldbook' : 'playerWorldbook';
     const d = useData(s, actions, ['lore', s.runId, tier, entryId, cursor], () => actions.call(action, {runId: s.runId, expectedSnapshotHash: s.run.snapshot?.hash, ...(entryId ? {entryId} : {cursor, limit:30})}));
     const banner = tier === 'owner' ? h('p', {class: 'spoiler-banner', role: 'note'}, '完整設定集・含劇透・不代表你已知') : h('p', {class: 'public-banner', role: 'note'}, '作者標為公開的設定・不代表你在故事中已經得知');
-    if (!d) return {title: '設定集', body: [tabs, banner, wait()]}; if (d.error) return {title: '設定集', body: [tabs, banner, failed(d, () => { if(cursor) actions.sheet('lore', tier); else actions.store.set({sheetData:null}); })]};
+    if (!d) return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs, banner, wait()]}; if (d.error) return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs, banner, failed(d, () => { if(cursor) actions.sheet('lore', tier); else actions.store.set({sheetData:null}); })]};
     const v = d.value;
     if (entryId) return {title: v.entry?.title ?? '設定', body: [h('button', {class: 'link', type: 'button', onclick: () => actions.sheet('lore', pageArg)}, '‹ 回到列表'), banner, h('p', {class: 'lore-text'}, v.entry?.content ?? '')]};
-    return {title: '設定集', body: [tabs, banner,
+    return {title: '世界資料', sub: '我的筆記與作者公開的設定集', body: [tabs, banner,
       Number.isInteger(v.total) && v.total > 0 ? h('p', {class:'meta', role:'status'}, '共 '+v.total+' 條・目前顯示 '+(offset+1)+'–'+(offset+(v.entries?.length??0))+' 條') : null,
       (v.entries ?? []).length ? h('ul', {class: 'lore'}, v.entries.map(e => h('li', null, h('button', {class: 'lore-row', type: 'button', onclick: () => actions.sheet('lore', {...pageArg, entryId: e.id})}, h('strong', null, e.title || '未命名條目'), e.bookTitle ? h('small', null, e.bookTitle) : null)))) : h('p', {class: 'meta'}, '沒有可以顯示的條目。'),
       h('div', {class:'row', 'aria-label':'設定集分頁'},
@@ -2104,7 +2101,7 @@ const SHEETS = {
     return {title: '回顧', sub, body: [tabs,
       chapters.length ? h('ol', {class: 'chapters'}, chapters.map(c => h('li', null, h('button', {class: 'chapter-row', type: 'button', onclick: () => actions.sheet('recap', {chapterId: c.id})},
         h('p', {class: 'eyebrow'}, `第 ${c.order} 章・第 ${c.startTurn}–${c.endTurn} 段`), h('strong', null, c.title), (c.highlights ?? []).length ? h('ul', {class: 'chapter-highlights'}, c.highlights.map(x => h('li', null, x.text))) : h('p', {class: 'meta'}, c.openCount ? `${c.openCount} 件事還沒有結果` : '打開看這一章的回顧'), c.openCount && (c.highlights ?? []).length ? h('p', {class: 'meta'}, `${c.openCount} 件事還沒有結果`) : null))))
-        : h('div', {class: 'empty-state'}, h('strong', null, '還沒有整理好的章節'), h('p', null, '故事累積到一定長度、並開啟自動摘要後，章節會自動整理在這裡。也可以直接「搜尋原文」。')),
+        : h('div', {class: 'empty-state'}, h('strong', null, '還沒有整理好的章節'), h('p', null, '故事累積到一定長度、並開啟自動摘要後，章節會自動整理在這裡。也可以直接「搜尋原文」。'), h('button', {class: 'link', type: 'button', onclick: () => actions.settings('memory')}, '前往 設定 › 記憶與摘要')),
       open ? h('div', {class: 'unarchived'}, h('p', {class: 'eyebrow'}, `${open.title}・第 ${open.startTurn}–${open.endTurn} 段`), h('button', {class: 'ghost small', type: 'button', onclick: () => actions.sheet('recap', {passage: open.source.startCommitId, from: 'chapters'})}, '從這裡開始讀')) : null,
       h('p', {class: 'fine'}, '摘要是閱讀輔助；原文與已保存狀態才是依據。')]};
   },
@@ -2160,36 +2157,38 @@ const SHEETS = {
   },
 
   settings(s, actions) {
-    return {title: '顯示設定', body: [
-      h('div', {class: 'setting'}, h('span', null, '外觀主題'), seg('外觀主題', s.prefs.theme, [['auto', '跟隨作品'], ['neutral', '中性'], ['campus', '校園'], ['road', '公路'], ['fantasy', '奇幻']], v => actions.setPref('theme', v))),
+    return {title: '外觀', body: [
+      h('div', {class: 'setting'}, h('span', null, '閱讀主題'), seg('閱讀主題', s.prefs.theme, [['auto', '跟隨作品'], ['neutral', '中性'], ['campus', '校園'], ['road', '公路'], ['fantasy', '奇幻']], v => actions.setPref('theme', v))),
       h('div', {class: 'setting'}, h('span', null, '字級'), seg('字級', s.prefs.size, [['normal', '標準'], ['large', '大字']], v => actions.setPref('size', v))),
-      h('p', {class: 'fine'}, '深淺色跟隨 DSH 與系統設定。'),
-      h('h3', {class: 'sheet-h'}, '進階'),
-      h('div', {class: 'empty-state'}, h('strong', null, '進階工坊'), h('p', null, '模型分派、摘要服務、文風與禁用詞、章節記憶、備份與匯入匯出、診斷與授權。打開後只顯示管理工具，完成後按「回到舞台」。'),
-        h('div', {class: 'row'}, h('button', {class: 'primary small', type: 'button', onclick: () => actions.workshop()}, '打開進階工坊'), h('button', {class: 'ghost small', type: 'button', onclick: () => actions.useLegacy()}, '改用舊版舞台閱讀')))]};
+      h('p', {class: 'fine'}, '這裡和「設定 › 外觀」是同一組設定。'),
+      h('button', {class: 'ghost small', type: 'button', onclick: () => actions.settings('appearance')}, '介面明暗與其他設定 ›')]};
   },
 
   menu(s, actions) {
-    const item = (label, note, fn) => h('li', null, h('button', {class: 'menu-row', type: 'button', onclick: fn}, h('span', null, h('strong', null, label), note ? h('small', null, note) : null), h('span', {'aria-hidden': 'true'}, '›')));
-    const run = s.run;
+    const item = (label, note, fn, extra) => h('li', null, h('button', {class: 'menu-row'+(extra?' '+extra:''), type: 'button', onclick: fn}, h('span', null, h('strong', null, label), note ? h('small', null, note) : null), h('span', {'aria-hidden': 'true'}, '›')));
+    const head = text => h('li', {class: 'menu-group', role: 'presentation'}, text);
+    const run = s.run, own = (s.agentSummary && s.agentSummary.runId === run?.runId) ? s.agentSummary.text : null;
+    const quick = h('li', {class: 'menu-quick'}, h('span', null, '字級'), seg('字級', s.prefs.size, [['normal', '標準'], ['large', '大字']], v => actions.setPref('size', v)));
     return {title: run?.snapshot?.card?.name ?? '舞台', sub: run?.playerIdentity?.name ? `${run.playerIdentity.name} 的故事` : null, body: h('ul', {class: 'menu'},
-      run?.architect?.enabled ? item('幕後創作（含劇透）', '檢視本局的創作綱領、諮詢與修訂', () => openArchitectWorkspace(run,actions)) : null,
-      item('Agent 與結算設定', null, () => openRuntimeSettings(run,s.lastTurnPerformance,actions)),
-      item('查書與靈感', null, () => openSceanReferenceSettings(run)),
+      head('查看'),
       item('此刻', clockText(run?.storyClockLabel), () => actions.sheet('now')),
       item('角色', (run?.snapshot?.characters ?? []).map(c => c.name).join('、'), () => actions.sheet('cast')),
-      item('回顧', '章節與摘要', () => actions.sheet('recap')),
+      item('回顧', '章節、搜尋原文', () => actions.sheet('recap')),
       item('日曆', '已公告的安排', () => actions.sheet('calendar')),
       item('論壇', '故事世界裡的貼文', () => actions.sheet('forum')),
-      item('設定集', '公開設定與完整版', () => actions.sheet('lore')),
-      item('舞台後台（含劇透）', '完整世界狀態、角色心思、計畫與原始資料', () => actions.sheet('backstage')),
-      run?.runId ? item('匯出劇本', '匯出本場開演時的固定版本，不含遊玩進度', () => actions.sheet('portableExport')) : null,
-      item('顯示設定', '主題、字級', () => actions.sheet('settings')),
-      item('移入回收區','只處理這場演出，可恢復',()=>actions.recycleRun(s.run)),
-      item('演出回收區',null,()=>actions.recycleBin()),
-      item('進階工坊', '模型、文風、摘要、備份、診斷', () => actions.workshop()),
+      item('世界資料', '我的筆記、公開設定集', () => actions.sheet('lore')),
+      item('舞台後台（含劇透）', '完整世界狀態、角色心思與計畫', () => actions.sheet('backstage')),
+      run?.architect?.enabled ? item('幕後創作（含劇透）', '創作綱領、諮詢與修訂', () => openArchitectWorkspace(run,actions)) : null,
+      head('這場演出'),
+      item('Agent 與模型', own ?? '每個 Agent 的模型與推理設定', () => actions.settings('agents')),
+      item('記憶與摘要', '章節摘要門檻、歸檔本章', () => actions.settings('memory')),
+      item('寫作規則', '文風 Preset、禁用詞', () => actions.settings('writing')),
+      run?.runId ? item('匯出劇本', '本場開演時的固定版本，不含遊玩進度', () => actions.sheet('portableExport')) : null,
+      head('外觀'), quick,
+      item('所有設定', '外觀、記憶檢索服務、備份、通知、診斷', () => actions.settings('home')),
+      head('離開'),
       item('回到創作', '修改這部作品', () => actions.nav('studio')),
-      item('書架', '所有作品與演出', () => actions.nav('home')))};
+      item('回到書架', '所有作品與演出；演出的「⋯」可移入回收區', () => actions.home()))};
   },
 
   portableExport(s, actions) {
@@ -2238,6 +2237,7 @@ const SHEETS = {
 
 return {renderSheet};})();
 const m0=(()=>{const {h, replace, createStore, createTransport, friendly, sleep, uuid}=m1;
+const {renderFrontendDocument}=m7;
 const {createOperations}=m2;
 const {renderShelf}=m3;
 const {createReader}=m6;
@@ -2256,7 +2256,7 @@ const {call} = createTransport(native, {getRun:()=>store.get().run,getEpoch:()=>
 const store = createStore({
   screen: 'loading', context: null, scripts: [], runs: [], latest: null, runId: null, run: null, turns: [], history: null,
   op: null, draft: '', sheet: null, sheetData: null, confirm: null, notice: null, flash: 0, highlight: null, ideas: null,
-  prefs: {theme: 'auto', size: 'large', dark: false}, spoilerOk: {}, error: null, viewerId: null, feed: null,
+  prefs: {theme: 'auto', size: 'large', dark: false, base: 'system', systemDark: false}, spoilerOk: {}, error: null, viewerId: null, feed: null,
 });
 let reader = null, view = null, readerScope=null,sheetKey = null, selectionEpoch = 0;
 
@@ -2343,6 +2343,7 @@ const draftKeeper = (() => {
 })();
 
 /* RUN_RECYCLE_NEXT */
+/* SETTINGS_CENTER */
 const recycle=createRunRecycle({h,call,store,scopeKey:()=>{const c=store.get().context?.cardScope;return JSON.stringify([c?.provider,c?.cardId,c?.authoringSessionId]);},onChanged:async value=>{if(value.runId===store.get().runId){await actions.home();}else await loadShelf();store.set({notice:value.status==='trashed'?'演出已移入回收區，進度保留。':'演出已恢復，可從書架繼續。'});}});
 let sizeChange = 0, sizePending = 0;
 const actions = {
@@ -2392,6 +2393,7 @@ const actions = {
   closeSheet() { store.set({sheet: null, sheetData: null}); },
   setPref(key, value) {
     store.set(s => ({...s, prefs: {...s.prefs, [key]: value}}));
+    if (key === 'theme' && native) { void call('native.stagePrefsSave', {genre: value}).then(r => { if (r?.persistence !== 'saved') store.set({notice: '這次閱讀主題只在目前頁面生效，無法儲存。'}); }, () => {}); return; }
     if (key !== 'size' || !native) return;
     const change = ++sizeChange; sizePending = change;
     const unavailable = () => {
@@ -2431,7 +2433,7 @@ const actions = {
   },
   async addNote({commitId, excerpt}) {
     const runId = store.get().runId; if (!runId) return;
-    try { await call('playerNoteAdd', {runId, commitId, excerpt}); store.set({notice: '已記下。在「設定集 › 我已知的」可以找到。'}); setTimeout(() => { if (store.get().notice?.startsWith('已記下')) store.set({notice: null}); }, 4000); }
+    try { await call('playerNoteAdd', {runId, commitId, excerpt}); store.set({notice: '已記下。在「世界資料 › 我已知的」可以找到。'}); setTimeout(() => { if (store.get().notice?.startsWith('已記下')) store.set({notice: null}); }, 4000); }
     catch (error) { store.set({notice: friendly(error)}); }
   },
   async guideSeen(id) {
@@ -2459,10 +2461,13 @@ const actions = {
   },
   async deleteNote(noteId) { const runId = store.get().runId; await call('playerNoteDelete', {runId, noteId}).catch(error => store.set({notice: friendly(error)})); store.set(s => ({...s, sheetData: null})); },
   latestBody(){jumpToLatestBody();},
+  // Whole-turn navigation: each step lands on a turn's start (the player's input when present).
+  turnStep(dir){const bar=document.querySelector('.reader-bar')?.getBoundingClientRect().bottom??0,line=Math.max(12,bar+12);const starts=[...document.querySelectorAll('.flow-col .turn')].map(t=>{const you=t.querySelector('.you');return you?.querySelector('p')?.textContent.trim()?you:t.querySelector('.prose')??t;});const tops=starts.map(el=>el.getBoundingClientRect().top-line);const target=dir<0?starts[tops.findLastIndex(t=>t< -4)]:starts[tops.findIndex(t=>t>4)];if(target)window.scrollBy({top:target.getBoundingClientRect().top-line,behavior:'instant'});},
+  settings(key='home',anchor){void settingsCenter.open(key,anchor);},
   async useLegacy() { await call('native.stageUi', {ui: 'legacy'}).catch(error => store.set({notice: friendly(error)})); },
-  async workshop() { const runId = store.get().runId; await call('native.stageUi', runId ? {ui: 'workshop', runId} : {ui: 'workshop'}).catch(error => store.set({notice: friendly(error)})); },
   call, ops, store, reload, draftKeeper,
 };
+const settingsCenter=createSettingsCenter({h,call,store,actions,friendly,uuid,renderFrontendDocument});
 
 function applyTheme(s) {
   const root = document.documentElement, theme = s.prefs.theme === 'auto' ? (s.screen === 'reader' ? s.run?.snapshot?.presentationTheme ?? 'neutral' : 'neutral') : s.prefs.theme;
@@ -2520,13 +2525,17 @@ function mount() {
 mount();
 native?.onPresentation?.(p => {
   const size = p.preferences?.readingSize;
-  store.set(s => ({...s, prefs: {...s.prefs, dark: p.dark === true,
+  const base = p.preferences?.theme ?? store.get().prefs.base ?? 'system';
+  store.set(s => ({...s, prefs: {...s.prefs, systemDark: p.dark === true, base, dark: base === 'dark' || (base === 'system' && p.dark === true),
     ...(!sizePending && ['normal', 'large'].includes(size) ? {size} : {})}}));
 });
 native?.onSelect?.(selection => { if (selection?.runId) void actions.open(selection.runId); else void actions.home(); });
 void (async () => {
   const boot = await call('native.bootstrap').catch(() => null);
   if (boot?.viewerId) store.set({viewerId: boot.viewerId});
+  // Shared SCEAN appearance (light / dark / system) and the stage-only work theme.
+  void call('native.presentationGet').then(p => { if (!p) return; const base = ['light','dark','system'].includes(p.theme) ? p.theme : 'system'; store.set(s => ({...s, prefs: {...s.prefs, base, dark: base === 'dark' || (base === 'system' && s.prefs.systemDark === true), ...(['normal','large'].includes(p.readingSize) && !sizePending ? {size: p.readingSize} : {})}})); }).catch(() => {});
+  void call('native.stagePrefsGet').then(v => { if (v?.genre) store.set(s => ({...s, prefs: {...s.prefs, theme: v.genre}})); }).catch(() => {});
   void call('guideState', {}).then(v => store.set({guide: v ?? {seen: []}})).catch(() => store.set({guide: {seen: []}}));
   if (store.get().screen === 'loading') await actions.home();
 })();

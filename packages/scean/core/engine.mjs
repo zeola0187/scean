@@ -28,7 +28,7 @@ import {headOf,assertHistoryCapacity,rollbackLast} from './history.mjs';
 import {regenerateLast} from './regenerate.mjs';
 import {selectNarrative,invalidateNarrative} from './narrative.mjs';
 import {ChapterRecall,chapterContextSources,degradedChapterContext,chapterContextReceipt} from './chapter-recall.mjs';
-import {seedNewRunChapterSettings} from './chapter-summary.mjs';
+import {seedNewRunChapterSettings,initializeNewRunChapterDefaults} from './chapter-summary.mjs';
 import {legalTargets,optimizedSettlement,requestedEvidence,ShadowSettlement} from './settlement-context.mjs';
 import {readModelSettings as readSettlementSettings} from './model-routing.mjs';
 import {join as joinPath} from 'node:path';
@@ -241,7 +241,7 @@ export class SceanEngine {
     if(!['single_writer','current'].includes(unconfiguredWritingMode))throw new SceanError('WRITING_MODE_UNKNOWN');
     this.directorWorldbookLookup=typeof directorWorldbookLookup==='function'?directorWorldbookLookup:directorWorldbookLookup===true;this.postBody=postBody===true;this.unconfiguredWritingMode=unconfiguredWritingMode;this.chapterRecall = chapterRecall;
   }
-  async createRun({ snapshot, initialState = { world: {}, characters: {} }, runId = id('run'), banList = [], openingId, modelSelection, stageModelSelections, playerName: name, chapterAutoEnabled }) {
+  async createRun({ snapshot, initialState = { world: {}, characters: {} }, runId = id('run'), banList = [], openingId, modelSelection, stageModelSelections, playerName: name, chapterAutoEnabled, chapterDefaults }) {
     safeId(runId); const fixed = validateSnapshot(snapshot);
     const blueprint = validateBlueprint(fixed.stateBlueprint, fixed.characters);
     if (blueprint && (Object.keys(initialState.world ?? {}).length || Object.keys(initialState.characters ?? {}).length)) throw new SceanError('BLUEPRINT_BASE_STATE_FORBIDDEN');
@@ -265,7 +265,9 @@ export class SceanEngine {
     if(fixed.authorBaseline)created.author=createAuthorState(fixed);
     if(chapterAutoEnabled!==undefined)seedNewRunChapterSettings(created,chapterAutoEnabled);
     if(chapterAutoEnabled===true)created.chapterSettlement=freshSettlementState();
-    initializeTemporal(created);initializeWorldRoutine(created);validateTemporalRun(created);
+    initializeTemporal(created);initializeWorldRoutine(created);
+    if(chapterDefaults!==undefined)initializeNewRunChapterDefaults(created,chapterDefaults);
+    validateTemporalRun(created);
     return this.store.create(created);
   }
   async rollback(request) { const value=await rollbackLast(this,request);this.chapterRecall?.clearRun(request.runId);return value; }
@@ -417,7 +419,7 @@ export class SceanEngine {
         Promise.resolve().then(operation).then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
       });
       await checkpoint();
-      let activeStage = 'memory',postAllowance=null,directorAllowance=null,correctionPending=false,toolCorrections=0,unresolvedToolFailure=null; 
+      let activeStage = 'memory',postAllowance=null,directorAllowance=null,correctionPending=false,toolCorrections=0,unresolvedToolFailure=null;
       const withPlayer=payload=>identity?{...payload,playerIdentity:{...identity,meaning:'Display name of reserved actor player; never an NPC ID, state key or memory knower.'}}:payload;
       const preflight = async (stage, payload, tools, dispatchBudget) => {
         payload=withPlayer(withMethod(stage,payload));

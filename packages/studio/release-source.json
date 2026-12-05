@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "license": "AGPL-3.0-only",
-  "version": "2.0.1-rc.portable.2",
+  "version": "2.0.1",
   "sourceRepository": "https://github.com/zeola0187/scean",
-  "sourceTag": "v2.0.1-rc.portable.2",
-  "sourceURL": "https://github.com/zeola0187/scean/tree/v2.0.1-rc.portable.2"
+  "sourceTag": "v2.0.1",
+  "sourceURL": "https://github.com/zeola0187/scean/tree/v2.0.1"
 }
