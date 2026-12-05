@@ -19,7 +19,7 @@
   <a href="#install">安裝</a> ·
   <a href="#flow">演出流程</a> ·
   <a href="#card-studio">Card Studio</a> ·
-  <a href="#whats-new">2.0 更新</a> ·
+  <a href="#whats-new">2.0.1 更新</a> ·
   <a href="#docs">文件</a>
 </p>
 
@@ -104,7 +104,7 @@ Suite 由兩半組成：
 **需求：** Windows x64 · DeepSeek Harness **0.2.2-rc.5**（官方 [Windows stable 頻道](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml)；此版本在 GitHub 上仍標示為預發布）· 你自己的模型供應商帳號
 
 1. **安裝 DSH**：從 [DeepSeek 官方網站](https://www.deepseek.com/harness/) 安裝。較新的 alpha 版或其他平台不在本版驗收範圍。
-2. **安裝 Suite**：在 DSH 的「插件」頁選擇安裝，貼入 `https://github.com/zeola0187/scean` 並啟用 Suite。若要固定版本，請改用 [v2.0.1 Release](https://github.com/zeola0187/scean/releases/tag/v2.0.1) 提供的 Suite 安裝包並核對 SHA-256。Suite 已包含舞台與 Card Studio，**不必另裝兩個子套件**。
+2. **安裝 Suite**：在 DSH 的「插件」頁選擇安裝，貼入 `https://github.com/zeola0187/scean` 並啟用 Suite。若要安裝已發布的 **2.0.1**，請[下載 Suite 安裝包](https://github.com/zeola0187/scean/releases/download/v2.0.1/SCEAN-2.0.1-suite.tgz)，依 [v2.0.1 發布頁](https://github.com/zeola0187/scean/releases/tag/v2.0.1) 核對 SHA-256，再用 DSH 的插件安裝功能選取下載的 `.tgz`。Suite 已包含舞台與 Card Studio，**不必另裝兩個子套件**。
 3. **設定模型並開始**：在 DSH 設定自己的模型供應商與憑證。從「創作入口」進入 Card Studio，或從「舞臺」進入舞台。第一次可以先選「試玩範例故事」。
 
 > [!IMPORTANT]
@@ -291,7 +291,15 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 
 <a id="whats-new"></a>
 
-## 🆕 2.0 有什麼變化
+## 🆕 2.0.1 有什麼變化
+
+- **可攜式劇本**：把完整劇本匯出成單檔 PNG 或 JSON，日後能匯入收藏、繼續編輯，或從頭開演。檔案不包含原有演出的進度、正文與角色記憶。
+- **新版舞台設定中心**：可查看 Agent 實際生效的設定，也能逐項覆寫或恢復繼承。
+- **新演出的章節整理預設**：儲存後會在建立新演出時套用，不會改寫既有演出。
+
+詳見 [2.0.1 發布說明](https://github.com/zeola0187/scean/releases/tag/v2.0.1)。
+
+### 2.0 整合里程碑
 
 2.0 是舞台 Suite 的整合里程碑，在 1.x 的基礎上把近期成果收攏成一個版本：
 
@@ -330,7 +338,7 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 | Card Studio 診斷與修卡 | [W02-USER-GUIDE](docs/W02-USER-GUIDE.zh-TW.md) |
 | 動態狀態面板 | [W01-USER-GUIDE](docs/W01-USER-GUIDE.zh-TW.md) |
 | 架構總覽 | [ARCHITECTURE](docs/ARCHITECTURE.md) |
-| 歷次發布 | [2.0.0](docs/RELEASE-2.0.0.zh-TW.md) · [1.9.0](docs/RELEASE-1.9.0.zh-TW.md) · [1.8.0](docs/RELEASE-1.8.0.zh-TW.md) |
+| 歷次發布 | [2.0.1](https://github.com/zeola0187/scean/releases/tag/v2.0.1) · [2.0.0](docs/RELEASE-2.0.0.zh-TW.md) · [1.9.0](docs/RELEASE-1.9.0.zh-TW.md) · [1.8.0](docs/RELEASE-1.8.0.zh-TW.md) |
 
 ---
 
