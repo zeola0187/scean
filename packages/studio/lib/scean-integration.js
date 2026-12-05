@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+import {encodePortableScript,decodePortableScript,PORTABLE_SCRIPT_LIMITS} from './portable-script-codec.mjs';
 import {storyTimeDefinition} from './w01/core/story-clock.mjs';
 import {validatePublicEvents} from './w01/core/state-operations.mjs';
 import {derivedFactsPackage} from './w01/core/derived-facts.mjs';
@@ -14,6 +16,26 @@ export {DEFAULT_PRESET} from './preset-default.js';
 
 const copy = value => structuredClone(value);
 const digest = value => sha(Buffer.from(canonical(value)));
+
+function portableBytes(value,max){
+  if(typeof value!=='string'||!value.length||value.length>Math.ceil(max/3)*4||value.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))fail('PORTABLE_BYTES','檔案內容不完整或超過容量限制。');
+  const bytes=Buffer.from(value,'base64');
+  if(!bytes.length||bytes.length>max||bytes.toString('base64')!==value)fail('PORTABLE_BYTES','檔案內容不完整或超過容量限制。');
+  return bytes;
+}
+export async function portableScriptDownload(cardService,{payload,format,coverBase64,cardId,revision}){
+  if(!['png','json'].includes(format))fail('PORTABLE_FORMAT','請選擇 PNG 或 JSON。');
+  let coverPng=coverBase64===undefined?undefined:portableBytes(coverBase64,PORTABLE_SCRIPT_LIMITS.coverBytes);
+  if(!coverPng&&cardService?.coverForPortable&&cardId){
+    try{coverPng=await cardService.coverForPortable(cardId,revision);}
+    catch(error){if(!['NOT_FOUND','DOCUMENT_NOT_FOUND','REVISION','REVISION_NOT_FOUND'].includes(error.code))throw error;}
+  }
+  const title=String(payload.snapshot.card?.data?.name??'SCEAN').normalize('NFC');
+  const base=title.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/gu,'_').trim().replace(/[. ]+$/u,'').slice(0,100)||'SCEAN';
+  const bytes=encodePortableScript({payload,format,coverPng:coverPng??undefined});
+  return {name:base+'.scean.'+format,mediaType:format==='png'?'image/png':'application/json',bytesBase64:bytes.toString('base64')};
+}
+
 /** Availability only. Resolves no playback/authoring grant, creates no lease,
  * and never initializes lifecycle recovery. Archived Sessions stay archived. */
 export async function resolveSceanPlaybackStatus(loader,sessionId){
@@ -104,7 +126,7 @@ export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,wor
   if(worldbook && !worldbook.card?.data?.character_book)fail('SCEAN_WORLDBOOK','Selected saved worldbook has no supported book payload; no fallback is applied.');
   const book=worldbook?worldbook.card.data.character_book:embedded;
   if(worldbook && worldbook.type!=='worldbook')fail('SCEAN_WORLDBOOK','Select a saved worldbook document.');
-  const roster=resolveRoster(saved.card,characters);
+  const roster=resolveRoster(saved.card,characters??saved.portableBaseline?.characters);
   if(saved.character_cognition?.required&&characterCognitionSeeds==null)fail('CHARACTER_COGNITION_REQUIRED','請先使用角色初始認知工具，為此工作卡的每位角色儲存初始認知，再準備或發布到舞台。');
   for(const actor of roster)validateCharacterSources(actor,{card:saved.card,worldbook:book});
   const snapshot={schemaVersion:1,cardId:saved.id,revision:saved.revision,card:copy(saved.card),worldbook:copy(book),preset:copy(preset),characters:copy(roster),
@@ -129,6 +151,17 @@ export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,wor
     if(native.frontend)snapshot.frontend=frontendPackage(native.frontend,snapshot.stateBlueprint,roster,snapshot.derivedFacts);
     if(snapshot.frontend)snapshot.source.frontend={profile:snapshot.frontend.runtime.profile,hash:snapshot.frontend.hash,storage:'embedded-in-saved-card-and-fixed-snapshot'};
   }
+  // Imported effective fields are only retained when the native card has not
+  // superseded them. The service computes the unchanged-field overlay.
+  const lineage=saved.portableBaseline?.bookLineage;
+  if(lineage?.card)snapshot.source.card.documentId=lineage.card;
+  if(lineage?.worldbook)snapshot.source.worldbook.documentId=lineage.worldbook;
+  if(lineage?.differentRevision&&snapshot.source.worldbook.revision===saved.revision)snapshot.source.worldbook.revision=saved.revision===0?1:0;
+  if(saved.portableBaseline?.effective){
+    for(const key of ['worldbooks','worldbookSelection','chapterSummary','worldRoutineDefinition','storyTimeDefinition','publicEvents','stateBlueprint','initialState','derivedFacts','frontend']){
+      if(Object.hasOwn(saved.portableBaseline.effective,key))snapshot[key]=copy(saved.portableBaseline.effective[key]);
+    }
+  }
   if(Buffer.byteLength(canonical(snapshot))>8*1024*1024)fail('SCEAN_SNAPSHOT_SIZE','Saved snapshot exceeds the 8 MiB handoff limit.');
   snapshot.hash=digest(snapshot);return snapshot;
 }
@@ -150,6 +183,31 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
       const details=summarize?await summarize({cardIds:works.map(w=>w.documentId),signal}).catch(()=>null):null;
       await loader.validate(agent,r,request.claim);
       return {currentSessionId:agent.id,stageAvailable:!!details,works:works.map(w=>{const d=details?.find(x=>x.cardId===w.documentId);return {...w,runs:d?.runs??[],scripts:d?.scripts??[]};})};
+    }
+    if(['portableImport','portableLibrary'].includes(request.mode)){
+      const service=loader.workspace.service,stage=getService();
+      const combined=AbortSignal.any([r.controller.signal,r.pages.get(request.claim.page_id).controller.signal,...signal?[signal]:[]]);
+      const check=async()=>{combined.throwIfAborted();await loader.validate(agent,r,request.claim);};
+      await check();
+      if(request.mode==='portableLibrary')return {assets:await service.listPortableAssets({signal:combined})};
+      if(!stage?.validatePortableFromStudio||!stage?.publishPortableFromStudio)fail('PORTABLE_UNAVAILABLE','請啟用新版舞台 Suite。');
+      if(!['library','working'].includes(request.destination)||Number(request.bytes_base64!==undefined)+Number(request.asset_id!==undefined)!==1)fail('PORTABLE_IMPORT','請指定檔案或素材庫項目。');
+      const requestId=request.request_id??randomUUID();
+      if(typeof requestId!=='string'||!/^[\w-]{16,100}$/.test(requestId))fail('PORTABLE_REQUEST','請從匯入介面重新開始。');
+      const archiveBytes=request.asset_id!==undefined?await service.readPortableAsset(request.asset_id,{signal:combined}):portableBytes(request.bytes_base64,PORTABLE_SCRIPT_LIMITS.fileBytes);
+      const decoded=decodePortableScript(archiveBytes);
+      const payload=await stage.validatePortableFromStudio({...identity,payload:decoded.payload,signal:combined});
+      await check();
+      const imported=await service.importPortable({payload,coverPng:decoded.coverPng,archiveBytes,filename:request.name,hash:decoded.hash,sessionId:agent.id,requestId,mode:request.destination==='working'?'edit':'collect',signal:combined,check,validate:body=>stage.validatePortableFromStudio({...identity,payload:body,signal:combined})});
+      await check();
+      if(request.destination==='library')return imported;
+      const documentId=imported.documentId??imported.document_id??imported.id;
+      if(typeof documentId!=='string'||(await service.selectedDocument(agent.id))?.document_id!==documentId)fail('PORTABLE_BINDING','工作副本已保存，但目前對話沒有選取它；請從書架重新開啟。');
+      const saved=await service.read(documentId);
+      const selectionStatus=await loader.selectionStatus(r,request.claim);
+      await check();
+      const script=await stage.publishPortableFromStudio({...identity,payload,documentId,revision:saved.revision,cardSha256:saved.sha256,requestId,signal:combined});
+      return {...imported,...script,documentId,selection_status:selectionStatus,status:'working'};
     }
     const selected=await loader.workspace.service.selectedDocument(agent.id);
     if(selected?.type!=='card')fail('SCEAN_SELECTION','請先在目前對話選取角色卡。');
@@ -210,6 +268,15 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         const value=await service.attachInspection({...identity,cardScope,runId:request.runId,priorBinding:request.binding,signal:combined});
         await loader.validate(agent,r,request.claim);return value;
       }
+      if(request.mode==='portableExport'){
+        if(request.acknowledgement!=='export-private-script-asset')fail('PORTABLE_AUTHORIZATION_REQUIRED','完整劇本可能含作者幕後設定；請確認後再匯出。');
+        if(request.document_id!==undefined&&request.document_id!==selected.document_id)fail('SESSION_CARD_MISMATCH','只能匯出目前工作卡的固定劇本。');
+        if(!service.portablePayloadFromStudio)fail('PORTABLE_UNAVAILABLE','請啟用新版舞台 Suite。');
+        const source=await service.portablePayloadFromStudio({...identity,cardScope,scriptId:request.script_id,scriptHash:request.script_hash,signal:combined});
+        await loader.validate(agent,r,request.claim);combined.throwIfAborted();
+        if((await loader.workspace.service.selectedDocument(agent.id))?.document_id!==selected.document_id)fail('SESSION_CARD_MISMATCH','工作卡已變更，請重新選擇。');
+        return portableScriptDownload(loader.workspace.service,{...source,format:request.format,coverBase64:request.cover_base64});
+      }
       if(request.mode==='prepareStatus'){
         if(!service.scriptStatusFromStudio)fail('SCEAN_UNSUPPORTED','Saved script receipts are unavailable.');
         const value=await service.scriptStatusFromStudio({...identity,cardScope,requestId:request.request_id,signal:combined});
@@ -237,6 +304,11 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         await loader.validate(agent,r,request.claim);combined.throwIfAborted();
         if(worldbook.revision!==request.worldbook_revision)fail('SCEAN_REVISION','Saved worldbook changed. Refresh its selected revision.');
       }
+      if(!worldbook&&read.value.portableBaseline?.worldbookDocumentId){
+        worldbook=await loader.workspace.service.read(read.value.portableBaseline.worldbookDocumentId);
+        combined.throwIfAborted();await loader.validate(agent,r,request.claim);
+        if(worldbook.type!=='worldbook')fail('SCEAN_WORLDBOOK','劇本的附屬世界書無法讀取，沒有使用空白資料替代。');
+      }
       const storedPreset=await presets.read({documentId:request.document_id,signal:combined,check:presetCheck});
       if(request.expected_preset_revision!==undefined&&request.expected_preset_revision!==storedPreset.revision)fail('PRESET_REVISION','Preset 已在另一對話更新，請讀取並比較已保存版本。');
       if(request.preset!==undefined&&digest(request.preset)!==digest(storedPreset.preset))fail('PRESET_UNSAVED','請先獨立保存完整 Preset，再檢查與送往舞台。');
@@ -255,7 +327,8 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
       // R1: the same deterministic readiness contract the Agent tool reads. A
       // preparation with gaps reports them instead of failing on the first one;
       // publishing still runs every original validation below.
-      const readinessSource=request.characters===undefined?read.value:{...read.value,card:{...read.value.card,data:{...read.value.card.data,extensions:{...read.value.card.data.extensions,scean:{...read.value.card.data.extensions?.scean,characters:request.characters}}}}};
+      const actualRoster=request.characters??read.value.portableBaseline?.characters;
+      const readinessSource=actualRoster===undefined?read.value:{...read.value,card:{...read.value.card,data:{...read.value.card.data,extensions:{...read.value.card.data.extensions,scean:{...read.value.card.data.extensions?.scean,characters:actualRoster}}}}};
       const readiness=workReadiness(readinessSource,{seeds:characterCognitionSeeds??null});
       if(['prepare','inspectPreparation'].includes(request.mode)&&!readiness.ready)return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
       const snapshot=buildSavedSnapshot(read.value,{authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision},worldbook,characters:request.characters});
@@ -329,7 +402,13 @@ export function createAgentStagePrepare(loader,getService,workReview=createWorkR
     }
     const readiness=workReadiness(read.value,{seeds:characterCognitionSeeds??null});
     if(!readiness.ready)return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
-    const snapshot=buildSavedSnapshot(read.value,{authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision}});
+    let worldbook;
+    if(read.value.portableBaseline?.worldbookDocumentId){
+      worldbook=await loader.workspace.service.read(read.value.portableBaseline.worldbookDocumentId);
+      combined.throwIfAborted();await check();
+      if(worldbook.type!=='worldbook')fail('SCEAN_WORLDBOOK','劇本的附屬世界書無法讀取，沒有使用空白資料替代。');
+    }
+    const snapshot=buildSavedSnapshot(read.value,{worldbook,authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision}});
     const service=getService();
     if(!service?.auditSavedSnapshot)fail('SCEAN_UNAVAILABLE','The stage is not available; Card Studio authoring still works.');
     const checked=await loader.call(agent,r,null,'check',{document_id:read.value.id,expected_revision:read.value.revision,export_action:'export_backup'},combined);

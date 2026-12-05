@@ -1,3 +1,4 @@
+import { decodeLibrarySource } from './portable-script-studio.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as yieldLoop } from 'node:timers/promises';
@@ -81,7 +82,7 @@ export class LibraryIndex {
             let source;
             try{
               if(bytes+stat.size>this.limits.scanBytes){complete=false;diagnostics.push({code:'SCAN_BYTE_BUDGET'});break;}
-              source=await this.stableRead(rel,signal);bytes+=source.bytes.length;const decoded=decodeDocument(source.bytes,'card');
+              source=await this.stableRead(rel,signal);bytes+=source.bytes.length;const {decoded,portable}=decodeLibrarySource(source.bytes,decodeDocument);
               const segments=[];let used=0,truncated=false;
               for(const segment of documentSegments(decoded)){
                 if(segments.length>=this.limits.segmentsPerCard){truncated=true;break;}
@@ -90,7 +91,7 @@ export class LibraryIndex {
                 if(text.length){segments.push({...segment,text,total_characters:segment.text.length,text_complete:text.length===segment.text.length});used+=text.length;characters+=text.length;}
               }
               const warnings=[...(decoded.warnings??[]),...compatibilityWarnings(decoded.card)];
-              next.set(item_id,{item_id,relative_path:rel,source_sha256:source.source_sha256,identity:sha(Buffer.from(canonical(decoded.card))),name:decoded.card.data.name.slice(0,200),format:decoded.kind,tags:(decoded.card.data.tags??[]).slice(0,16).map(x=>x.slice(0,100)),segments,coverage:truncated?'partial':'indexed-fields',warnings:warnings.slice(0,20),omitted_warnings:Math.max(0,warnings.length-20),state:'ready'});
+              next.set(item_id,{item_id,relative_path:rel,source_sha256:source.source_sha256,identity:portable?'portable:'+portable.hash:sha(Buffer.from(canonical(decoded.card))),...portable?{portable_script:true}:{},name:decoded.card.data.name.slice(0,200),format:source.bytes[0]===137?'png':'json',tags:(decoded.card.data.tags??[]).slice(0,16).map(x=>x.slice(0,100)),segments,coverage:truncated?'partial':'indexed-fields',warnings:warnings.slice(0,20),omitted_warnings:Math.max(0,warnings.length-20),state:'ready'});
             }catch(error){if(error.name==='AbortError')throw error;next.set(item_id,{item_id,relative_path:rel,name:entry.name.slice(0,200),state:'error',error:{code:error.code??'PARSE',message:'Source could not be read/parsed; other cards remain available.'},...source?{source_sha256:source.source_sha256}:{}});}
           }
         }catch(error){if(error.name==='AbortError')throw error;diagnostics.push({code:error.code??'LIBRARY_PATH',relative_path:rel});}
@@ -114,7 +115,7 @@ export class LibraryIndex {
     const row=this.rows.get(args.item_id);if(!row||row.state!=='ready')fail('SOURCE_UNAVAILABLE','Source is unavailable; rescan library.');
     let source;try{source=await this.stableRead(row.relative_path,signal);}catch(error){if(error.code==='ENOENT')fail('SOURCE_DELETED','Source was deleted or renamed. Rescan library.');throw error;}
     if(source.source_sha256!==args.source_sha256||row.source_sha256!==args.source_sha256)fail('SOURCE_CHANGED','Source hash changed. Rescan and use the new result.');
-    return {row,...source,decoded:decodeDocument(source.bytes,'card')};
+    return {row,...source,...decodeLibrarySource(source.bytes,decodeDocument)};
   }
   async list(args,signal){
     const {offset,limit}=page(args.offset,args.limit);await this.ensure(signal);const groups=this.groups(),items=[];

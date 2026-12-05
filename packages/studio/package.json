@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-card-studio-scean-test",
-  "version": "2.0.0",
+  "version": "2.0.1-rc.portable.2",
   "private": true,
   "type": "module",
   "description": "Isolated Card Studio 1.2.0 integration test copy for SCEAN",

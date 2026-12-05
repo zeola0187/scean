@@ -169,7 +169,7 @@ export class CardService {
     const prior = queues.get(key) ?? Promise.resolve(); const job = prior.catch(() => {}).then(async()=>{if(id==='#workspace-operations')await this.assertBindingOperation();return fn();});queues.set(key,job);this.queues.set(id,job);
     try { return await job; } finally { if(queues.get(key)===job)queues.delete(key);if(this.queues.get(id)===job)this.queues.delete(id); }
   }
-  async import(relative, type, signal, librarySource) {
+  async import(relative, type, signal, librarySource, initialize) {
     aborted(signal);
     if (!relative.startsWith('imports/')) fail('PATH','Copy the chosen card/worldbook into imports/ first.');
     const source = await contained(this.root,relative,{existing:true});
@@ -180,6 +180,7 @@ export class CardService {
     const record = { id,revision:0,type:type === 'worldbook' ? 'worldbook' : 'card', source:relative, sourceSha256:sha(bytes), sha256:sha(bytes),bytes:bytes.toString('base64'), entryIds:entryIds(decoded.card.data.character_book), time:new Date().toISOString(), reason:'import' };
     if(librarySource)record.librarySource=clone(librarySource);
     try {
+      if(initialize)Object.assign(record,await initialize({id,decoded}));
       await fs.writeFile(path.join(directory,'0.json'),JSON.stringify(record),{flag:'wx'}); aborted(signal);
       await atomicReplace(path.join(directory,'current.json'),Buffer.from(JSON.stringify({revision:0})),signal);
     } catch (e) {
@@ -190,7 +191,7 @@ export class CardService {
   async importUpload(sessionId,uploadId,signal){
     return this.importBytes(this.uploads.finish(sessionId,uploadId),signal);
   }
-  async importBytes(upload,signal){
+  async importBytes(upload,signal,initialize){
     aborted(signal);
     decodeDocument(upload.bytes,upload.type); // Refuse invalid input before writing anything.
     const extension=path.extname(upload.name).toLowerCase();
@@ -202,7 +203,7 @@ export class CardService {
       this.assertScopeCurrent();
       handle=await fs.open(destination,'wx');written=true;
       await handle.writeFile(upload.bytes,{signal});await handle.sync();await handle.close();handle=null;
-      return await this.import(relative,upload.type,signal,upload.librarySource);
+      return await this.import(relative,upload.type,signal,upload.librarySource,initialize);
     }catch(error){await handle?.close();if(written)await fs.unlink(destination);throw error;}
   }
   async selectedDocument(sessionId){

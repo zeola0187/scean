@@ -2183,12 +2183,51 @@ const SHEETS = {
       item('論壇', '故事世界裡的貼文', () => actions.sheet('forum')),
       item('設定集', '公開設定與完整版', () => actions.sheet('lore')),
       item('舞台後台（含劇透）', '完整世界狀態、角色心思、計畫與原始資料', () => actions.sheet('backstage')),
+      run?.runId ? item('匯出劇本', '匯出本場開演時的固定版本，不含遊玩進度', () => actions.sheet('portableExport')) : null,
       item('顯示設定', '主題、字級', () => actions.sheet('settings')),
       item('移入回收區','只處理這場演出，可恢復',()=>actions.recycleRun(s.run)),
       item('演出回收區',null,()=>actions.recycleBin()),
       item('進階工坊', '模型、文風、摘要、備份、診斷', () => actions.workshop()),
       item('回到創作', '修改這部作品', () => actions.nav('studio')),
       item('書架', '所有作品與演出', () => actions.nav('home')))};
+  },
+
+  portableExport(s, actions) {
+    const format=h('select', {'aria-label':'格式'},h('option',{value:'png'},'PNG 封面'),h('option',{value:'json'},'JSON 資料'));
+    const cover=h('input',{type:'file',accept:'.png,image/png'});
+    const coverRow=h('p',null,h('label',null,'PNG 封面（可選，預設沿用作品封面） ',cover));
+    format.addEventListener('change',()=>{coverRow.hidden=format.value!=='png';});
+    const ack=h('input',{type:'checkbox'}),status=h('p',{role:'status'});
+    const submit=h('button',{type:'button',class:'primary',onclick:async()=>{
+      if(!ack.checked){status.textContent='請先確認劇本可包含未公開作者資料。';ack.focus();return;}
+      if(submit.disabled)return;
+      submit.disabled=true;status.textContent='正在封裝劇本…';
+      const type=format.value;
+      try{
+        let coverBase64;
+        const file=type==='png'?cover.files?.[0]:null;
+        if(file){
+          if(!file.size||file.size>8*1024*1024)throw new Error('封面檔案無效，或超過 8 MiB。');
+          const bytes=new Uint8Array(await file.arrayBuffer()),blocks=[];
+          for(let i=0;i<bytes.length;i+=0x8000)blocks.push(String.fromCharCode(...bytes.subarray(i,i+0x8000)));
+          coverBase64=btoa(blocks.join(''));
+        }
+        const asset=await actions.call('portableExport',{runId:s.runId,format:type,...(coverBase64?{coverBase64}:{}),acknowledgement:'export-private-script-asset'},{timeout:90000});
+        if(!status.isConnected)return;
+        const mime=type==='png'?'image/png':'application/json';
+        if(!asset?.bytesBase64||asset.mediaType!==mime)throw new Error('舞台沒有回傳有效的劇本檔案。');
+        const bytes=Uint8Array.from(atob(asset.bytesBase64),ch=>ch.charCodeAt(0));
+        const url=URL.createObjectURL(new Blob([bytes],{type:mime})),a=document.createElement('a');
+        a.href=url;a.download=(asset.name||'SCEAN 劇本.'+type).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
+        document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+        status.textContent='已下載劇本。';
+      }catch(error){status.textContent=error?.message??'無法匯出劇本。';}
+      finally{submit.disabled=false;}
+    }},'下載劇本');
+    return {title:'匯出劇本',sub:'只使用本場開演時的固定劇本，不包含正文、記憶及世界進度。',body:h('div',null,
+      h('p',null,'完整劇本可能含未公開作者資料與幕後設定，分享前請確認。'),
+      h('p',null,h('label',null,'格式 ',format)),coverRow,h('p',null,h('label',null,ack,' 我了解完整劇本可能含未公開作者資料')),
+      submit,status)};
   },
 
   cast(s, actions) {
@@ -2217,7 +2256,7 @@ const {call} = createTransport(native, {getRun:()=>store.get().run,getEpoch:()=>
 const store = createStore({
   screen: 'loading', context: null, scripts: [], runs: [], latest: null, runId: null, run: null, turns: [], history: null,
   op: null, draft: '', sheet: null, sheetData: null, confirm: null, notice: null, flash: 0, highlight: null, ideas: null,
-  prefs: {theme: 'auto', size: 'normal', dark: false}, spoilerOk: {}, error: null, viewerId: null, feed: null,
+  prefs: {theme: 'auto', size: 'large', dark: false}, spoilerOk: {}, error: null, viewerId: null, feed: null,
 });
 let reader = null, view = null, readerScope=null,sheetKey = null, selectionEpoch = 0;
 
@@ -2452,7 +2491,7 @@ function mount() {
     if (view === 'shelf') replace(screen, renderShelf(s, actions));
     else if (view === 'loading') replace(screen, h('p', {class: 'loading'}, '正在打開舞台…'));
     else reader?.update(s);
-    const key = s.sheet ? JSON.stringify([s.sheet.kind, s.sheet.arg?.offerId ?? s.sheet.arg, s.sheetData?.stamp ?? null, s.run?.version, s.op?.phase, s.prefs, s.spoilerOk, s.backstageQuery ?? '', s.pins?.pins?.map(p => p.id + p.turn) ?? []]) : null;
+    const key = s.sheet?.kind==='portableExport' ? JSON.stringify(['portableExport',s.runId,s.run?.snapshot?.hash]) : s.sheet ? JSON.stringify([s.sheet.kind, s.sheet.arg?.offerId ?? s.sheet.arg, s.sheetData?.stamp ?? null, s.run?.version, s.op?.phase, s.prefs, s.spoilerOk, s.backstageQuery ?? '', s.pins?.pins?.map(p => p.id + p.turn) ?? []]) : null;
     if (key !== sheetKey) {
       const wasOpen = !!sheetHost.firstChild, top = sheetHost.querySelector('.sheet-body')?.scrollTop ?? 0;
       // Reading position survives any sheet (回顧, 日曆, 設定…): remembered on open, restored on close.

@@ -38,6 +38,7 @@ import {PlayerReaders,OPERATOR_READ_ACTIONS,requireReaderAuthority} from './read
 import {PresentationHost} from './presentation-host.mjs';
 import {changeRunLifecycle,lifecycleView} from '../core/run-lifecycle.mjs';
 import {ScriptStore,scriptSummary} from '../core/script-store.mjs';
+import {payloadFromSnapshot,snapshotFromPayload,validatePortableScript} from '../core/portable-script.mjs';
 import {storyClockLabel} from '../core/story-clock.mjs';
 const LIFECYCLE_ACTIONS=new Set(['runRecycleList','runLifecycleStatus','runTrash','runRestore']);
 const RUN_MUTATIONS=new Set(['compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen','worldRoutinePulse','worldRoutineRetry','diaryRequest','inspirationSettingsSave','playerBind','draftSave','turn','rollback','regenerate','operationSubmit','summaryStart','chapterSettings','chapterSummarize','chapterAuto','chapterClose','banList','writingModeSave','proseStyleSave','agentModelsSave','presentationApply','presentationRestore']);
@@ -870,6 +871,37 @@ export class SceanHost {
   requireSaveAuthority(action,request,authority){
     if(authority?.allowPrivateSaves!==true||!authority.principal||request.acknowledgement!==`${action}-private-run-data`)fail('SAVE_AUTHORIZATION_REQUIRED','Explicit operator acknowledgement of private Run data is required.');
   }
+  async exportPortableRun(request,authority,signal){
+    if(!authority?.principal||authority.allowPrivateSaves!==true||request.acknowledgement!=='export-private-script-asset')fail('PORTABLE_AUTHORIZATION_REQUIRED','完整劇本可能含作者幕後設定；請確認後再匯出。');
+    if(typeof authority.serializePortableScript!=='function')fail('PORTABLE_UNAVAILABLE','請啟用 Card Studio 與舞台 Suite。');
+    this.requireRun(request.runId);signal?.throwIfAborted();
+    const run=await this.engine.store.read(request.runId);
+    let fixed=run.snapshot;
+    if(run.scriptId){
+      let saved;
+      try{saved=await this.scripts.read(run.scriptId);}catch(error){if(error.code!=='SCRIPT_NOT_FOUND')throw error;}
+      if(saved){
+        if(saved.scriptHash!==run.scriptHash||!sameCardScope(snapshotCardScope(saved.snapshot),snapshotCardScope(run.snapshot)))fail('PORTABLE_SCRIPT_SOURCE','固定劇本來源不一致，未匯出。');
+        fixed=saved.snapshot;
+      }
+    }
+    const payload=payloadFromSnapshot(fixed);
+    signal?.throwIfAborted();
+    return authority.serializePortableScript({payload,format:request.format,coverBase64:request.coverBase64,cardId:fixed.cardId,revision:fixed.revision});
+  }
+  async portablePayloadFromStudio({scriptId,scriptHash,authoringSessionId,generation,cardScope,signal}){
+    signal?.throwIfAborted();this.validateOwner(authoringSessionId,generation);
+    const row=await this.scriptForScope(scriptId,cardScope);
+    if(scriptHash!==undefined&&row.scriptHash!==scriptHash)fail('SCRIPT_VERSION_CONFLICT');
+    return {payload:payloadFromSnapshot(row.snapshot),cardId:row.snapshot.cardId,revision:row.snapshot.revision};
+  }
+  validatePortableFromStudio({payload,authoringSessionId,generation,signal}){
+    this.validateOwner(authoringSessionId,generation);signal?.throwIfAborted();return validatePortableScript(payload);
+  }
+  publishPortableFromStudio({payload,authoringSessionId,generation,documentId,revision,cardSha256,requestId,signal}){
+    const snapshot=snapshotFromPayload(payload,{cardId:documentId,revision,cardSha256});
+    return this.publishFromStudio({snapshot,authoringSessionId,generation,requestId,signal});
+  }
   async exportRun(request,authority,signal){
     this.requireSaveAuthority('export',request,authority);this.requireRun(request.runId);
     if(this.mutationBusy(request.runId))fail('RUN_BUSY','Wait for the Run operation to finish.');
@@ -1146,6 +1178,7 @@ export class SceanHost {
         case 'turn':value=await this.turn({...request,signal});break;
         case 'rollback':value=await this.historyMutation('rollback',request,signal);break;
         case 'regenerate':value=await this.historyMutation('regenerate',request,signal);break;
+        case 'portableExport':value=await this.exportPortableRun(request,authority,signal);break;
         case 'exportRun':value=await this.exportRun(request,authority,signal);break;
         case 'importRun':value=await this.importRun(request,authority,signal);break;
         case 'cancel':value=this.cancel(request);break;

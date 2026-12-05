@@ -1,7 +1,7 @@
 import {createSceanDiagnosis,diagnosisGuidance} from './lib/scean-diagnosis.js';
 import {readFileSync} from 'node:fs';
 const STUDIO_VERSION=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version;
-import { createSceanControl, createAgentStagePrepare, resolveSceanCardContext,resolveSceanFrontendSource,resolveSceanSourceSession,resolveSceanPlaybackStatus } from './lib/scean-integration.js';
+import { portableScriptDownload, createSceanControl, createAgentStagePrepare, resolveSceanCardContext,resolveSceanFrontendSource,resolveSceanSourceSession,resolveSceanPlaybackStatus } from './lib/scean-integration.js';
 import { createSceanAuditControl } from './lib/scean-audit-control.js';
 import {createWorkReview} from './lib/work-review.js';
 import { CardStudioBridge } from './lib/bridge.js';
@@ -131,6 +131,7 @@ export async function apply(ctx,config = {}) {
   const bridge=new CardStudioBridge(ctx,dispatch,async(agent,request,signal)=>{try{return {ok:true,value:await loader.setAuthoringScope(agent,request,signal)};}catch(error){return errorResult(error);}},async(agent,request,signal)=>{try{return await loader.reviewMaterials(agent,request,signal);}catch(error){return errorResult(error);}},async(agent,request,signal)=>{try{return {ok:true,value:await loader.setCharacterMethod(agent,request,signal)};}catch(error){return errorResult(error);}},async(agent,request,signal)=>{try{return {ok:true,value:await loader.setLibraryRoot(agent,request,signal)};}catch(error){return errorResult(error);}});
   bridge.resolveSceanScope=sessionId=>resolveSceanCardContext(loader,sessionId);
   bridge.resolveSceanPlaybackStatus=sessionId=>resolveSceanPlaybackStatus(loader,sessionId);
+  bridge.serializePortableScript=request=>portableScriptDownload(loader.workspace?.service,request);
   bridge.resolveSourceSession=(sessionId,cardScope)=>resolveSceanSourceSession(loader,sessionId,cardScope);
   bridge.resolveSceanFrontendSource=(sessionId,scope)=>resolveSceanFrontendSource(loader,sessionId,scope);
   bridge.humanDownload=async(agent,request,signal)=>{try{return {ok:true,value:await loader.downloadExport(agent,request,signal)};}catch(error){return errorResult(error);}};

@@ -339,3 +339,5 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 本專案以 [AGPL-3.0-only](LICENSE) 授權。適用範圍見 [LICENSE-SCOPE](LICENSE-SCOPE.md)，第三方元件見 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。v2.0.0 對應的完整原始碼：<https://github.com/zeola0187/scean/tree/v2.0.0>。
 
 <p align="center"><sub>SCEAN 舞台 · 布幕已經拉開，故事等你寫下第一句。</sub></p>
+
+> **候選版：** [SCEAN 2.0.1-rc.portable.2](https://github.com/zeola0187/scean/releases/tag/v2.0.1-rc.portable.2) 新增可攜式劇本。日常遊玩仍可選擇 [穩定版 2.0.0](https://github.com/zeola0187/scean/releases/tag/v2.0.0)。

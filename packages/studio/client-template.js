@@ -351,7 +351,7 @@ window.__ModuleLoader__.load({
       const editorDirty=v=>v.route==='authoring'?!!v.authoring&&['source','fixture','contract','dynamic'].some(key=>v.authoring[key]!==v.authoring[key+'Base']):v.route==='create'?!!v.createName:v.route==='field'?v.text!==(v.doc?.card.data[v.field]??''):v.route==='entry'&&v.entry?['name','comment','keys','secondary','enabled','selective','content','extra'].some(key=>v.entry[key]!==entryDraft({entry:v.entry.base})[key]):v.route==='config'?v.config!==v.configBase:false;
       const isDirty=v=>editorDirty(v)||presetDraftDirty(v)||!!v.architectDraft&&json(v.architectDraft)!==json(v.architectBase);
       /* ROSTER_REVISION_START */
-      function savedRosterText(doc){const rows=doc?.card?.data?.extensions?.scean?.characters;return rows?json(rows):'';}
+      function savedRosterText(doc){const rows=doc?.portableBaseline?.characters??doc?.card?.data?.extensions?.scean?.characters;return rows?json(rows):'';}
       function rosterDraftDirty(view){return (view.sceanCharacters??savedRosterText(view.doc))!==(view.sceanCharactersBase??savedRosterText(view.doc));}
       function reconcileRoster(view,doc){
         const saved=savedRosterText(doc),same=view.doc?.id===doc.id,base=view.sceanCharactersBase??savedRosterText(view.doc),draft=view.sceanCharacters??base;
@@ -904,7 +904,109 @@ const SAMPLE_PATH='imports/SCEAN 範例｜放學後的天台.json';
           // a conversation that already has a work opens a new one first and continues there.
           const importSample=()=>run(async()=>{const result=await call('import',{path:SAMPLE_PATH,type:'card'});await read(result.id);setV({quickStart:'pending'});});
           const startSample=()=>{if(v.doc){try{sessionStorage.setItem('scean.quick.sample','1');}catch{}startAnother();}else void importSample();};
-          const startAnother=()=>guard(()=>run(async()=>{const workspace=ctx.workspaces.list.getSnapshot().items.find(row=>row.sessionIds.includes(sessionId));if(!workspace)throw new Error('請先在 DSH 選定這個製卡工作區，再開始新作品。');const id=await ctx.sessions.create({workspaceId:workspace.workspaceId});ctx.uiWorkspace.openSession(id);ctx.layout.selectPanel('local-scean-home');}));
+          const startAnother=(portableIntent=null)=>guard(()=>run(async()=>{const workspace=ctx.workspaces.list.getSnapshot().items.find(row=>row.sessionIds.includes(sessionId));if(!workspace)throw new Error('請先在 DSH 選定這個製卡工作區，再開始新作品。');const id=await ctx.sessions.create({workspaceId:workspace.workspaceId});if(portableIntent)sessionStorage.setItem(portableIntentKey(id),JSON.stringify(portableIntent));ctx.uiWorkspace.openSession(id);ctx.layout.selectPanel('local-scean-home');}));
+          const PORTABLE_ACK='export-private-script-asset';
+          const PORTABLE_BYTES=32*1024*1024;
+          const portableBytes=async(file,max=PORTABLE_BYTES)=>{
+            if(!file||file.size<1||file.size>max)throw new Error('請選擇有效的檔案（上限 '+(max/1024/1024)+' MiB）。');
+            const bytes=new Uint8Array(await file.arrayBuffer()), blocks=[];
+            for(let i=0;i<bytes.length;i+=0x8000)blocks.push(String.fromCharCode(...bytes.subarray(i,i+0x8000)));
+            return btoa(blocks.join(''));
+          };
+          const savePortable=(asset,format)=>{
+            const mime=format==='png'?'image/png':'application/json';
+            if(!asset?.bytesBase64||asset.mediaType!==mime)throw new Error('舞台沒有回傳有效的劇本檔案。');
+            const bytes=Uint8Array.from(atob(asset.bytesBase64),ch=>ch.charCodeAt(0));
+            const url=URL.createObjectURL(new Blob([bytes],{type:mime})),a=document.createElement('a');
+            a.href=url;a.download=(asset.name||'SCEAN 劇本.'+format).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
+            document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+          };
+          const portableIntentKey=id=>'scean.portable.intent.'+id;
+          const portableId=()=>globalThis.crypto?.randomUUID?.()??('portable-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+          const requireFresh=()=>!!(state.current.doc?.id||controller.selectionStatus?.document_id);
+          const portableOpen=result=>{window.dispatchEvent(new CustomEvent('scean:open',{detail:{authoringSessionId:sessionId,documentId:result.documentId,scriptId:result.scriptId}}));ctx.layout.selectPanel('local-scean');};
+          const openPortableAsset=assetId=>{
+            if(requireFresh()){startAnother({assetId,requestId:portableId()});return;}
+            portableDialog('restore',{assetId});
+          };
+          React.useEffect(()=>{
+            if(surface!=='home'||busy||controller.phase!=='ready'||!valid())return;
+            let intent;
+            try{const raw=sessionStorage.getItem(portableIntentKey(sessionId));if(!raw)return;intent=JSON.parse(raw);sessionStorage.removeItem(portableIntentKey(sessionId));}catch{return;}
+            if(intent?.assetId&&!requireFresh())portableDialog('restore',intent);
+            else if(intent?.revisions?.length&&typeof intent.documentId==='string')portableDialog('export',{document_id:intent.documentId},intent.revisions);
+          },[surface,busy,controller.phase,sessionId]);
+          // A native modal keeps the file input out of shared Studio state and never persists file bytes.
+          const portableDialog=(kind,source={},revisions=[])=>{
+            if(!valid()||lock.current||document.querySelector('[data-scean-portable-dialog]'))return;
+            const isExport=kind==='export', fromLibrary=kind==='restore', opener=document.activeElement, dialog=document.createElement('dialog');
+            dialog.className='csscean-dialog csscean-box';
+            dialog.dataset.sceanPortableDialog=kind;
+            dialog.setAttribute('aria-label',isExport?'匯出劇本':'匯入劇本');
+            dialog.style.cssText='width:min(92vw,36rem);max-height:85dvh;overflow:auto;background:Canvas;color:CanvasText';
+            const add=(tag,text,parent=dialog)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;};
+            const row=(label)=>{const p=add('p');return add('label',label+' ',p);};
+            const choice=(label,options)=>{const select=add('select',null,row(label));for(const [value,text] of options)add('option',text,select).value=value;return select;};
+            add('h3',isExport?'匯出劇本':fromLibrary?'建立劇本工作副本':'匯入劇本');
+            add('p',isExport?'劇本包含完整作者資料，也可能含幕後設定及劇透。不會包含任何演出進度。':fromLibrary?'從已收藏的劇本建立獨立工作副本，可以接著編輯或開新演出。':'選擇 SCEAN 劇本 PNG 或 JSON。一般酒館角色卡請使用「匯入角色卡」。');
+            const revision=revisions.length>1?choice('劇本版本',revisions.map(r=>[r.scriptId,'r'+r.revision+' · '+(r.title||'已保存劇本')])):null;
+            const format=isExport?choice('格式',[['png','PNG 封面'],['json','JSON 資料']]):null;
+            const destination=!isExport&&!fromLibrary?choice('匯入方式',[['library','收藏至素材庫'],['working','建立可編輯的工作副本']]):null;
+            const fileRow=fromLibrary?null:row(isExport?'PNG 封面（可選，預設沿用作品封面）':'劇本檔案');
+            const file=fileRow?add('input',null,fileRow):null;if(file){file.type='file';file.accept=isExport?'.png,image/png':'.png,.json,image/png,application/json';file.required=!isExport;}
+            if(format)format.onchange=()=>{fileRow.parentNode.hidden=format.value!=='png';};
+            let ack;
+            if(isExport){const label=row('我了解完整劇本可能含未公開作者資料');ack=add('input',null,label);ack.type='checkbox';}
+            const info=add('p');info.setAttribute('role','status');
+            const buttons=add('div');buttons.className='csscean-row';
+            const cancel=add('button','關閉',buttons), submit=add('button',isExport?'下載劇本':'匯入劇本',buttons);
+            for(const button of [cancel,submit]){button.type='button';button.className='csscean-button';}
+            submit.classList.add('csscean-primary');
+            let pending=false,lastFile=null,lastDestination=null,requestId=null;
+            cancel.onclick=()=>dialog.close();
+            dialog.addEventListener('cancel',event=>{if(pending)event.preventDefault();});
+            dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
+            submit.onclick=()=>void (async()=>{
+              if(pending||!valid()||lock.current)return;
+              if(isExport&&!ack.checked){info.textContent='請先確認劇本可包含未公開作者資料。';ack.focus();return;}
+              if(!isExport&&!fromLibrary&&!file.files?.length){info.textContent='請先選擇劇本檔案。';file.focus();return;}
+              pending=true;cancel.disabled=true;submit.disabled=true;info.textContent=isExport?'正在封裝劇本…':'正在驗證並匯入劇本…';
+              try{
+                if(isExport){
+                  const script_id=revision?.value||revisions[0]?.scriptId||source.script_id,formatValue=format.value;
+                  const cover_base64=formatValue==='png'&&file.files?.[0]?await portableBytes(file.files[0],8*1024*1024):undefined;
+                  const result=await controller.sceanControl({mode:'portableExport',...source,...(script_id?{script_id}:{}),format:formatValue,acknowledgement:PORTABLE_ACK,...(cover_base64?{cover_base64}:{})},sequence);
+                  if(valid()&&dialog.open){savePortable(result,formatValue);info.textContent='已下載劇本。';}
+                }else{
+                  const picked=file?.files[0],target=fromLibrary?'working':destination.value;
+                  const needsSession=target==='working'&&requireFresh();
+                  if(fromLibrary&&needsSession){dialog.close();openPortableAsset(source.assetId);return;}
+                  if(!requestId||lastFile!==picked||lastDestination!==target){lastFile=picked;lastDestination=target;requestId=source.requestId??portableId();}
+                  const bytes=picked?{name:picked.name,bytes_base64:await portableBytes(picked)}:{asset_id:source.assetId};
+                  const result=await controller.sceanControl({mode:'portableImport',destination:needsSession?'library':target,...bytes,request_id:requestId},sequence);
+                  if(needsSession&&result.assetId&&valid()){dialog.close();openPortableAsset(result.assetId);return;}
+                  if(!valid()||!dialog.open)return;
+                  await loadWorks();
+                  info.textContent=result.alreadyPresent?'《'+result.title+'》已在素材庫，未重複收藏。':'已匯入《'+result.title+'》。';
+                  submit.hidden=true;if(file)file.disabled=true;if(destination)destination.disabled=true;
+                  if(result.assetId&&target==='library'){
+                    const restore=add('button','建立工作副本／開演',buttons);restore.type='button';restore.className='csscean-button';
+                    restore.onclick=()=>{dialog.close();openPortableAsset(result.assetId);};
+                  }
+                  if(result.documentId&&target==='working'){
+                    const edit=add('button','繼續編輯',buttons);edit.type='button';edit.className='csscean-button csscean-primary';
+                    edit.onclick=()=>{dialog.close();guard(()=>void run(async()=>{await read(result.documentId);ctx.layout.selectPanel('local-scean-studio');}));};
+                  }
+                  if(result.documentId&&result.scriptId&&target==='working'){
+                    const play=add('button','前往舞台開新演出',buttons);play.type='button';play.className='csscean-button';
+                    play.onclick=()=>{dialog.close();guard(()=>void run(async()=>{await read(result.documentId);portableOpen(result);}));};
+                  }
+                }
+              }catch(error){if(dialog.open)info.textContent=error?.message??'無法完成劇本操作。';}
+              finally{pending=false;cancel.disabled=false;submit.disabled=false;}
+            })();
+            document.body.append(dialog);dialog.showModal();
+          };
 const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',className:'sw2-start','data-scean-home-action':key,disabled:busy||controller.phase!=='ready',onClick},h('strong',null,heading),h('span',null,copy));
           // R2 書架: the product home is organised by works and performances, not by DSH conversations.
           const ago=iso=>{const t=Date.parse(iso??'');if(!Number.isFinite(t))return '';const m=Math.round((Date.now()-t)/60000);return m<1?'剛剛':m<60?m+' 分鐘前':m<1440?Math.round(m/60)+' 小時前':Math.round(m/1440)+' 天前';};
@@ -915,6 +1017,30 @@ const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',classN
             const activeOwner=()=>{const rows=Object.values(ctx.sessions.list.getSnapshot().byId).filter(r=>(r.retainedBy?.mainView??0)>0);return rows.length===1?rows[0].id:null;};
             if(work.owner===sessionId&&activeOwner()===work.owner){fire();return;}
             ctx.uiWorkspace.openSession(work.owner);let tries=0;const wait=()=>{if(ticket!==shelfNavigationTicket)return;if(activeOwner()===work.owner){setTimeout(()=>{if(ticket===shelfNavigationTicket&&activeOwner()===work.owner)fire();},150);return;}if(++tries>40){if(valid())setWorks(w=>({...w,error:'未能切換至作品的對話，沒有開啟演出。'}));return;}setTimeout(wait,50);};wait();});
+          const exportShelfWork=work=>{
+            if(work.owner===sessionId){portableDialog('export',{document_id:work.documentId},work.scripts);return;}
+            guard(()=>{
+              try{sessionStorage.setItem(portableIntentKey(work.owner),JSON.stringify({documentId:work.documentId,revisions:work.scripts}));}
+              catch(error){notify(error);return;}
+              ctx.uiWorkspace.openSession(work.owner);
+              ctx.layout.selectPanel('local-scean-home');
+            });
+          };
+          const showPortableLibrary=()=>void run(async()=>{
+            const value=await controller.sceanControl({mode:'portableLibrary'},sequence);
+            if(!valid())return;
+            const dialog=document.createElement('dialog'),opener=document.activeElement;
+            dialog.className='csscean-dialog csscean-box';dialog.dataset.sceanPortableDialog='library';
+            dialog.setAttribute('aria-label','已收藏劇本');dialog.style.cssText='width:min(92vw,36rem);max-height:85dvh;overflow:auto;background:Canvas;color:CanvasText';
+            const add=(tag,text,parent=dialog)=>{const el=document.createElement(tag);if(text)el.textContent=text;parent.append(el);return el;};
+            add('h3','已收藏劇本');add('p','從素材庫建立工作副本，不影響原本收藏的檔案或其他作品。');
+            const assets=value?.assets??[];
+            if(!assets.length)add('p','目前沒有已收藏的劇本。請使用「匯入劇本」加入 PNG 或 JSON。');
+            else{const list=add('ul');for(const asset of assets){const li=add('li',null,list);const b=add('button',asset.title||'未命名劇本',li);b.type='button';b.className='csscean-button';b.disabled=!!asset.error||typeof asset.assetId!=='string';b.onclick=()=>{dialog.close();openPortableAsset(asset.assetId);};if(asset.error)add('small',' 檔案無法讀取',li);else add('small',' '+String(asset.format||'').toUpperCase()+' · '+String(asset.assetId).slice(0,8),li);}}
+            const close=add('button','關閉');close.type='button';close.className='csscean-button';close.onclick=()=>dialog.close();
+            dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected)opener.focus();},{once:true});
+            document.body.append(dialog);dialog.showModal();
+          });
           const runRow=(work,run)=>h('li',{key:run.runId,className:'sw3-run'},h('div',null,h('strong',null,(run.playerName?run.playerName+' 的故事':'未命名演出')),h('span',{className:'muted small'},[run.turnCount+' 段',run.clockLabel,ago(run.updatedAt)].filter(Boolean).join(' · ')),run.excerpt?h('p',{className:'sw3-excerpt'},'…'+run.excerpt):null),action('繼續',()=>goWork(work,'local-scean',run.runId),{className:'sw-button small primary','data-scean-run-open':run.runId}));
           const workCard=work=>{const open=worksOpen===work.documentId,playable=work.scripts.length>0||work.runs.length>0;
             return h('article',{key:work.documentId,className:'sw3-work'+(work.owner===sessionId?' is-current':''),'data-scean-work':work.documentId},
@@ -922,11 +1048,12 @@ const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',classN
               work.lastRun?.excerpt?h('p',{className:'sw3-excerpt'},'…'+work.lastRun.excerpt):null,
               h('div',{className:'sw3-actions'},work.lastRun?action('繼續演出',()=>goWork(work,'local-scean',work.lastRun.runId),{className:'sw-button primary small'}):playable?action('開演',()=>goWork(work,'local-scean'),{className:'sw-button primary small'}):null,
                 action(playable?'修改作品':'繼續創作',()=>goWork(work,'local-scean-studio'),{className:'sw-button small'+(playable?'':' primary')}),
+                work.scripts.length?action('匯出劇本',()=>exportShelfWork(work),{className:'sw-button small','data-scean-portable-export':true,disabled:busy||controller.phase!=='ready'}):null,
                 work.runs.length>1||(work.runs.length&&work.scripts.length)?action(open?'收起演出':'所有演出',()=>setWorksOpen(open?null:work.documentId),{className:'sw-button small ghost','aria-expanded':String(open)}):null),
               open?h('ul',{className:'sw3-runs'},work.runs.map(run=>runRow(work,run)),playable?h('li',{className:'sw3-run sw3-run-new'},h('span',{className:'muted small'},'用同一份劇本再開一場，不影響既有演出。'),action('開一場新的演出',()=>goWork(work,'local-scean'),{className:'sw-button small'})):null):null);};
           const home=h('div',{className:'home-body sw3-home','data-scean-shelf':true},
             h('header',{className:'sw3-head'},h('div',null,h('p',{className:'eyebrow'},'SCEAN 舞台'),h('h1',null,'你的書架'),h('p',{className:'muted'},'你寫的故事和進行中的演出都在這裡。')),
-              h('div',{className:'sw3-starts'},action('＋ 開始新故事',()=>begin('create'),{className:'sw-button primary','data-scean-home-action':'create',disabled:busy||controller.phase!=='ready'}),action('試玩範例',startSample,{className:'sw-button','data-scean-home-action':'sample',disabled:busy||controller.phase!=='ready'}),action('匯入角色卡',()=>begin('picker'),{className:'sw-button','data-scean-home-action':'edit',disabled:busy||controller.phase!=='ready'}))),
+              h('div',{className:'sw3-starts'},action('＋ 開始新故事',()=>begin('create'),{className:'sw-button primary','data-scean-home-action':'create',disabled:busy||controller.phase!=='ready'}),action('試玩範例',startSample,{className:'sw-button','data-scean-home-action':'sample',disabled:busy||controller.phase!=='ready'}),action('匯入角色卡',()=>begin('picker'),{className:'sw-button','data-scean-home-action':'edit',disabled:busy||controller.phase!=='ready'}),action('匯入劇本',()=>portableDialog('import'),{className:'sw-button','data-scean-home-action':'portable-import',disabled:busy||controller.phase!=='ready'}),action('已收藏劇本',showPortableLibrary,{className:'sw-button','data-scean-home-action':'portable-library',disabled:busy||controller.phase!=='ready'}))),
             latest?h('section',{className:'sw3-hero','data-scean-continue':true},h('p',{className:'eyebrow'},'繼續讀'),h('h2',null,latest.title),h('p',{className:'muted small'},[(latest.lastRun.playerName?latest.lastRun.playerName+' 的故事':null),latest.lastRun.turnCount+' 段',latest.lastRun.clockLabel,ago(latest.lastRun.updatedAt)].filter(Boolean).join(' · ')),latest.lastRun.excerpt?h('blockquote',null,'…'+latest.lastRun.excerpt):null,action('繼續閱讀',()=>goWork(latest,'local-scean',latest.lastRun.runId),{className:'sw-button primary','data-scean-home-continue':true})):null,
             shelf.length?h('section',{className:'sw3-shelf','aria-label':'作品'},h('div',{className:'sw3-shelf-head'},h('h2',null,'作品'),h('span',{className:'muted small'},shelf.length+' 部')),h('div',{className:'sw3-grid'},shelf.map(workCard)))
               :works?h('section',{className:'sw2-starts','data-region':'home.main'},startCard('sample','試玩範例故事','一部放學後的校園小謎團。不用設定，直接開始玩；之後也能拿來當範本修改。',startSample),startCard('create','和 AI 一起創作','說出角色、關係或世界的雛形，助理會整理成可演出的作品。',()=>begin('create')),startCard('edit','使用角色卡開始','匯入 PNG／JSON 角色卡。匯入後可以直接試玩，或和 AI 一起修改後再開演。',()=>begin('picker')),cardBinding?.legacy_document_id?startCard('legacy','沿用這個對話原本的卡','此對話先前選過工作卡，確認後即可繼續。',()=>choose(cardBinding.legacy_document_id)):null)
@@ -952,7 +1079,7 @@ const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',classN
             if(p?.prepared===true&&p.key===workPreparationKey(state.current)){setV({launchIntent:null,launchNote:'正在保存劇本…'});await publishWork();setV({launchNote:null});openStage();return;}
             setV({launchIntent:{at:Date.now(),tries:0},launchNote:null});
           }));
-          const ask='請準備開演';
+          const ask='請審閱這份作品';
           const launchCard=v.doc?h('section',{className:'sw3-launch'+(reviewed||published?' is-ready':''),'data-scean-readiness':true,'aria-label':'開演'},
             h('p',{className:'eyebrow'},'開演'),
             published&&!v.launchIntent?h('p',null,'劇本已保存。之後修改作品不會影響已開始的演出；想用新版本，再按一次「準備開演」。')
@@ -974,7 +1101,7 @@ const setTheme=value=>guard(()=>run(async()=>{const data=state.current.doc.card.
   await mutate('patch',{patches});}));
 const themePicker=v.doc?h('section',{className:'sw2-theme','aria-label':'作品外觀'},h('p',{className:'eyebrow'},'作品外觀'),h('div',{className:'sw2-row',role:'radiogroup','aria-label':'作品外觀'},[['neutral','中性'],['campus','校園'],['road','公路'],['fantasy','奇幻']].map(([value,label])=>action(label,()=>value!==themeNow&&setTheme(value),{key:value,role:'radio','aria-checked':String(value===themeNow),'data-scean-theme':value,className:'sw-button small'+(value===themeNow?' active':''),disabled:busy||isDirty(v)}))),h('p',{className:'muted small'},'舞台會用這個外觀呈現作品；玩家仍可在顯示設定改回中性。保存後的新劇本才會套用。')):null;
 const promptList=v.doc?h('section',{className:'sw2-prompts','aria-label':'可以這樣請助理幫忙'},h('p',{className:'eyebrow'},'可以這樣請助理幫忙'),h('ul',null,prompts.map(text=>h('li',{key:text},h('span',null,text),action('複製',()=>copyText(text),{className:'sw-button small','aria-label':'複製：'+text}))))):null;
-          const workbench=h(React.Fragment,null,h('section',{className:'page-heading'},h('div',null,h('p',{className:'eyebrow'},'創作'),h('h1',{'data-working-title':true},title),h('p',null,v.workPreparation&&!workPreparationCurrent(v)?'作品有更新，請重新檢查；舊劇本仍可開演。':'和助理對話來修改作品；「開演前」會帶你完成檢查、審閱與保存劇本。')),h('div',{className:'workspace-actions'},action('卡片與面板預覽',()=>openOverlay('preview'),{'data-workbench-preview':true,disabled:busy||!v.doc}))),v.doc?h('div',{className:'studio-grid'},h('section',{className:'conversation'},h('div',{className:'binding'},h('span',{className:'dot'}),'此對話綁定「'+title+'」',h('span',null,'工作卡可自主修改 · 原始來源唯讀')),renderSlot?.('scean.studio.conversation',{onSettled:conversationSettled}),h('div',{className:'zone','data-region':'studio.bottom'},action('進階編輯室',()=>move('local-cardstudio-scean'),{'data-workbench-advanced':true}),action('故事架構師',()=>openOverlay('architect'),{'data-workbench-architect':true}),action('作品設定與完整 Preset',()=>openOverlay('settings'),{'data-workbench-settings':true}),action('回到原生對話',()=>move(null)),appearanceButton)),h('aside',{className:'studio-side'},rail,v.stageReceipt?h('div',{className:'review-receipt','data-stage-receipt':true,role:'status'},h('strong',null,workPublicationCurrent(v)?'已保存固定劇本':workPreparationCurrent(v)?'此版本已完成檢查':'準備進度'),h('p',null,v.stageReceipt)):null,h('section',{className:'zone','data-region':'studio.side'},h('div',{className:'small-cover','aria-hidden':true},h('span',null,'S'),h('i',null,'每個世界，都有自己的故事')),h('p',{className:'eyebrow'},'正在創作'),h('h2',null,title),h('p',{className:'muted small'},'工作卡 · 已保存 r'+v.doc.revision),h('div',{className:'mini-list'},...Object.entries({characters:'角色',settings:'世界設定',openings:'開場'}).map(([key,label])=>action(h(React.Fragment,null,label,h('b',null,savedContents[key].length)),()=>guard(()=>{setV({readSection:key});setWorkspaceOverlay('contents');}),{key,'data-work-count':key,disabled:busy||selectionStale}))),h('div',{className:'scope'},'這個對話只操作此張工作卡。',h('br'),'原始來源唯讀；完整 Preset 獨立保存，送往舞台時固定到新劇本。'),action('Preset 與名冊設定',()=>openOverlay('settings'),{'data-work-tab':'prepare'}),action('重新讀取保存版本',()=>guard(()=>run(()=>refresh({restore:true}))),{'data-editor-refresh':true,disabled:busy})),themePicker,promptList)):h('div',{className:'home-body workspace-empty'},h('p',null,'請先明確選定這個對話的工作卡。'),action('建立新卡',()=>begin('create')),action('選擇工作卡',()=>begin('picker')),appearanceButton));
+          const workbench=h(React.Fragment,null,h('section',{className:'page-heading'},h('div',null,h('p',{className:'eyebrow'},'創作'),h('h1',{'data-working-title':true},title),h('p',null,v.workPreparation&&!workPreparationCurrent(v)?'作品有更新，請重新檢查；舊劇本仍可開演。':'和助理對話來修改作品；「開演前」會帶你完成檢查、審閱與保存劇本。')),h('div',{className:'workspace-actions'},action('卡片與面板預覽',()=>openOverlay('preview'),{'data-workbench-preview':true,disabled:busy||!v.doc}),published?action('匯出劇本',()=>portableDialog('export',{document_id:v.doc.id,script_id:v.workPublication.scriptId}),{'data-scean-portable-export':true,disabled:busy||controller.phase!=='ready'}):null)),v.doc?h('div',{className:'studio-grid'},h('section',{className:'conversation'},h('div',{className:'binding'},h('span',{className:'dot'}),'此對話綁定「'+title+'」',h('span',null,'工作卡可自主修改 · 原始來源唯讀')),renderSlot?.('scean.studio.conversation',{onSettled:conversationSettled}),h('div',{className:'zone','data-region':'studio.bottom'},action('進階編輯室',()=>move('local-cardstudio-scean'),{'data-workbench-advanced':true}),action('故事架構師',()=>openOverlay('architect'),{'data-workbench-architect':true}),action('作品設定與完整 Preset',()=>openOverlay('settings'),{'data-workbench-settings':true}),action('回到原生對話',()=>move(null)),appearanceButton)),h('aside',{className:'studio-side'},rail,v.stageReceipt?h('div',{className:'review-receipt','data-stage-receipt':true,role:'status'},h('strong',null,workPublicationCurrent(v)?'已保存固定劇本':workPreparationCurrent(v)?'此版本已完成檢查':'準備進度'),h('p',null,v.stageReceipt)):null,h('section',{className:'zone','data-region':'studio.side'},h('div',{className:'small-cover','aria-hidden':true},h('span',null,'S'),h('i',null,'每個世界，都有自己的故事')),h('p',{className:'eyebrow'},'正在創作'),h('h2',null,title),h('p',{className:'muted small'},'工作卡 · 已保存 r'+v.doc.revision),h('div',{className:'mini-list'},...Object.entries({characters:'角色',settings:'世界設定',openings:'開場'}).map(([key,label])=>action(h(React.Fragment,null,label,h('b',null,savedContents[key].length)),()=>guard(()=>{setV({readSection:key});setWorkspaceOverlay('contents');}),{key,'data-work-count':key,disabled:busy||selectionStale}))),h('div',{className:'scope'},'這個對話只操作此張工作卡。',h('br'),'原始來源唯讀；完整 Preset 獨立保存，送往舞台時固定到新劇本。'),action('Preset 與名冊設定',()=>openOverlay('settings'),{'data-work-tab':'prepare'}),action('重新讀取保存版本',()=>guard(()=>run(()=>refresh({restore:true}))),{'data-editor-refresh':true,disabled:busy})),themePicker,promptList)):h('div',{className:'home-body workspace-empty'},h('p',null,'請先明確選定這個對話的工作卡。'),action('建立新卡',()=>begin('create')),action('選擇工作卡',()=>begin('picker')),appearanceButton));
           const overlayContent=workspaceOverlay==='create'?create:workspaceOverlay==='picker'?picker:workspaceOverlay==='preview'?cardPreview:workspaceOverlay==='contents'?contentReader:workspaceOverlay==='settings'?sceanPanel:workspaceOverlay==='architect'?architectPanel:null;
           const overlayTitle={create:'開始新故事',picker:'選定本對話的工作卡',preview:'卡片與面板預覽',contents:'已保存內容 · 唯讀',settings:'準備作品與保存設定',architect:'故事架構師 · 作者工作區'}[workspaceOverlay];
           return h('main',{className:'scean-workspace',...appearance.attributes,[surface==='home'?'data-scean-home':'data-scean-workbench']:true},h('style',null,css+workspaceCss+productAppearanceCss+productV2Css+shelfCss+studioReadingHeightCss),nav,h(productAppearance.Settings,{open:appearanceOpen,onClose:()=>setAppearanceOpen(false),appearance}),

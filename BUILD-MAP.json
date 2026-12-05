@@ -16,7 +16,7 @@
     },
     {
       "path": "packages/scean/README.md",
-      "source": "README.md"
+      "source": "docs/PLUGIN-README.zh-TW.md"
     },
     {
       "path": "packages/scean/SOURCE-AVAILABILITY.md",
@@ -1249,6 +1249,18 @@
     {
       "path": "packages/studio/skills/tavern-card-format-preservation/references/worldbook-and-edits.md",
       "source": "sources/card-studio/cardstudio-bundle/skills/tavern-card-format-preservation/references/worldbook-and-edits.md"
+    },
+    {
+      "path": "packages/scean/core/portable-script.mjs",
+      "source": "core/portable-script.mjs"
+    },
+    {
+      "path": "packages/studio/lib/portable-script-codec.mjs",
+      "source": "sources/card-studio/cardstudio-bundle/lib/portable-script-codec.mjs"
+    },
+    {
+      "path": "packages/studio/lib/portable-script-studio.js",
+      "source": "sources/card-studio/cardstudio-bundle/lib/portable-script-studio.js"
     }
   ]
 }

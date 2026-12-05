@@ -1613,7 +1613,7 @@ const m14=(()=>{
 const presentationKey='scean.presentation.v1';
 function normalizePresentation(value){
   if(value?.schemaVersion!==undefined&&value.schemaVersion!==1)value=null;
-  return {schemaVersion:1,theme:['light','dark','system'].includes(value?.theme)?value.theme:'system',readingSize:['normal','large'].includes(value?.readingSize)?value.readingSize:'normal',darkPalette:['forest','black','wine'].includes(value?.darkPalette)?value.darkPalette:'forest',readingWidth:['comfortable','wide'].includes(value?.readingWidth)?value.readingWidth:'wide',leftCollapsed:value?.leftCollapsed===true,rightCollapsed:value?.rightCollapsed===true};
+  return {schemaVersion:1,theme:['light','dark','system'].includes(value?.theme)?value.theme:'system',readingSize:['normal','large'].includes(value?.readingSize)?value.readingSize:'large',darkPalette:['forest','black','wine'].includes(value?.darkPalette)?value.darkPalette:'forest',readingWidth:['comfortable','wide'].includes(value?.readingWidth)?value.readingWidth:'wide',leftCollapsed:value?.leftCollapsed===true,rightCollapsed:value?.rightCollapsed===true};
 }
 function presentationTheme(choice,dark){return choice==='system'?(dark?'dark':'light'):choice;}
 async function loadPresentation({native,storage}={}){
