@@ -1265,6 +1265,14 @@
     {
       "path": "packages/studio/lib/portable-script-studio.js",
       "source": "sources/card-studio/cardstudio-bundle/lib/portable-script-studio.js"
+    },
+    {
+      "path": "packages/scean/core/writing-method.mjs",
+      "source": "core/writing-method.mjs"
+    },
+    {
+      "path": "packages/scean/runtime-skills/narrative-beats.v1.txt",
+      "source": "runtime-skills/narrative-beats.v1.txt"
     }
   ]
 }

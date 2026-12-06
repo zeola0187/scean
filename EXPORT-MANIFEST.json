@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.1",
+  "version": "2.0.2",
   "files": [
     {
       "path": ".gitattributes",
@@ -14,13 +14,13 @@
     },
     {
       "path": "BUILD-MAP.json",
-      "bytes": 45654,
-      "sha256": "5b23c0ba5653abbd82b906659d6cace3153fce900cbbd2f151362de83064e732"
+      "bytes": 45904,
+      "sha256": "f681eb978e343318e72eaa5b6cb3c2a1069fe211a5bf3b03433efa27950b88e6"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 6648,
-      "sha256": "46aaed4a662e3af716704038caa2b684f7db19fa37fcf90851470d0167e3f724"
+      "bytes": 6889,
+      "sha256": "a8379ea7e42c62ce7cbb3f52c7d9472c2ffa3a5f31098b217331201231f8764d"
     },
     {
       "path": "COPYRIGHT",
@@ -49,8 +49,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 20848,
-      "sha256": "b3496e7b063b8c5fa27bfe9f9aa6fac27c4539a8ebd3722a3089a7f635463f25"
+      "bytes": 22021,
+      "sha256": "ad320f7172af86227f75e23e619cd5a4385665797c37dd6468b8c5de46f2b346"
     },
     {
       "path": "RELEASE-VERIFICATION.json",
@@ -104,8 +104,8 @@
     },
     {
       "path": "adapters/store.mjs",
-      "bytes": 19466,
-      "sha256": "a43260998e7c938ba8c21b71db416b6a69ed201a8edef196bc98e8804f806ca2"
+      "bytes": 19533,
+      "sha256": "9f54fb4580a24cf09ee26254872a011ac794bfba1049c6c7b3f08ab6f9252f63"
     },
     {
       "path": "adapters/usage-details.mjs",
@@ -494,8 +494,8 @@
     },
     {
       "path": "core/engine.mjs",
-      "bytes": 135151,
-      "sha256": "92e24721635d489a6388545d755a9d8fdad8851f062df74f9aa29c0ad5f1e3ba"
+      "bytes": 136563,
+      "sha256": "d55829064893c70cbbe3c2a2cb11e64c811ea9503abd739fac6f60e1595d97b6"
     },
     {
       "path": "core/forum-authors.mjs",
@@ -604,8 +604,8 @@
     },
     {
       "path": "core/post-body-settlement.mjs",
-      "bytes": 16501,
-      "sha256": "c04f6eecf4b33dc49379cf20d5fd1292198b22b8679425ea112fd211a2e18877"
+      "bytes": 16565,
+      "sha256": "9cb20dacb61e80decb1d7bdcef04f04d91e47c357f9070e2171505f9cabb5f22"
     },
     {
       "path": "core/post-stat-output.mjs",
@@ -629,18 +629,18 @@
     },
     {
       "path": "core/regenerate.mjs",
-      "bytes": 4661,
-      "sha256": "953056333e78aa4bbcb945479372025da9c24d214640a3f8a37678686e37d8be"
+      "bytes": 4828,
+      "sha256": "f1a1b5e9a0d225276dfe08d7fc90094fad64cd706d513de009ca1afeaa340302"
     },
     {
       "path": "core/run-lifecycle.mjs",
-      "bytes": 4637,
-      "sha256": "7dcb1a8259a0ad534277913c357f874552caa4c7e81ba7511fbdc2c560ab69c4"
+      "bytes": 4702,
+      "sha256": "c59c41c5ba17f9585ae271d3b0ce5946c8ca48ec6cbf1a35b820937866f3ca71"
     },
     {
       "path": "core/save-bundle.mjs",
-      "bytes": 36628,
-      "sha256": "6e5d14ec3cb014b5c601cab5adb06b88408b32cb8309fa29adcca6ff8e22d330"
+      "bytes": 37428,
+      "sha256": "39e4b46502b399aa9d4641ae36b0ebbc53acfc5e80368d6eeedb4dcfb5b3c95b"
     },
     {
       "path": "core/scene-compat.mjs",
@@ -674,8 +674,8 @@
     },
     {
       "path": "core/state-operations.mjs",
-      "bytes": 49774,
-      "sha256": "785c2ab802f1e4deabf690e126ce1d2c49f7bc3f1b916d6d2b334a27d6870c3f"
+      "bytes": 49838,
+      "sha256": "39001d8948819b513b2f26d36ddb51ddd8f8ebf290d3c3999f8e147d211ce062"
     },
     {
       "path": "core/story-clock.mjs",
@@ -1499,8 +1499,8 @@
     },
     {
       "path": "isolated/web/settings-center.mjs",
-      "bytes": 77017,
-      "sha256": "0a91a83f8441431b1d1b4b2fa7e3c7fbc4d5c64bf529146847dbd4c727cf4e41"
+      "bytes": 84075,
+      "sha256": "27e0ea4d05db79de20a1b3c295c7a504631ab6191658b2ed052b59192efbb04b"
     },
     {
       "path": "isolated/web/stage-legacy.html",
@@ -1595,7 +1595,7 @@
     {
       "path": "package.json",
       "bytes": 1746,
-      "sha256": "d5e4ab1591b12a9ffa11490fff15235ddae59369a4f0df5ba0e7808a3e7464c7"
+      "sha256": "29ec8cfe380ea7db69c7c052d74b9d1fd880bff3cc37ba4c706cb62e661b109b"
     },
     {
       "path": "packages/scean/COPYRIGHT",
@@ -1654,8 +1654,8 @@
     },
     {
       "path": "packages/scean/adapters/store.mjs",
-      "bytes": 19466,
-      "sha256": "a43260998e7c938ba8c21b71db416b6a69ed201a8edef196bc98e8804f806ca2"
+      "bytes": 19533,
+      "sha256": "9f54fb4580a24cf09ee26254872a011ac794bfba1049c6c7b3f08ab6f9252f63"
     },
     {
       "path": "packages/scean/adapters/usage-details.mjs",
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "packages/scean/core/engine.mjs",
-      "bytes": 135151,
-      "sha256": "92e24721635d489a6388545d755a9d8fdad8851f062df74f9aa29c0ad5f1e3ba"
+      "bytes": 136563,
+      "sha256": "d55829064893c70cbbe3c2a2cb11e64c811ea9503abd739fac6f60e1595d97b6"
     },
     {
       "path": "packages/scean/core/forum-authors.mjs",
@@ -1949,8 +1949,8 @@
     },
     {
       "path": "packages/scean/core/post-body-settlement.mjs",
-      "bytes": 16501,
-      "sha256": "c04f6eecf4b33dc49379cf20d5fd1292198b22b8679425ea112fd211a2e18877"
+      "bytes": 16565,
+      "sha256": "9cb20dacb61e80decb1d7bdcef04f04d91e47c357f9070e2171505f9cabb5f22"
     },
     {
       "path": "packages/scean/core/post-stat-output.mjs",
@@ -1974,18 +1974,18 @@
     },
     {
       "path": "packages/scean/core/regenerate.mjs",
-      "bytes": 4661,
-      "sha256": "953056333e78aa4bbcb945479372025da9c24d214640a3f8a37678686e37d8be"
+      "bytes": 4828,
+      "sha256": "f1a1b5e9a0d225276dfe08d7fc90094fad64cd706d513de009ca1afeaa340302"
     },
     {
       "path": "packages/scean/core/run-lifecycle.mjs",
-      "bytes": 4637,
-      "sha256": "7dcb1a8259a0ad534277913c357f874552caa4c7e81ba7511fbdc2c560ab69c4"
+      "bytes": 4702,
+      "sha256": "c59c41c5ba17f9585ae271d3b0ce5946c8ca48ec6cbf1a35b820937866f3ca71"
     },
     {
       "path": "packages/scean/core/save-bundle.mjs",
-      "bytes": 36628,
-      "sha256": "6e5d14ec3cb014b5c601cab5adb06b88408b32cb8309fa29adcca6ff8e22d330"
+      "bytes": 37428,
+      "sha256": "39e4b46502b399aa9d4641ae36b0ebbc53acfc5e80368d6eeedb4dcfb5b3c95b"
     },
     {
       "path": "packages/scean/core/scene-compat.mjs",
@@ -2019,8 +2019,8 @@
     },
     {
       "path": "packages/scean/core/state-operations.mjs",
-      "bytes": 49774,
-      "sha256": "785c2ab802f1e4deabf690e126ce1d2c49f7bc3f1b916d6d2b334a27d6870c3f"
+      "bytes": 49838,
+      "sha256": "39001d8948819b513b2f26d36ddb51ddd8f8ebf290d3c3999f8e147d211ce062"
     },
     {
       "path": "packages/scean/core/story-clock.mjs",
@@ -2159,8 +2159,8 @@
     },
     {
       "path": "packages/scean/isolated/web/settings-center.mjs",
-      "bytes": 77017,
-      "sha256": "0a91a83f8441431b1d1b4b2fa7e3c7fbc4d5c64bf529146847dbd4c727cf4e41"
+      "bytes": 84075,
+      "sha256": "27e0ea4d05db79de20a1b3c295c7a504631ab6191658b2ed052b59192efbb04b"
     },
     {
       "path": "packages/scean/isolated/web/summary-settings-ui.mjs",
@@ -2205,7 +2205,7 @@
     {
       "path": "packages/scean/package.json",
       "bytes": 1855,
-      "sha256": "fc24580be59eba86d48d81fc504d9f09255ee1e6099a13fada33a98face489f9"
+      "sha256": "5b889aba72ec6b7b5ecc3a0c16c198d1e3c076c183c4ffa713f60617f9523975"
     },
     {
       "path": "packages/scean/plugin/README.md",
@@ -2244,8 +2244,8 @@
     },
     {
       "path": "packages/scean/plugin/client.js",
-      "bytes": 902249,
-      "sha256": "18d319fc3ddd801ad55a3143fbc121aa7d0f41230680882f67824d3e48a650a9"
+      "bytes": 909449,
+      "sha256": "1e69ed46ad25086ceb44f0a6273a837aae4798713f70879b3b5513e1bad63e4a"
     },
     {
       "path": "packages/scean/plugin/cordis.patch.yml",
@@ -2259,8 +2259,8 @@
     },
     {
       "path": "packages/scean/plugin/host.mjs",
-      "bytes": 117194,
-      "sha256": "2a8982ef36c1192e88decc25d209dcd91f3328a1c1c13bde7745423aeb66652f"
+      "bytes": 118509,
+      "sha256": "cc51b4bf14fdd395fac84e58bc4ecaab1c21b5db1c8b5840eeec977a535cf082"
     },
     {
       "path": "packages/scean/plugin/index.js",
@@ -2314,8 +2314,8 @@
     },
     {
       "path": "packages/scean/plugin/player-native-bridge.mjs",
-      "bytes": 16092,
-      "sha256": "fc92a7bc52c6192d542823dfa0b4bce87e2b06be035188d89aabc2ef7a5af9a6"
+      "bytes": 16155,
+      "sha256": "98aace48a3087f428e8ec429862db4f9d46a4c91b093e3fcbf48daaf2fb63267"
     },
     {
       "path": "packages/scean/plugin/player-notes.mjs",
@@ -2380,7 +2380,7 @@
     {
       "path": "packages/scean/release-source.json",
       "bytes": 227,
-      "sha256": "8781b0f22f45e28f28d98fd1656ed2470e22bec6da8dafa3d438f418b6f9c971"
+      "sha256": "a36f6984b87ad37c11b441c617504ceb01aedbb0d473622803d35c82986dfe66"
     },
     {
       "path": "packages/scean/runtime-skills/scene-materials/SKILL.md",
@@ -2880,12 +2880,12 @@
     {
       "path": "packages/studio/package.json",
       "bytes": 1863,
-      "sha256": "2387ce832b108524972ba6b0ed12b95815ce8763b99f3db39d07e60500ec9f65"
+      "sha256": "af0bf6011c7c792e47bb622c46b3899520ee0d3da7c681047608e6a92a2de291"
     },
     {
       "path": "packages/studio/release-source.json",
       "bytes": 227,
-      "sha256": "8781b0f22f45e28f28d98fd1656ed2470e22bec6da8dafa3d438f418b6f9c971"
+      "sha256": "a36f6984b87ad37c11b441c617504ceb01aedbb0d473622803d35c82986dfe66"
     },
     {
       "path": "packages/studio/rollback-recycle.js",
@@ -3214,8 +3214,8 @@
     },
     {
       "path": "plugin/client.js",
-      "bytes": 902249,
-      "sha256": "18d319fc3ddd801ad55a3143fbc121aa7d0f41230680882f67824d3e48a650a9"
+      "bytes": 909449,
+      "sha256": "1e69ed46ad25086ceb44f0a6273a837aae4798713f70879b3b5513e1bad63e4a"
     },
     {
       "path": "plugin/cordis.patch.yml",
@@ -3229,8 +3229,8 @@
     },
     {
       "path": "plugin/host.mjs",
-      "bytes": 117194,
-      "sha256": "2a8982ef36c1192e88decc25d209dcd91f3328a1c1c13bde7745423aeb66652f"
+      "bytes": 118509,
+      "sha256": "cc51b4bf14fdd395fac84e58bc4ecaab1c21b5db1c8b5840eeec977a535cf082"
     },
     {
       "path": "plugin/index.js",
@@ -3284,8 +3284,8 @@
     },
     {
       "path": "plugin/player-native-bridge.mjs",
-      "bytes": 16092,
-      "sha256": "fc92a7bc52c6192d542823dfa0b4bce87e2b06be035188d89aabc2ef7a5af9a6"
+      "bytes": 16155,
+      "sha256": "98aace48a3087f428e8ec429862db4f9d46a4c91b093e3fcbf48daaf2fb63267"
     },
     {
       "path": "plugin/player-notes.mjs",
@@ -3585,7 +3585,7 @@
     {
       "path": "release-source.json",
       "bytes": 227,
-      "sha256": "8781b0f22f45e28f28d98fd1656ed2470e22bec6da8dafa3d438f418b6f9c971"
+      "sha256": "a36f6984b87ad37c11b441c617504ceb01aedbb0d473622803d35c82986dfe66"
     },
     {
       "path": "runtime-skills/scene-materials/SKILL.md",
@@ -4390,12 +4390,12 @@
     {
       "path": "sources/card-studio/cardstudio-bundle/package.json",
       "bytes": 1863,
-      "sha256": "2387ce832b108524972ba6b0ed12b95815ce8763b99f3db39d07e60500ec9f65"
+      "sha256": "af0bf6011c7c792e47bb622c46b3899520ee0d3da7c681047608e6a92a2de291"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/release-source.json",
       "bytes": 227,
-      "sha256": "8781b0f22f45e28f28d98fd1656ed2470e22bec6da8dafa3d438f418b6f9c971"
+      "sha256": "a36f6984b87ad37c11b441c617504ceb01aedbb0d473622803d35c82986dfe66"
     },
     {
       "path": "sources/card-studio/cardstudio-bundle/rollback-recycle.js",
@@ -5225,7 +5225,7 @@
     {
       "path": "sources/manifests/scean-package.json",
       "bytes": 1855,
-      "sha256": "fc24580be59eba86d48d81fc504d9f09255ee1e6099a13fada33a98face489f9"
+      "sha256": "5b889aba72ec6b7b5ecc3a0c16c198d1e3c076c183c4ffa713f60617f9523975"
     },
     {
       "path": "tests/a-lifecycle.test.mjs",
@@ -6546,6 +6546,46 @@
       "path": "vendor/cardstudio-scean/source-manifest.json",
       "bytes": 6289,
       "sha256": "45bfdb60751e260f6b34f9c393280559bf477f46d46fc9d7a68c46e2db17307e"
+    },
+    {
+      "path": "core/writing-method.mjs",
+      "bytes": 12155,
+      "sha256": "1d5db4831b442ec43fc02ead38ee5960ef60825ed3c9591cd672a71da7412c5a"
+    },
+    {
+      "path": "packages/scean/core/writing-method.mjs",
+      "bytes": 12155,
+      "sha256": "1d5db4831b442ec43fc02ead38ee5960ef60825ed3c9591cd672a71da7412c5a"
+    },
+    {
+      "path": "packages/scean/runtime-skills/narrative-beats.v1.txt",
+      "bytes": 1061,
+      "sha256": "0c608cd23980578abf54e32f158aadf5bcc3a44daf2139705fde5ab160f18ef2"
+    },
+    {
+      "path": "runtime-skills/narrative-beats.v1.txt",
+      "bytes": 1061,
+      "sha256": "0c608cd23980578abf54e32f158aadf5bcc3a44daf2139705fde5ab160f18ef2"
+    },
+    {
+      "path": "tests/writing-method-data.test.mjs",
+      "bytes": 6608,
+      "sha256": "6dd2cf676f1da9dd72d72b81071123b76921112e5c2e20ade3e315c374bd034b"
+    },
+    {
+      "path": "tests/writing-method-host.test.mjs",
+      "bytes": 2982,
+      "sha256": "6ac6614fd8683d822df9bc4c6cbea9243f488f156a39cd7e276268b2aff3a57f"
+    },
+    {
+      "path": "tests/writing-method-runtime.test.mjs",
+      "bytes": 9681,
+      "sha256": "7cb64f460dc954b83cdce048aa12501c8d411dba44e6986fe1bc29925b5acfdb"
+    },
+    {
+      "path": "tests/writing-method-wire.test.mjs",
+      "bytes": 6836,
+      "sha256": "4b99075fe42b98a93aafd09153f55a3bd0241059ad51fd31cfe02e6d987179ee"
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { readRunWritingMethod, saveRunWritingMethod, writingMethodLibraryView, saveWritingMethod } from '../core/writing-method.mjs';
 import {WorldRoutineHost} from './world-routine-host.mjs';
 import {writingStyleLibraryView,styleSelectionAvailability,importWritingStylePack} from '../core/writing-style-library.mjs';
 import {writingModeAvailability} from '../core/writing-mode.mjs';
@@ -46,7 +47,7 @@ function validChapterDefaults(row){
   if(row.revision===0?(row.operationId!==undefined||row.fingerprint!==undefined):(!row.operationId||row.fingerprint!==hash({settings:row.settings,expectedRevision:row.revision-1,operationId:row.operationId})))fail('HOST_METADATA','章節摘要預設值格式不正確。');
 }
 const LIFECYCLE_ACTIONS=new Set(['runRecycleList','runLifecycleStatus','runTrash','runRestore']);
-const RUN_MUTATIONS=new Set(['compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen','worldRoutinePulse','worldRoutineRetry','diaryRequest','inspirationSettingsSave','playerBind','draftSave','turn','rollback','regenerate','operationSubmit','summaryStart','chapterSettings','chapterSummarize','chapterAuto','chapterClose','banList','writingModeSave','proseStyleSave','agentModelsSave','presentationApply','presentationRestore']);
+const RUN_MUTATIONS=new Set(['compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen','worldRoutinePulse','worldRoutineRetry','diaryRequest','inspirationSettingsSave','playerBind','draftSave','turn','rollback','regenerate','operationSubmit','summaryStart','chapterSettings','chapterSummarize','chapterAuto','chapterClose','banList','writingModeSave','proseStyleSave','writingMethodSave','writingMethodLibrarySave','agentModelsSave','presentationApply','presentationRestore']);
 const PLAYBACK_STATUSES=new Set(['available','unselected','source_missing','source_recycled','source_pending','session_archived','unavailable']);
 
 function fail(code,message){throw Object.assign(new Error(message),{code});}
@@ -319,7 +320,7 @@ export class SceanHost {
     safeId(request.runId);if(request.operationId!==undefined)safeId(request.operationId);
     if(request.action==='runLifecycleStatus')return lifecycleView(await this.engine.store.read(request.runId,{includeTrashed:true}),request.operationId);
     this.assertMutationAvailable(request.runId);
-    if(this.worldRoutine.active.has(request.runId)||this.worldRoutine.committing.has(request.runId)||this.engine.inspiration?.isRunBusy?.(request.runId)||this.routingSaves.size||this.ideaJobs.has(request.runId)||this.presentationSaves.size||(this.proseStyleSaves?.size??0)||(this.writingModeSaves?.size??0)||this.draftQueues.has(request.runId))fail('RUN_BUSY','請等生成、摘要與保存完成後再操作副本。');
+    if(this.worldRoutine.active.has(request.runId)||this.worldRoutine.committing.has(request.runId)||this.engine.inspiration?.isRunBusy?.(request.runId)||this.routingSaves.size||this.ideaJobs.has(request.runId)||this.presentationSaves.size||(this.proseStyleSaves?.size??0)||(this.writingModeSaves?.size??0)||(this.writingMethodSaves?.size??0)||this.draftQueues.has(request.runId))fail('RUN_BUSY','請等生成、摘要與保存完成後再操作副本。');
     const owner={kind:'run-lifecycle'};this.auxRunning.set(request.runId,owner);
     try{
       const run=await this.engine.store.read(request.runId,{includeTrashed:true});
@@ -938,7 +939,7 @@ export class SceanHost {
   async exportRun(request,authority,signal){
     this.requireSaveAuthority('export',request,authority);this.requireRun(request.runId);
     if(this.mutationBusy(request.runId))fail('RUN_BUSY','Wait for the Run operation to finish.');
-    return this.engine.store.withRunLock(request.runId,async()=>{signal?.throwIfAborted();const run=await this.engine.store.read(request.runId);const style=await this.engine.proseStyle(request.runId);const mode=await this.engine.writingMode(request.runId);const bundle=encodeRunBundle({...run,...(style.revision>0?{proseStyle:style}:{}),...(mode.revision>0?{writingMode:mode}:{})});signal?.throwIfAborted();return bundle;},{signal});
+    return this.engine.store.withRunLock(request.runId,async()=>{signal?.throwIfAborted();const run=await this.engine.store.read(request.runId);const style=await this.engine.proseStyle(request.runId);const mode=await this.engine.writingMode(request.runId);const method=await readRunWritingMethod(this.engine.store,run);const bundle=encodeRunBundle({...run,...(style.revision>0?{proseStyle:style}:{}),...(mode.revision>0?{writingMode:mode}:{}),...(method.revision>0?{writingMethod:method}:{})});signal?.throwIfAborted();return bundle;},{signal});
   }
   async importRun(request,authority,signal){
     this.requireSaveAuthority('import',request,authority);signal?.throwIfAborted();
@@ -1248,6 +1249,20 @@ export class SceanHost {
           this.requireRun(request.runId);if(this.closing)fail('HOST_CLOSING');
           if(request.action==='writingMode')value={...await this.engine.writingMode(request.runId),availability:await writingModeAvailability()};
           else{const work=this.engine.updateWritingMode({...request,signal});this.writingModeSaves??=new Set();this.writingModeSaves.add(work);try{value=await work;}finally{this.writingModeSaves.delete(work);}}break;
+        case 'writingMethod':case 'writingMethodSave':case 'writingMethodLibrarySave':{
+          if(!authority.principal||authority.allowGlobalSettings!==true)fail('WRITING_METHOD_DENIED','寫作方法只供已驗證的舞臺操作者使用。');
+          this.requireRun(request.runId);if(this.closing)fail('HOST_CLOSING');
+          const store=this.engine.store;
+          if(request.action==='writingMethod'){
+            const run=await store.read(request.runId);
+            value={...await readRunWritingMethod(store,run),library:await writingMethodLibraryView(store)};
+          }else{
+            const work=request.action==='writingMethodSave'?saveRunWritingMethod(store,{...request,signal}):saveWritingMethod(store,{...request,signal});
+            this.writingMethodSaves??=new Set();this.writingMethodSaves.add(work);
+            try{value=await work;}finally{this.writingMethodSaves.delete(work);}
+          }
+          break;
+        }
         case 'proseStyle':case 'proseStyleSave':case 'writingStylesImport':
           if(!authority.principal||authority.allowGlobalSettings!==true)fail('PROSE_STYLE_DENIED','文風設定只供已驗證的舞臺操作者使用。');
           this.requireRun(request.runId);if(this.closing)fail('HOST_CLOSING');
@@ -1271,5 +1286,5 @@ export class SceanHost {
       return {ok:true,value};
     }catch(e){const failure=signal?.aborted?safeFailure({code:'CANCELLED'},'request'):e.sceanFailure??safeFailure(e,'request','SCEAN_ERROR');return {ok:false,error:failure,lastFailure:failure};}
   }
-  async close(){this.closing=true;for(const timer of this.chapterAutoRetries.values())clearTimeout(timer);this.chapterAutoRetries.clear();for(const row of this.chapterDeferred.values())clearTimeout(row.timer);this.chapterDeferred.clear();await this.worldRoutine.close();await Promise.allSettled([...this.routingSaves,...this.scriptSaves,...[...this.openings.rows.values()].map(row=>row.promise).filter(Boolean),...(this.lifecycleSaves??[])]);for(const row of this.ideaJobs.values())row.controller.abort();await Promise.allSettled([...this.ideaJobs.values()].map(row=>row.promise));this.presentations?.close();await Promise.allSettled([...this.presentationSaves,...(this.proseStyleSaves??[]),...(this.writingModeSaves??[])]);this.chapterProviderSettings?.close();this.chapterAutoArmed.clear();this.writerSummaryArmed.clear();this.chapterContextArmed.clear();const chapterTasks=[...this.chapterRunning.values()].map(o=>o.promise);for(const {controller} of this.chapterRunning.values())controller.abort(Object.assign(new Error('Host closed.'),{code:'CANCELLED'}));for(const {controller} of this.summaryRunning.values())controller.abort();this.agentDiagnostics.rows.clear();this.diagnosticGrants.clear();for(const c of this.running.values())c.abort(Object.assign(new Error('SCEAN plugin unloaded.'),{code:'CANCELLED'}));await this.jobs.close();await Promise.allSettled([...chapterTasks,...(this.chapterBackground??[])]);}
+  async close(){this.closing=true;for(const timer of this.chapterAutoRetries.values())clearTimeout(timer);this.chapterAutoRetries.clear();for(const row of this.chapterDeferred.values())clearTimeout(row.timer);this.chapterDeferred.clear();await this.worldRoutine.close();await Promise.allSettled([...this.routingSaves,...this.scriptSaves,...[...this.openings.rows.values()].map(row=>row.promise).filter(Boolean),...(this.lifecycleSaves??[])]);for(const row of this.ideaJobs.values())row.controller.abort();await Promise.allSettled([...this.ideaJobs.values()].map(row=>row.promise));this.presentations?.close();await Promise.allSettled([...this.presentationSaves,...(this.proseStyleSaves??[]),...(this.writingModeSaves??[]),...(this.writingMethodSaves??[])]);this.chapterProviderSettings?.close();this.chapterAutoArmed.clear();this.writerSummaryArmed.clear();this.chapterContextArmed.clear();const chapterTasks=[...this.chapterRunning.values()].map(o=>o.promise);for(const {controller} of this.chapterRunning.values())controller.abort(Object.assign(new Error('Host closed.'),{code:'CANCELLED'}));for(const {controller} of this.summaryRunning.values())controller.abort();this.agentDiagnostics.rows.clear();this.diagnosticGrants.clear();for(const c of this.running.values())c.abort(Object.assign(new Error('SCEAN plugin unloaded.'),{code:'CANCELLED'}));await this.jobs.close();await Promise.allSettled([...chapterTasks,...(this.chapterBackground??[])]);}
 }

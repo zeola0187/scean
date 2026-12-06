@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zeola0187/scean/releases/tag/v2.0.1"><img alt="Release v2.0.1" src="https://img.shields.io/badge/release-v2.0.1-8a2236"></a>
+  <a href="https://github.com/zeola0187/scean/releases/tag/v2.0.2"><img alt="Release v2.0.2" src="https://img.shields.io/badge/release-v2.0.2-8a2236"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-4b3a63">
   <img alt="DSH 0.2.2-rc.5" src="https://img.shields.io/badge/DSH-0.2.2--rc.5-2f5a46">
   <a href="LICENSE"><img alt="AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-6b5a48"></a>
@@ -19,7 +19,7 @@
   <a href="#install">安裝</a> ·
   <a href="#flow">演出流程</a> ·
   <a href="#card-studio">Card Studio</a> ·
-  <a href="#whats-new">2.0.1 更新</a> ·
+  <a href="#whats-new">2.0.2 更新</a> ·
   <a href="#docs">文件</a>
 </p>
 
@@ -104,7 +104,7 @@ Suite 由兩半組成：
 **需求：** Windows x64 · DeepSeek Harness **0.2.2-rc.5**（官方 [Windows stable 頻道](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml)；此版本在 GitHub 上仍標示為預發布）· 你自己的模型供應商帳號
 
 1. **安裝 DSH**：從 [DeepSeek 官方網站](https://www.deepseek.com/harness/) 安裝。較新的 alpha 版或其他平台不在本版驗收範圍。
-2. **安裝 Suite**：在 DSH 的「插件」頁選擇安裝，貼入 `https://github.com/zeola0187/scean` 並啟用 Suite。若要安裝已發布的 **2.0.1**，請[下載 Suite 安裝包](https://github.com/zeola0187/scean/releases/download/v2.0.1/SCEAN-2.0.1-suite.tgz)，依 [v2.0.1 發布頁](https://github.com/zeola0187/scean/releases/tag/v2.0.1) 核對 SHA-256，再用 DSH 的插件安裝功能選取下載的 `.tgz`。Suite 已包含舞台與 Card Studio，**不必另裝兩個子套件**。
+2. **安裝 Suite**：在 DSH 的「插件」頁選擇安裝，貼入 `https://github.com/zeola0187/scean` 並啟用 Suite。若要安裝已發布的 **2.0.2**，請[下載 Suite 安裝包](https://github.com/zeola0187/scean/releases/download/v2.0.2/SCEAN-2.0.2-suite.tgz)，依 [v2.0.2 發布頁](https://github.com/zeola0187/scean/releases/tag/v2.0.2) 核對 SHA-256，再用 DSH 的插件安裝功能選取下載的 `.tgz`。Suite 已包含舞台與 Card Studio，**不必另裝兩個子套件**。
 3. **設定模型並開始**：在 DSH 設定自己的模型供應商與憑證。從「創作入口」進入 Card Studio，或從「舞臺」進入舞台。第一次可以先選「試玩範例故事」。
 
 > [!IMPORTANT]
@@ -291,7 +291,13 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 
 <a id="whats-new"></a>
 
-## 🆕 2.0.1 有什麼變化
+## 🆕 2.0.2 有什麼變化
+
+- 設定中心 → 寫作規則：每團獨立選用寫作方法，不改變文風或 Writer 模型，預設不使用。
+- 內建敘事節拍寫作法 v1；可檢視、建立副本或儲存自己的版本。目前僅支援單一 Writer。
+- 新選擇從下一個新請求生效；同一請求續跑仍採原設定。
+
+前一版 2.0.1 劇本可攜與遊玩更新：
 
 - **可攜式劇本**：把完整劇本匯出成單檔 PNG 或 JSON，日後能匯入收藏、繼續編輯，或從頭開演。檔案不包含原有演出的進度、正文與角色記憶。
 - **新版舞台設定中心**：可查看 Agent 實際生效的設定，也能逐項覆寫或恢復繼承。
@@ -338,14 +344,14 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 | Card Studio 診斷與修卡 | [W02-USER-GUIDE](docs/W02-USER-GUIDE.zh-TW.md) |
 | 動態狀態面板 | [W01-USER-GUIDE](docs/W01-USER-GUIDE.zh-TW.md) |
 | 架構總覽 | [ARCHITECTURE](docs/ARCHITECTURE.md) |
-| 歷次發布 | [2.0.1](https://github.com/zeola0187/scean/releases/tag/v2.0.1) · [2.0.0](docs/RELEASE-2.0.0.zh-TW.md) · [1.9.0](docs/RELEASE-1.9.0.zh-TW.md) · [1.8.0](docs/RELEASE-1.8.0.zh-TW.md) |
+| 歷次發布 | [2.0.2](https://github.com/zeola0187/scean/releases/tag/v2.0.2) · [2.0.1](https://github.com/zeola0187/scean/releases/tag/v2.0.1) · [2.0.0](docs/RELEASE-2.0.0.zh-TW.md) · [1.9.0](docs/RELEASE-1.9.0.zh-TW.md) · [1.8.0](docs/RELEASE-1.8.0.zh-TW.md) |
 
 ---
 
 ## 📜 授權
 
-本專案以 [AGPL-3.0-only](LICENSE) 授權。適用範圍見 [LICENSE-SCOPE](LICENSE-SCOPE.md)，第三方元件見 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。v2.0.1 對應的完整原始碼：<https://github.com/zeola0187/scean/tree/v2.0.1>。
+本專案以 [AGPL-3.0-only](LICENSE) 授權。適用範圍見 [LICENSE-SCOPE](LICENSE-SCOPE.md)，第三方元件見 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)。v2.0.2 對應的完整原始碼：<https://github.com/zeola0187/scean/tree/v2.0.2>。
 
 <p align="center"><sub>SCEAN 舞台 · 布幕已經拉開，故事等你寫下第一句。</sub></p>
 
-> **目前穩定版：** [SCEAN 2.0.1](https://github.com/zeola0187/scean/releases/tag/v2.0.1) 整合可攜式劇本與新版遊玩設定。
+> **目前穩定版：** [SCEAN 2.0.2](https://github.com/zeola0187/scean/releases/tag/v2.0.2) 支援每團獨立的寫作方法。

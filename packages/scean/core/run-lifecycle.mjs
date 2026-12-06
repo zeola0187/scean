@@ -22,7 +22,7 @@ export async function changeRunLifecycle(store,{runId,action,operationId,expecte
  const fingerprint=hash({runId,action,operationId,expectedLifecycleRevision,expectedVersion,expectedHead});
  // Share the canonical writer fence; also exclude the existing independent
  // editorial saves without changing their normal in-generation behavior.
- return store.withRunLock(runId,()=>store.withRunLock(runId,()=>store.withRunLock(runId,async()=>{
+ return store.withRunLock(runId,()=>store.withRunLock(runId,()=>store.withRunLock(runId,()=>store.withRunLock(runId,async()=>{
   checkAbort(signal);const run=await store.read(runId,{includeTrashed:true}),life=runLifecycle(run),receipt=life.receipts.find(row=>row.operationId===operationId);
   if(receipt){if(receipt.fingerprint!==fingerprint)fail('IDEMPOTENCY_CONFLICT');return {...lifecycleView(run,operationId),replayed:true};}
   if(life.revision!==expectedLifecycleRevision)fail('RUN_LIFECYCLE_CHANGED');
@@ -40,5 +40,5 @@ export async function changeRunLifecycle(store,{runId,action,operationId,expecte
    if(runLifecycle(actual).receipts.some(row=>row.operationId===operationId&&row.fingerprint===fingerprint))return {...lifecycleView(actual,operationId),recovered:true};throw error;
   }
   return lifecycleView(next,operationId);
- },{signal,namespace:'writing-mode'}),{signal,namespace:'prose-style'}),{signal});
+ },{signal,namespace:'writing-method'}),{signal,namespace:'writing-mode'}),{signal,namespace:'prose-style'}),{signal});
 }

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-scean-suite",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "type": "module",
   "description": "SCEAN: native Card Studio, dynamic fronts, durable stories and 3+8 chapter memory",
@@ -58,7 +58,7 @@
     "url": "https://github.com/zeola0187/scean/issues"
   },
   "sceanRelease": {
-    "candidateRuntimeVersion": "2.0.1",
+    "candidateRuntimeVersion": "2.0.2",
     "basis": "SCEAN 2.0 with portable scripts"
   }
 }

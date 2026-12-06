@@ -126,7 +126,7 @@ export function createSettingsCenter({h,call,store,actions,friendly,uuid,renderF
     {key:'appearance',group:'遊玩',title:'外觀',icon:'◐',desc:'介面明暗、閱讀主題與字級。舞台、書架與創作頁共用。',terms:'外觀 主題 字級 大字 深色 淺色 底色 配色 森林綠 theme size dark'},
     {key:'agents',group:'AI 與模型',title:'Agent 中心',icon:'✦',desc:'每個 Agent 使用的模型、推理強度、輸出格式與職責參數。',terms:'Agent 模型 供應商 Director Writer Character PostStat 結算 裁定 Architect 架構師 推理 Reasoning effort Structured Outputs JSON Schema 輸出格式 靈感 想法 查書 世界書 Ideas 摘要模型'},
     {key:'memory',group:'AI 與模型',title:'記憶與摘要',icon:'≡',desc:'自動章節摘要、分章 Token 門檻、保留近期回合與詳細程度。',terms:'記憶 摘要 章節 Token 門檻 分章 保留 回合 詳細 歸檔 滾動摘要 3+8 新演出 預設 chapter summary threshold'},
-    {key:'writing',group:'AI 與模型',title:'寫作規則',icon:'✎',desc:'寫作方式、文風 Preset 與禁用詞。',terms:'寫作 文風 Preset Skill 禁用詞 BanList 單一 Writer 寫作方式 style'},
+    {key:'writing',group:'AI 與模型',title:'寫作規則',icon:'✎',desc:'寫作流程、文風 Preset、寫作方法與禁用詞。',terms:'寫作 文風 Preset Skill 禁用詞 BanList 單一 Writer 寫作方式 寫作方法 敘事節拍 style method'},
     {key:'services',group:'AI 與模型',title:'記憶檢索服務',icon:'⌁',desc:'章節回憶使用的向量模型、排序模型與服務金鑰。',terms:'向量 Embedding 排序 Rerank 金鑰 API Key OpenRouter 服務 摘要服務 檢索'},
     {key:'panel',group:'這場演出',title:'狀態面板',icon:'▣',desc:'套用、預覽或還原這場演出的狀態面板。',terms:'面板 狀態面板 前端 frontend 工作卡 套用 還原'},
     {key:'backup',group:'這場演出',title:'備份與匯入',icon:'⇅',desc:'完整演出備份檔的匯出與匯入。',terms:'備份 匯出 匯入 JSON 存檔 backup import export'},
@@ -369,9 +369,9 @@ export function createSettingsCenter({h,call,store,actions,friendly,uuid,renderF
 
   // ---- 寫作規則 --------------------------------------------------------------
   BUILD.writing=async(body,token)=>{
-    const r=run();if(!r){body.append(runOnly('寫作方式、文風與禁用詞'));return {};}
-    body.append(loading());let mode,style,fresh;
-    try{[mode,style,fresh]=await Promise.all([call('writingMode',{runId:r.runId}),call('proseStyle',{runId:r.runId}),call('runView',{runId:r.runId})]);}
+    const r=run();if(!r){body.append(runOnly('寫作流程、文風、寫作方法與禁用詞'));return {};}
+    body.append(loading());let mode,style,fresh,method;
+    try{[mode,style,fresh,method]=await Promise.all([call('writingMode',{runId:r.runId}),call('proseStyle',{runId:r.runId}),call('runView',{runId:r.runId}),call('writingMethod',{runId:r.runId})]);}
     catch(error){if(live(token))fill(body,failed(error,()=>render()));return;}
     if(!live(token))return;
     const banText=list=>(list??[]).map(x=>typeof x==='string'?x:x.text??x.phrase??'').join('\n');
@@ -385,14 +385,93 @@ export function createSettingsCenter({h,call,store,actions,friendly,uuid,renderF
     const importInput=h('input',{type:'file',accept:'.json,application/json',hidden:true}),importMsg=h('p',{class:'sc-inline-status',role:'status'});
     importInput.addEventListener('change',async()=>{const file=importInput.files?.[0];if(!file)return;if(file.size>1024*1024){importMsg.textContent='文風包過大，請選擇 1 MiB 以內的 JSON。';return;}importMsg.textContent='正在匯入文風包…';try{const pack=JSON.parse(await file.text());await call('writingStylesImport',{runId:r.runId,pack,expectedRevision:style.library?.revision??0,operationId:uuid()});importMsg.textContent='已匯入；可在上方選擇並保存。';await render();}catch(error){importMsg.textContent='未匯入：'+(error instanceof SyntaxError?'不是有效的 JSON 文風包。':friendly(error));}finally{importInput.value='';}});
     const ban=h('textarea',{class:'sc-textarea',rows:5,placeholder:'每行一項；正文出現時會改寫','aria-label':'禁用詞'},f.draft.ban);ban.addEventListener('input',()=>f.set('ban',ban.value));
+    // Management stays separate from prose style; never round-trip a frozen built-in via a DOM textarea.
+    const methods=method.library?.methods??[], methodOpts=()=>[
+      ['off','不使用'],['custom','自訂文字'],...methods.map(m=>[m.id,m.label+' · v'+m.version]),
+    ];
+    const pinned=method.method;
+    const pinnedChoice=method.selection==='library'&&pinned?'pinned':method.selection??'off';
+    const libraryChoice=(m)=>({selection:'library',methodId:m.id,methodVersion:m.version,methodHash:m.sha256,text:m.text});
+    const methodBase=pinnedChoice==='pinned'?libraryChoice(pinned):{selection:pinnedChoice,text:pinned?.text??''};
+    f.saved.method=f.draft.method=methodBase;
+    f.saved.catalog=f.draft.catalog=null;
+    let methodRev=method.revision, libraryRev=method.library?.revision, pendingMethod=null,pendingCatalog=null;
+    const methodStatus=h('p',{class:'sc-inline-status',role:'status'});
+    const availableMode=()=>f.draft.mode==='single_writer';
+    const describeMethod=()=>{methodStatus.textContent=(!availableMode()?'此寫作流程不適用；仍保留本團設定。':'')+(f.draft.method.selection==='off'?'不追加任何寫作方法。':f.draft.method.selection==='custom'?'使用本團自訂文字。':'使用獨立的寫作方法，不變更文風或模型。')+(method.library?.status==='unavailable'?' 方法庫目前無法讀取。':'');};
+    let methodText, methodFull, cloneMethod, updateMethod, methodSelect, editor, editorName, editorText, editorStatus;
+    function showMethod(){
+      const current=f.draft.method;
+      methodText.value=current.text??'';methodText.readOnly=current.selection!=='custom';
+      methodFull.hidden=current.selection==='off';
+      cloneMethod.hidden=current.selection!=='library';
+      const listed=methods.find(m=>m.id===current.methodId&&m.version===current.methodVersion&&m.sha256===current.methodHash);
+      updateMethod.hidden=!listed||listed.id.startsWith('builtin-');
+      updateMethod.disabled=!Number.isSafeInteger(libraryRev);
+      describeMethod();
+    }
+    function selectMethod(value){
+      const row=methods.find(m=>m.id===value);
+      const priorDraft=f.draft.method;
+      const next=value==='pinned'?methodBase:value==='off'?{selection:'off',text:''}:value==='custom'?{selection:'custom',text:priorDraft.text??''}:row?libraryChoice(row):methodBase;
+      f.set('method',next);showMethod();
+    }
+    function openMethodEditor(existing){
+      const current=f.draft.method;
+      const row=existing?methods.find(m=>m.id===current.methodId&&m.version===current.methodVersion&&m.sha256===current.methodHash&&!m.id.startsWith('builtin-')):null;
+      if(existing&&!row)return;
+      const draft={id:row?.id,label:row?.label??'',text:row?.text??current.text??''};
+      f.set('catalog',draft);
+      editorName.value=draft.label;editorText.value=draft.text;editor.hidden=false;
+      editorStatus.textContent=row?'保存成新版；已選用的舊副本不會更動。':'另存到共用方法庫，不會自動套用到本團。';
+      editorName.focus();
+    }
+    const opts=[...methodOpts()];
+    if(pinnedChoice==='pinned')opts.splice(2,0,['pinned','本團已保存：'+pinned.label+' · v'+pinned.version]);
+    methodSelect=select(pinnedChoice,opts,selectMethod,'寫作方法');
+    const initialMethodLabel=pinnedChoice==='pinned'?pinned.label+' · v'+pinned.version:pinnedChoice==='custom'?'本團自訂文字':'不使用';
+    methodText=h('textarea',{class:'sc-textarea',rows:6,'aria-label':'寫作方法全文',placeholder:'只提供寫作方法，不會改變文風、玩家控制或角色權限。'});
+    methodText.addEventListener('input',()=>{if(f.draft.method.selection==='custom')f.set('method',{selection:'custom',text:methodText.value});});
+    cloneMethod=h('button',{type:'button',class:'ghost small',onclick:()=>{methodSelect.value='custom';selectMethod('custom');methodText.focus();}},'複製為本團自訂');
+    updateMethod=h('button',{type:'button',class:'ghost small',onclick:()=>openMethodEditor(true)},'編輯並另存新版');
+    const newMethod=h('button',{type:'button',class:'ghost small',disabled:!Number.isSafeInteger(libraryRev),onclick:()=>openMethodEditor(false)},'另存新方法');
+    methodFull=h('details',null,h('summary',null,'檢視／編輯方法全文'),methodText,h('div',{class:'sc-inline'},cloneMethod,newMethod,updateMethod));
+    editorName=h('input',{type:'text',class:'sc-input',maxlength:100,'aria-label':'方法名稱'});
+    editorText=h('textarea',{class:'sc-textarea',rows:6,'aria-label':'方法庫正文'});
+    editorStatus=h('p',{class:'sc-inline-status',role:'status'});
+    const cancelEditor=h('button',{type:'button',class:'ghost small',onclick:()=>{f.set('catalog',null);editor.hidden=true;}},'取消方法庫編輯');
+    editor=h('div',{hidden:true},editorStatus,row('方法名稱',editorName),row('方法庫正文',editorText),cancelEditor);
+    editorName.addEventListener('input',()=>f.set('catalog.label',editorName.value));
+    editorText.addEventListener('input',()=>f.set('catalog.text',editorText.value));
+    showMethod();
+    const methodGroup=group('寫作方法',
+      row('本團方法',methodSelect,{id:'writing-method',hint:'目前保存：'+initialMethodLabel+'。本團獨立，和文風、模型及 Provider 無關。',meta:methodStatus}),
+      methodFull,editor);
+    async function saveMethodChanges(d,s){
+      // Keep the immutable, currently pinned copy unless the user changes selection.
+      if(JSON.stringify(d.method)!==JSON.stringify(s.method)){
+        const {selection,methodId,methodVersion,methodHash,text}=d.method,key=JSON.stringify(d.method);
+        if(pendingMethod?.key!==key)pendingMethod={key,op:uuid()};
+        const saved=await call('writingMethodSave',{runId:r.runId,expectedLifecycleRevision:r.lifecycleRevision??0,selection,...(selection==='library'?{methodId,methodVersion,methodHash}:selection==='custom'?{text}:{}),expectedRevision:methodRev,operationId:pendingMethod.op});
+        methodRev=saved.revision;pendingMethod=null;f.saved.method=structuredClone(d.method);
+      }
+      if(d.catalog){
+        const {id,label,text}=d.catalog,key=JSON.stringify(d.catalog);
+        if(pendingCatalog?.key!==key)pendingCatalog={key,op:uuid(),id:id??'local-'+uuid()};
+        const updated=await call('writingMethodLibrarySave',{runId:r.runId,expectedLifecycleRevision:r.lifecycleRevision??0,id:pendingCatalog.id,label:label.trim(),text,expectedRevision:libraryRev,operationId:pendingCatalog.op});
+        libraryRev=updated.revision;pendingCatalog=null;f.saved.catalog=null;f.draft.catalog=null;
+      }
+    }
     const canSwitch=mode.mode!=='single_writer'&&mode.availability?.single_writer?.status!=='unavailable';
     fill(body,
       notice('info',h('p',null,'以下設定只套用到「',runLabel(),'」，從下一個新回合開始生效。')),
-      group('寫作方式',row('目前的寫作方式',h('span',null,modeLabel[mode.mode]??mode.mode),{id:'mode',hint:mode.mode==='single_writer'?'單一 Writer：導演判斷後，由 Writer 一次寫出完整正文。':'這場演出使用舊版流程。'}),canSwitch?row('改用單一 Writer',toggle(f.draft.mode==='single_writer',v=>f.set('mode',v?'single_writer':mode.mode),'改用單一 Writer'),{hint:'改用後，舊版流程不會再使用。'}):null),
+      group('寫作流程',row('目前的寫作流程',h('span',null,modeLabel[mode.mode]??mode.mode),{id:'mode',hint:mode.mode==='single_writer'?'單一 Writer：導演判斷後，由 Writer 一次寫出完整正文。':'這場演出使用舊版流程。'}),canSwitch?row('改用單一 Writer',toggle(f.draft.mode==='single_writer',v=>{f.set('mode',v?'single_writer':mode.mode);describeMethod();},'改用單一 Writer'),{hint:'改用後，舊版流程不會再使用。'}):null),
       group('文風 Preset',row('寫作風格',styleSel,{id:'style',hint:'選擇完整文風 Skill，或寫下自訂文風。自訂內容優先於卡片 Preset，不改變事件、行動者或結果。'}),row('文風內容',text),row('文風包',h('div',{class:'sc-inline'},h('button',{type:'button',class:'ghost small',onclick:()=>importInput.click()},'匯入文風包…'),importInput),{meta:importMsg})),
+      methodGroup,
       group('禁用詞 BanList',row('禁用詞',ban,{id:'banlist',hint:'只套用到這場演出。每行一個詞或短語。'})));
-    return {dirty:f.dirty,discard:()=>{f.reset();},save:async()=>{
+    return {dirty:f.dirty,invalid:()=>f.draft.method.selection==='custom'&&!f.draft.method.text.trim()?'請輸入本團自訂文字。':f.draft.catalog&&(!f.draft.catalog.label.trim()||!f.draft.catalog.text.trim())?'請填寫方法名稱及方法內容。':null,discard:()=>{f.reset();},save:async()=>{
       const d=f.draft,s=f.saved;
+      await saveMethodChanges(d,s);
       if(d.mode!==s.mode)await call('writingModeSave',{runId:r.runId,expectedLifecycleRevision:r.lifecycleRevision??0,mode:d.mode,expectedRevision:mode.revision,operationId:uuid()});
       if(JSON.stringify(d.style)!==JSON.stringify(s.style))await call('proseStyleSave',{runId:r.runId,expectedLifecycleRevision:r.lifecycleRevision??0,text:d.style.choice==='preset'?'':d.style.text,...(d.style.skill?{skillId:d.style.skill.id,skillHash:d.style.skill.sha256}:{}),expectedRevision:style.revision,operationId:uuid()});
       if(d.ban!==s.ban){const latest=await call('runView',{runId:r.runId});await call('banList',{runId:r.runId,banList:d.ban.split('\n').map(x=>x.trim()).filter(Boolean),expectedVersion:latest.version,expectedLifecycleRevision:latest.lifecycleRevision??0});}

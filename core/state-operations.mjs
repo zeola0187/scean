@@ -288,8 +288,8 @@ export function validateTemporalPost(proposal,c,body,blueprint){
  if(proposal.temporalCheck.status!=='consistent')fail(proposal.temporalCheck.status==='conflict'?'TEMPORAL_BODY_CONFLICT':'NEEDS_TIME_PRECISION');
  assertTemporalChanges(proposal.stateChanges,blueprint);const copy=clone(proposal);delete copy.candidateRef;delete copy.temporalCheck;return copy;
 }
-export function temporalCheckpoint(run,c,{body,bodyHash,routeHash,writingModeHash,styleHash,inputHash}={}){
- return {schemaVersion:1,status:body===undefined?'candidate_prepared':'body_frozen',candidate:clone(c),pins:{...clone(c.base),inputHash,routeHash:routeHash??null,writingModeHash,styleHash},...(body!==undefined?{body,bodyHash}:{})};
+export function temporalCheckpoint(run,c,{body,bodyHash,routeHash,writingModeHash,styleHash,writingMethodHash,inputHash}={}){
+ return {schemaVersion:1,status:body===undefined?'candidate_prepared':'body_frozen',candidate:clone(c),pins:{...clone(c.base),inputHash,routeHash:routeHash??null,writingModeHash,styleHash,...(writingMethodHash?{writingMethodHash}:{})},...(body!==undefined?{body,bodyHash}:{})};
 }
 export function validateTemporalCheckpoint(run,checkpoint,pins){
  const c=checkpoint?.candidate;if(!c)fail('TEMPORAL_CHECKPOINT_STALE');const {hash:stored,...content}=c;

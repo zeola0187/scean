@@ -5,6 +5,7 @@ import {validateAuthorHistory} from './author-workspace.mjs';
 import {validScene} from './scene-snapshot.mjs';
 import {validateTemporalRun} from './state-operations.mjs';
 import {publicTurnDialogue} from './dialogue-projection.mjs';
+import {validateWritingMethodConfig,validateWritingMethodReference} from './writing-method.mjs';
 import {validateWritingMode,validateWritingModeReference} from './writing-mode.mjs';
 import {validateProseStyle,validateProseStyleReference} from './prose-style.mjs';
 import {validatePlayerIdentity} from './player-identity.mjs';
@@ -29,9 +30,11 @@ export const AUTHOR_SAVE_CAPABILITY='storyArchitect.v1';
 export const CHARACTER_COGNITION_SAVE_CAPABILITY='characterCognition.chapterWorkspace.v1';
 const characterDomains=['chapterSettlement','characterWorkspaces'];
 const cognition=run=>characterDomains.some(k=>Object.hasOwn(run??{},k))||Object.hasOwn(run?.snapshot??{},'characterCognitionSeeds');
-const capabilities=run=>[...(cognition(run)?[CHARACTER_COGNITION_SAVE_CAPABILITY]:[]),...(run.author?[AUTHOR_SAVE_CAPABILITY]:[]),...(postBody(run)?[POST_BODY_SAVE_CAPABILITY]:[]),...(run.worldRoutine?.schemaVersion===2?AMBIENT_SAVE_CAPABILITIES:[]),...(confirmedTime(run)?[TIME_CONFIRMATION_CAPABILITY]:[]),...(originTime(run)?[TIME_ORIGIN_CAPABILITY]:[])];
+const methodDomain=run=>Object.hasOwn(run??{},'writingMethod')||[...Object.values(run?.receipts??{}),...Object.values(run?.operationReceipts??{})].some(r=>r?.result?.trace?.writingMethod!==undefined);
+export const WRITING_METHOD_SAVE_CAPABILITY='writingMethod.pinned.v1';
+const capabilities=run=>[...(methodDomain(run)?[WRITING_METHOD_SAVE_CAPABILITY]:[]),...(cognition(run)?[CHARACTER_COGNITION_SAVE_CAPABILITY]:[]),...(run.author?[AUTHOR_SAVE_CAPABILITY]:[]),...(postBody(run)?[POST_BODY_SAVE_CAPABILITY]:[]),...(run.worldRoutine?.schemaVersion===2?AMBIENT_SAVE_CAPABILITIES:[]),...(confirmedTime(run)?[TIME_CONFIRMATION_CAPABILITY]:[]),...(originTime(run)?[TIME_ORIGIN_CAPABILITY]:[])];
 export const SAVE_LIMITS = Object.freeze({ bytes: 16 * 1024 * 1024, depth: 64, nodes: 300000, turns: 1000, retired: 256, receipts: 4096, records: 100000 });
-const ROOT = [...characterDomains,'author','worldRoutine','worldActivityCheckpoints','storyClock','baselineStoryClock','storyEpoch','storyRevision','worldActivity','baselineWorldActivity','schemaVersion','runId','version','head','snapshot','openingId','baselineState','baselineProvenance','state','stateProvenance','memories','playerHistory','turns','receipts','operationReceipts','retired','banList','proseStyle','writingMode','createdAt','updatedAt'];
+const ROOT = [...characterDomains,'author','worldRoutine','worldActivityCheckpoints','storyClock','baselineStoryClock','storyEpoch','storyRevision','worldActivity','baselineWorldActivity','schemaVersion','runId','version','head','snapshot','openingId','baselineState','baselineProvenance','state','stateProvenance','memories','playerHistory','turns','receipts','operationReceipts','retired','banList','proseStyle','writingMode','writingMethod','createdAt','updatedAt'];
 const ROOT_D = [...ROOT, 'narrative'];
 const fail = code => { throw new SceanError(code); };
 const plain = v => v && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
@@ -144,6 +147,7 @@ function checkSources(records, turns, run, kind) {
 
 function validateRun(run, { narrative=false, player=false }={}) {
   fields(run,[...(narrative?ROOT_D:ROOT),...(player?['playerIdentity']:[])],['schemaVersion','runId','version','head','snapshot','state','memories','playerHistory','turns','receipts','operationReceipts','retired','banList','createdAt','updatedAt']);
+  if(Object.hasOwn(run,'writingMethod'))validateWritingMethodConfig(run.writingMethod,run.runId);
   if(run.writingMode!==undefined)validateWritingMode(run.writingMode,run.runId);
   if(run.proseStyle!==undefined)validateProseStyle(run.proseStyle,run.runId);
   if(run.schemaVersion!==1)fail('SAVE_RUN_VERSION');safeId(run.runId);if(!integer(run.version))fail('SAVE_RUN_VERSION');
@@ -262,7 +266,8 @@ function validateRun(run, { narrative=false, player=false }={}) {
 
 function checkTrace(trace,attemptId){
   if(trace===undefined)return;
-  fields(trace,['attemptId','operationId','stages','proseStyle','writingMode'],['attemptId','stages']);
+  fields(trace,['attemptId','operationId','stages','proseStyle','writingMode','writingMethod'],['attemptId','stages']);
+  if(Object.hasOwn(trace,'writingMethod'))validateWritingMethodReference(trace.writingMethod);
   if(trace.writingMode!==undefined)validateWritingModeReference(trace.writingMode);
   if(trace.proseStyle!==undefined)validateProseStyleReference(trace.proseStyle);
   if(trace.attemptId!==attemptId)fail('SAVE_RECEIPT');safeId(trace.attemptId);if(trace.operationId!==undefined)safeId(trace.operationId);
@@ -281,13 +286,14 @@ function checkTrace(trace,attemptId){
 function portableReceipt(receipt) {
   const out=clone(receipt);
   if(out.result?.trace?.proseStyle?.revision===0)delete out.result.trace.proseStyle;
-  if(out.result?.trace)out.result.trace={...(out.result.trace.writingMode?{writingMode:clone(out.result.trace.writingMode)}:{}),...(out.result.trace.proseStyle?{proseStyle:clone(out.result.trace.proseStyle)}:{}),attemptId:out.result.trace.attemptId,...(out.result.trace.operationId?{operationId:out.result.trace.operationId}:{}),stages:(out.result.trace.stages??[]).map(s=>({stage:s.stage,status:s.status}))};
+  if(out.result?.trace)out.result.trace={...(out.result.trace.writingMethod?{writingMethod:clone(out.result.trace.writingMethod)}:{}),...(out.result.trace.writingMode?{writingMode:clone(out.result.trace.writingMode)}:{}),...(out.result.trace.proseStyle?{proseStyle:clone(out.result.trace.proseStyle)}:{}),attemptId:out.result.trace.attemptId,...(out.result.trace.operationId?{operationId:out.result.trace.operationId}:{}),stages:(out.result.trace.stages??[]).map(s=>({stage:s.stage,status:s.status}))};
   return out;
 }
 // v9 retains explicit presence declarations for optional portable domains.
 // Rehashing a payload after accidentally dropping identity/style/history must
 // not silently turn it into a different kind of saved Run.
-function portableDomains(run){return [...(run.author?['author']:[]),...(run.worldRoutine?['worldRoutine']:[]),'storyClock','worldActivity','worldActivityCheckpoints',...['narrative','playerIdentity','proseStyle','writingMode',...characterDomains].filter(k=>Object.hasOwn(run,k)),...(run.turns?.some(t=>Object.hasOwn(t,'dialoguePresentation'))?['dialoguePresentation']:[])].sort();}
+function portableDomains(run){return [...(run.author?['author']:[]),...(run.worldRoutine?['worldRoutine']:[]),'storyClock','worldActivity','worldActivityCheckpoints',...['narrative','playerIdentity','proseStyle','writingMode','writingMethod',...characterDomains].filter(k=>Object.hasOwn(run,k)),...(run.turns?.some(t=>Object.hasOwn(t,'dialoguePresentation'))?['dialoguePresentation']:[])].sort();}
+const legacySaveVersion=run=>cognition(run)?15:run.author?14:postBody(run)?13:originTime(run)?12:confirmedTime(run)?11:run.worldRoutine?.schemaVersion===2?10:run.storyClock?9:run.turns.some(t=>t.dialoguePresentation)?7:(run.writingMode!==undefined||Object.values(run.receipts).some(r=>r.result?.trace?.writingMode!==undefined))?6:(run.proseStyle!==undefined||Object.values(run.receipts).some(r=>r.result?.trace?.proseStyle!==undefined))?5:Object.hasOwn(run,'playerIdentity')?4:Object.hasOwn(run,'narrative')?(run.narrative.schemaVersion===2?3:2):1;
 export function encodeRunBundle(run,{onCapacity}={}) {
   // Never copy Host/provider fields or raw attempt traces into the portable domain.
   const hasNarrative=Object.hasOwn(run,'narrative'),hasPlayer=Object.hasOwn(run,'playerIdentity');
@@ -301,26 +307,28 @@ export function encodeRunBundle(run,{onCapacity}={}) {
     if(turn.dialoguePresentation){try{const display=publicTurnDialogue(portable,turn);if(display.dialoguePresentation){bounded(display.dialoguePresentation);turn.dialoguePresentation=display.dialoguePresentation;}else delete turn.dialoguePresentation;}catch{delete turn.dialoguePresentation;}}}
   if(Buffer.byteLength(JSON.stringify(portable),'utf8')>SAVE_LIMITS.bytes)for(const turn of portable.turns??[])delete turn.dialoguePresentation;
   bounded(portable);validateRun(portable,{narrative:hasNarrative,player:hasPlayer});
-  const bundle={format:SAVE_FORMAT,schemaVersion:cognition(portable)?15:portable.author?14:postBody(portable)?13:originTime(portable)?12:confirmedTime(portable)?11:portable.worldRoutine?.schemaVersion===2?10:portable.storyClock?9:portable.turns.some(t=>t.dialoguePresentation)?7:(portable.writingMode!==undefined||Object.values(portable.receipts).some(r=>r.result?.trace?.writingMode!==undefined))?6:(portable.proseStyle!==undefined||Object.values(portable.receipts).some(r=>r.result?.trace?.proseStyle!==undefined))?5:hasPlayer?4:hasNarrative?(portable.narrative.schemaVersion===2?3:2):1,manifest:{runId:portable.runId,version:portable.version,head:portable.head,snapshotHash:portable.snapshot.hash,sha256:hash(portable),...(portable.storyClock?{domains:portableDomains(portable)}:{}),...(capabilities(portable).length?{requiredCapabilities:capabilities(portable)}:{})},run:portable};
+  const bundle={format:SAVE_FORMAT,schemaVersion:methodDomain(portable)?16:legacySaveVersion(portable),manifest:{runId:portable.runId,version:portable.version,head:portable.head,snapshotHash:portable.snapshot.hash,sha256:hash(portable),...(portable.storyClock?{domains:portableDomains(portable)}:{}),...(capabilities(portable).length?{requiredCapabilities:capabilities(portable)}:{})},run:portable};
   const stats=bounded(bundle);onCapacity?.(stats);return bundle;
 }
 export function validateRunBundle(value) {
   const bundle=typeof value==='string'?parseRunBundle(value):value;bounded(bundle);
-  fields(bundle,['format','schemaVersion','manifest','run'],['format','schemaVersion','manifest','run']);if(bundle.format!==SAVE_FORMAT||![1,2,3,4,5,6,7,9,10,11,12,13,14,15].includes(bundle.schemaVersion)||(bundle.schemaVersion===2&&bundle.run?.narrative?.schemaVersion!==1)||(bundle.schemaVersion===3&&bundle.run?.narrative?.schemaVersion!==2))fail('SAVE_FORMAT_VERSION');
-  if(bundle.schemaVersion===10&&bundle.run?.worldRoutine?.schemaVersion!==2||bundle.run?.worldRoutine?.schemaVersion===2&&bundle.schemaVersion<10)fail('SAVE_CAPABILITY_VERSION');
+  fields(bundle,['format','schemaVersion','manifest','run'],['format','schemaVersion','manifest','run']);if(bundle.format!==SAVE_FORMAT||![1,2,3,4,5,6,7,9,10,11,12,13,14,15,16].includes(bundle.schemaVersion)||(bundle.schemaVersion===2&&bundle.run?.narrative?.schemaVersion!==1)||(bundle.schemaVersion===3&&bundle.run?.narrative?.schemaVersion!==2))fail('SAVE_FORMAT_VERSION');
+  if((bundle.schemaVersion===16)!==methodDomain(bundle.run))fail('SAVE_CAPABILITY_VERSION');
+  const version=bundle.schemaVersion===16?legacySaveVersion(bundle.run):bundle.schemaVersion;
+  if(version===10&&bundle.run?.worldRoutine?.schemaVersion!==2||bundle.run?.worldRoutine?.schemaVersion===2&&version<10)fail('SAVE_CAPABILITY_VERSION');
   const styleDomain=Object.hasOwn(bundle.run??{},'proseStyle')||Object.values(bundle.run?.receipts??{}).some(r=>r?.result?.trace?.proseStyle!==undefined);
   const modeDomain=Object.hasOwn(bundle.run??{},'writingMode')||Object.values(bundle.run?.receipts??{}).some(r=>r?.result?.trace?.writingMode!==undefined);
   const dialogueDomain=bundle.run?.turns?.some(t=>Object.hasOwn(t,'dialoguePresentation'))===true;
-  if(bundle.schemaVersion>=9?!bundle.run?.storyClock:bundle.run?.storyClock|| (bundle.schemaVersion===7?!dialogueDomain:dialogueDomain||(bundle.schemaVersion===6?!modeDomain:modeDomain||(bundle.schemaVersion===5)!==styleDomain)))fail('SAVE_FORMAT_VERSION');
-  if((bundle.schemaVersion===15)!==cognition(bundle.run))fail('SAVE_CAPABILITY_VERSION');
-  if (bundle.schemaVersion<15 && (bundle.schemaVersion===14)!==Object.hasOwn(bundle.run??{},'author')) fail('SAVE_CAPABILITY_VERSION');
-  if(bundle.schemaVersion<14 && (bundle.schemaVersion===13?!postBody(bundle.run):postBody(bundle.run)||originTime(bundle.run)!==(bundle.schemaVersion===12)||!originTime(bundle.run)&&confirmedTime(bundle.run)!==(bundle.schemaVersion===11)))fail('SAVE_CAPABILITY_VERSION');
-  const m=bundle.manifest,manifestFields=['runId','version','head','snapshotHash','sha256',...(bundle.schemaVersion>=9?['domains']:[]),...(bundle.schemaVersion>=10?['requiredCapabilities']:[])];fields(m,manifestFields,manifestFields);
-  if(bundle.schemaVersion>=9&&!same(m.domains,portableDomains(bundle.run)))fail('SAVE_DOMAINS');
-  if(bundle.schemaVersion>=10&&!same(m.requiredCapabilities,capabilities(bundle.run)))fail('SAVE_CAPABILITY_VERSION');
+  if(version>=9?!bundle.run?.storyClock:bundle.run?.storyClock|| (version===7?!dialogueDomain:dialogueDomain||(version===6?!modeDomain:modeDomain||(version===5)!==styleDomain)))fail('SAVE_FORMAT_VERSION');
+  if((version===15)!==cognition(bundle.run))fail('SAVE_CAPABILITY_VERSION');
+  if (version<15 && (version===14)!==Object.hasOwn(bundle.run??{},'author')) fail('SAVE_CAPABILITY_VERSION');
+  if(version<14 && (version===13?!postBody(bundle.run):postBody(bundle.run)||originTime(bundle.run)!==(version===12)||!originTime(bundle.run)&&confirmedTime(bundle.run)!==(version===11)))fail('SAVE_CAPABILITY_VERSION');
+  const m=bundle.manifest,manifestFields=['runId','version','head','snapshotHash','sha256',...(version>=9?['domains']:[]),...((version>=10||bundle.schemaVersion===16)?['requiredCapabilities']:[])];fields(m,manifestFields,manifestFields);
+  if(version>=9&&!same(m.domains,portableDomains(bundle.run)))fail('SAVE_DOMAINS');
+  if((version>=10||bundle.schemaVersion===16)&&!same(m.requiredCapabilities,capabilities(bundle.run)))fail('SAVE_CAPABILITY_VERSION');
   if(!digest(m.sha256)||m.sha256!==hash(bundle.run))fail('SAVE_DIGEST');
   if(m.runId!==bundle.run.runId||m.version!==bundle.run.version||m.head!==bundle.run.head||m.snapshotHash!==bundle.run.snapshot.hash)fail('SAVE_MANIFEST');
-  return validateRun(bundle.run,{narrative:bundle.schemaVersion>=4?Object.hasOwn(bundle.run,'narrative'):bundle.schemaVersion>=2,player:bundle.schemaVersion===4||bundle.schemaVersion>=5&&Object.hasOwn(bundle.run,'playerIdentity')});
+  return validateRun(bundle.run,{narrative:version>=4?Object.hasOwn(bundle.run,'narrative'):version>=2,player:version===4||version>=5&&Object.hasOwn(bundle.run,'playerIdentity')});
 }
 
 /** Owner-requested capacity reading of the same portable representation admitted at commit time. */

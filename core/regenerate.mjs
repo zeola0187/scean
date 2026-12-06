@@ -11,7 +11,7 @@ export async function regenerateLast(engine,request){
     if(checked.receipt)return checked.receipt;
     if(run.receipts?.[request.requestId])throw new SceanError(run.receipts[request.requestId].status==='retired'?'REQUEST_RETIRED':'IDEMPOTENCY_CONFLICT');
     const original=run.turns.at(-1),attempts=new Map();
-    const proseStyle=await engine.proseStyle(run.runId),writingMode=await engine.writingMode(run.runId);
+    const proseStyle=await engine.proseStyle(run.runId),writingMode=await engine.writingMode(run.runId),writingMethod=writingMode.mode==='single_writer'?await engine.writingMethod(run.runId):null;
     let candidate=retireHead(run,{operationId:request.operationId,reason:'regenerate'});
     // Version stays at current v; only context is from the preceding story head.
     const virtual={
@@ -19,9 +19,9 @@ export async function regenerateLast(engine,request){
       root:engine.store.root,
       ...(typeof engine.store.runDir==='function'?{runDir:(...a)=>engine.store.runDir(...a),retrySharingViolation:(...a)=>engine.store.retrySharingViolation(...a)}:{}),
       settlementDispatches:(...a)=>engine.store.settlementDispatches(...a),reserveSettlementDispatch:(...a)=>engine.store.reserveSettlementDispatch(...a),readAttempt:(...a)=>engine.store.readAttempt(...a),
-      withRunLock:async(_id,fn)=>fn(),read:async()=>({...clone(candidate),proseStyle:clone(proseStyle),writingMode:clone(writingMode)}),recoverAttempts:async()=>{},readAttempts:async()=>engine.store.readAttempts(run.runId),
+      withRunLock:async(_id,fn)=>fn(),read:async()=>({...clone(candidate),proseStyle:clone(proseStyle),writingMode:clone(writingMode),...(writingMethod?{writingMethod:clone(writingMethod)}:{})}),recoverAttempts:async()=>{},readAttempts:async()=>engine.store.readAttempts(run.runId),
       writeAttempt:async(_id,attempt)=>{attempts.set(attempt.attemptId,clone(attempt));await engine.store.writeAttempt(run.runId,{...clone(attempt),provisional:true});},
-      commit:async(_id,version,next,{signal}={})=>{checkAbort(signal);if(version!==run.version||next.version!==run.version+1)throw new SceanError('VERSION_CONFLICT');candidate=clone(next);for(const key of ['proseStyle','writingMode']){if(Object.hasOwn(run,key))candidate[key]=clone(run[key]);else delete candidate[key];}return clone(candidate);},
+      commit:async(_id,version,next,{signal}={})=>{checkAbort(signal);if(version!==run.version||next.version!==run.version+1)throw new SceanError('VERSION_CONFLICT');candidate=clone(next);for(const key of ['proseStyle','writingMode','writingMethod']){if(Object.hasOwn(run,key))candidate[key]=clone(run[key]);else delete candidate[key];}return clone(candidate);},
     };
     const isolated=new engine.constructor({store:virtual,model:engine.model,memory:engine.memory,chapterRecall:engine.chapterRecall,recentWindow:engine.recentWindow,unconfiguredWritingMode:engine.unconfiguredWritingMode,postBody:engine.postBody,allowIndependentStatRequestOnSameModel:engine.allowIndependentStatRequestOnSameModel});
     const progress=event=>{try{request.onProgress?.({...event,provisional:true,...(event.stage==='commit'&&event.status==='committed'?{status:'validated'}:{})});}catch{}};
