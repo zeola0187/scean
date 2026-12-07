@@ -1212,6 +1212,16 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
           if(result.receipt?.status!=='committed'||!result.scriptId||!result.scriptHash||result.cardId!==state.current.doc.id||result.revision!==state.current.doc.revision)throw new Error('未取得可核對的固定劇本保存回執；請查詢保存結果。');
           setV({workPublication:{...result,key},workPublishAttempt:null,stageReceipt:'已保存至新劇本，完整 Preset、角色與世界設定已固定；尚未建立演出。'});try{sessionStorage.removeItem(publicationKey());}catch{}
         };
+        const reviewIssuesPanel=()=>{
+          const prep=v.workPreparation;if(!prep||prep.key!==workPreparationKey(v)||isDirty(v))return null;
+          const blockers=prep.reviewBlockers??[];
+          const issues=prep.review?.verdict==='needs_changes'?(prep.review.issues??[]):[];
+          if(!blockers.length&&!issues.length)return null;
+          return h('section',{className:'csscean-box csscean-notice','data-formal-review-blockers':true},
+            h('p',{role:'alert'},'這個版本還不能正式開演。你仍可先試玩。'),
+            blockers.length?h('ul',null,blockers.map(item=>h('li',{key:item.itemID},item.message))):null,
+            issues.length?h('ul',{'aria-label':'AI 審閱意見'},issues.map((item,i)=>h('li',{key:i},item))):null);
+        };
         const workAction=()=>workPublicationCurrent(state.current)?openStage():workPreparationCurrent(state.current)?run(publishWork):run(prepareWork);
         const workActionLabel=workPublicationCurrent(v)?'進入舞台':workPreparationCurrent(v)?'送往舞台':'檢查並準備';
         // Readiness rail step 2: while a checked version awaits the Agent review, re-read
@@ -1343,6 +1353,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
         const sceanPanel=v.doc?h('section',{className:'csscean-box csscean-view','data-view':'stage','data-scean-integration':'saved-snapshot'},sectionTitle('準備作品','overview'),
           h('p',null,'目前對話選取：'+(v.doc.card.data.name||'工作卡')+' · 已保存 r'+v.doc.revision+'。送往舞台會保存新劇本；既有劇本與演出保持固定版本。'),
           h('button',{className:'csscean-button csscean-primary','data-stage-confirm':true,disabled:busy||!ready||isDirty(v)||!!rosterIssue||!rosterHandoffReady(v)||!v.presetRecord||!!v.presetConflict||!!v.presetAttempt,onClick:workAction},workActionLabel),
+          reviewIssuesPanel(),
           v.workPreparation?h('div',{'data-work-review':v.workPreparation.key===workPreparationKey(v)?v.workPreparation.review?.status:'stale'},h('p',null,v.workPreparation.key!==workPreparationKey(v)?'內容已變更；舊檢查不能交付這個版本。':v.workPreparation.prepared?'語意審閱已記錄；仍未驗證真實遊玩或模型品質。':v.workPreparation.review?.verdict==='needs_changes'?'AI 審閱指出待修改事項。':'AI 語意審閱未完成，請回到目前對話繼續。'),v.workPreparation.review?.summary?h('p',null,v.workPreparation.review.summary):null,h('details',null,h('summary',null,'機械檢查與審閱回執'),h('pre',null,json(v.workPreparation)))):h('p',{'data-work-review':'not_started'},'尚未檢查。機械檢查不等於 AI 語意審閱。'),
           h('div',{className:'csscean-row'},h('button',{className:'csscean-button',disabled:busy||!ready,onClick:()=>ctx.layout.selectPanel(null)},'回到創作對話'),h('button',{className:'csscean-button',disabled:busy||!ready,onClick:()=>run(prepareWork)},'更新檢查與審閱狀態'),h('button',{'data-work-recover':true,className:'csscean-button',disabled:busy||!ready,onClick:()=>run(recoverPublication)},'核對保存結果')),
           v.workPublication?h('details',{'data-work-publication':true},h('summary',null,'固定劇本保存回執'),h('p',null,'r'+v.workPublication.revision+' · '+v.workPublication.scriptId),h('p',null,v.workPublication.key===workPreparationKey(v)?'此劇本使用目前準備內容。':'工作內容已變更；舊劇本仍可在舞台另開演出。'),h('button',{className:'csscean-button',disabled:busy,onClick:openStage},'前往舞台查看已保存劇本'),h('pre',null,json(v.workPublication.receipt))):null,
@@ -1728,6 +1739,7 @@ const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',classN
             published&&!v.launchIntent?h('p',null,'劇本已保存。之後修改作品不會影響已開始的演出；想用新版本，再按一次「準備開演」。')
               :v.launchIntent?h('p',{className:'sw3-progress',role:'status'},gaps.length?'還差幾項由助理補齊。請在對話裡說一聲「'+ask+'」，助理補好、審閱完，這裡會自動接著保存並開演。':reviewState==='changes'?'審閱發現需要修改。請助理修正（說「'+ask+'」即可），修好後會自動繼續。':'正在等助理審閱這個版本。如果助理還沒開始，請在對話裡說「'+ask+'」。完成後會自動保存劇本並開演。')
               :h('p',{className:'muted small'},'和助理把故事談好之後，按一次「準備開演」。需要補的設定和審閱由助理處理，你只會在需要做選擇時被問到。'),
+            reviewIssuesPanel(),
             h('ol',null,steps.map((st,k)=>h('li',{key:k,className:st.state},(st.state==='done'?'✓ ':st.state==='todo'?'• ':st.state==='now'?'… ':'○ ')+st.label))),
             gaps.length?h('details',null,h('summary',{className:'small'},'待補的內容'),h('ul',{className:'small'},gaps.map(g=>h('li',{key:g.id},(GAP_LABEL[g.id]??g.title)+'：'+g.detail)))):null,
             h('div',{className:'sw2-row'},

@@ -63,6 +63,10 @@
       "source": "authoring/compatibility-audit.mjs"
     },
     {
+      "path": "packages/scean/authoring/formal-readiness.mjs",
+      "source": "authoring/formal-readiness.mjs"
+    },
+    {
       "path": "packages/scean/authoring/frontend-css.mjs",
       "source": "authoring/frontend-css.mjs"
     },

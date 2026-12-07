@@ -47,7 +47,10 @@ async function fixture(t){
 test('Issue 30 real canonical flow: saved card → bounded review receipt → immutable Scripts → independent Runs and exact source return',async t=>{
   const f=await fixture(t),created=await f.cardCall(f.a,'create',{name:'Same integration title',description:'A keeper of a synthetic gate. '+('Synthetic world setting. '.repeat(250)),first_mes:'Original main opening.'});
   const roster=await f.cardCall(f.a,'scean_character',{document_id:created.id,expected_revision:created.revision,character:{id:'keeper',name:'Keeper',description:'A synthetic keeper with an explicit source.'},sources:[{kind:'card_field',path:'/data/description'}]});
-  const saved=await f.cardCall(f.a,'patch',{document_id:created.id,expected_revision:roster.revision,patches:[{op:'replace',path:'/data/alternate_greetings',value:['Original alternate opening.']}]});
+  const seeded=await f.cardCall(f.a,'character_cognition',{action:'save',document_id:created.id,expected_revision:roster.revision,seeds:{version:1,characters:[{characterId:'keeper',identity:'Keeper of the synthetic gate.',selfDescription:'',entries:[]}]}});
+  // This fixture asserts byte-identical old Runs across publication. Do not
+  // introduce legitimate async calendar/forum metadata changes into that check.
+  const saved=await f.cardCall(f.a,'patch',{document_id:created.id,expected_revision:seeded.revision,patches:[{op:'replace',path:'/data/alternate_greetings',value:['Original alternate opening.']},{op:'add',path:'/data/extensions/scean/worldRoutineDefinition',value:{schemaVersion:1,calendar:false,forum:false}}]});
   const stale=await f.loader.call(f.a.agent,f.loader.records.get(f.a.agent.id),f.a.claim,'patch',{document_id:created.id,expected_revision:roster.revision,patches:[{op:'replace',path:'/data/first_mes',value:'Stale change must not commit.'}]});assert.equal(stale.ok,false);
   const args={claim:f.a.claim,document_id:created.id,expected_revision:saved.revision,request_id:'issue30-publish-first'};
   const prepared=await f.control(f.a.agent,{...args,mode:'prepare'});assert.equal(prepared.prepared,false);assert.equal(prepared.review.status,'pending');assert.equal(prepared.checks.audit.limits.modelsInvoked,0);

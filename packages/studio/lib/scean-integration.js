@@ -16,6 +16,8 @@ export {DEFAULT_PRESET} from './preset-default.js';
 
 const copy = value => structuredClone(value);
 const digest = value => sha(Buffer.from(canonical(value)));
+const reviewBlockers=audit=>audit?.reviewBlockers??[];
+const hasOtherHardFailures=audit=>audit.items?.some(item=>item.status==='FAIL'&&!reviewBlockers(audit).some(blocker=>blocker.itemID===item.itemID));
 
 function portableBytes(value,max){
   if(typeof value!=='string'||!value.length||value.length>Math.ceil(max/3)*4||value.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))fail('PORTABLE_BYTES','檔案內容不完整或超過容量限制。');
@@ -339,7 +341,7 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         const published=previous&&service.publishedSnapshotFromStudio?await service.publishedSnapshotFromStudio({...identity,cardScope,snapshotHash:snapshot.hash,signal:combined}):null;
         await presetCheck();
         const review=previous?.review;
-        return {documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,readiness,...previous,prepared:review?.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete',published};
+        return {documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,readiness,...previous,reviewBlockers:reviewBlockers(previous?.checks?.audit),prepared:!reviewBlockers(previous?.checks?.audit).length&&review?.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete',published};
       }
       if(request.mode==='prepare'||request.mode==='publish'){
         if(!service.auditSavedSnapshot||!service.publishFromStudio)fail('SCEAN_UNSUPPORTED','Work preparation requires saved script and compatibility audit services.');
@@ -351,10 +353,12 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         if(!checked.ok)fail(checked.error.code,checked.error.message);
         const audit=await service.auditSavedSnapshot({snapshot,saved:{id:read.value.id,revision:read.value.revision,sha256:read.value.sha256,format:read.value.format},entryIds:read.value.entryIds,frontend:inspectFrontend(read.value.card,[],read.value.entryIds),cases:[]});
         const checks={preflight:checked.value,audit};
-        if(checked.value.overall==='FAIL'||audit.items?.some(item=>item.status==='FAIL'))fail('SCEAN_PREPARATION_BLOCKED','Saved source checks failed; review the check details.',{check:checked.value,audit});
+        if(checked.value.overall==='FAIL'||hasOtherHardFailures(audit))fail('SCEAN_PREPARATION_BLOCKED','Saved source checks failed; review the check details.',{check:checked.value,audit});
         const review=await workReview.prepare(agent,r,{snapshot,checks},request.claim,combined);
-        const prepared=review.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete';
-        if(request.mode==='prepare')return {prepared,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,checks,readiness};
+        const blockers=reviewBlockers(audit);
+        const prepared=!blockers.length&&review.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete';
+        if(request.mode==='prepare')return {prepared,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,checks,readiness,reviewBlockers:blockers};
+        if(blockers.length)fail('SCEAN_FORMAL_READINESS_BLOCKED',blockers[0].message,{reviewBlockers:blockers});
         if(!prepared)fail('SCEAN_REVIEW_PENDING','Current Agent semantic review is incomplete or requests changes. Return to the conversation to finish this exact review.');
         // The persisted receipt is looked up by the Host; no UI review claim is trusted.
         return service.publishFromStudio({...identity,snapshot,requestId:request.request_id,review,signal:combined});
@@ -415,8 +419,10 @@ export function createAgentStagePrepare(loader,getService,workReview=createWorkR
     if(!checked.ok)fail(checked.error.code,checked.error.message);
     const audit=await service.auditSavedSnapshot({snapshot,saved:{id:read.value.id,revision:read.value.revision,sha256:read.value.sha256,format:read.value.format},entryIds:read.value.entryIds,frontend:inspectFrontend(read.value.card,[],read.value.entryIds),cases:[]});
     const checks={preflight:checked.value,audit};
-    if(checked.value.overall==='FAIL'||audit.items?.some(item=>item.status==='FAIL'))return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness,blocked:{preflight:checked.value.overall,auditFailures:(audit.items??[]).filter(i=>i.status==='FAIL').map(i=>i.code).slice(0,20)}};
+    if(checked.value.overall==='FAIL'||hasOtherHardFailures(audit))return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness,blocked:{preflight:checked.value.overall,auditFailures:(audit.items??[]).filter(i=>i.status==='FAIL').map(i=>i.code).slice(0,20)}};
     const review=await workReview.prepare(agent,r,{snapshot,checks},null,combined);
+    const blockers=reviewBlockers(audit);
+    if(blockers.length)return {prepared:false,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,readiness,reviewBlockers:blockers,next:'說明阻擋原因與修正選項。使用 cardstudio_scean_work_review begin/complete 記錄 needs_changes；不要給 PASS。'};
     return {prepared:true,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,readiness,next:review.status==='completed'&&review.verdict==='pass'?'Review already passed for this exact version. Tell the author the work is ready: they press 準備開演.':'Now run cardstudio_scean_work_review begin/read/complete on this exact revision.'};
   };
 }

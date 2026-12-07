@@ -1,3 +1,4 @@
+import {formalReadiness} from './formal-readiness.mjs';
 import {derivedFactsPackage} from '../core/derived-facts.mjs';
 import {hash, validateRoster} from '../core/contracts.mjs';
 import {selectWorldbooks} from '../core/worldbook.mjs';
@@ -51,6 +52,8 @@ export function auditSavedSnapshot(input) {
   const add=(itemID,status,objectID,program,observed,reason=null,reproduce='Repeat the same saved document ID/revision/hash through the Studio audit tool.',correction='No automatic edit; preserve author choices.')=>items.push({itemID,status,objectID,layer:'static',program,observed,reason,reproduce,correction});
   const run=(itemID,objectID,program,fn)=>{const r=capture(fn);add(itemID,r.accepted?'PASS':'FAIL',objectID,program,r.accepted?{accepted:true}:{accepted:false,code:r.code},r.code??null,undefined,r.accepted?undefined:'Repair the reported saved contract violation, only with separate author authorization; save a new revision and rerun.');return r;};
   add('D.saved-revision','PASS',saved.id,'Studio CardService.load/read + SHA256 verification',{revision:saved.revision,sha256:saved.sha256,format:saved.format,entryIds});
+  const reviewBlockers=formalReadiness(snapshot);
+  for(const item of reviewBlockers)add(item.itemID,'FAIL',saved.id+'/worldRoutineDefinition/medium','authoring/formal-readiness',{field:item.field},item.reason,undefined,item.message);
   // Same rule the Run save boundary applies at start: catch machine-specific paths here, not at 開演.
   const portability=snapshotPortabilityIssue(snapshot);
   add('D.portability',portability?'FAIL':'PASS',portability?.path?`${saved.id}${portability.path}`:saved.id,'core/save-bundle portability boundary',portability?{accepted:false,code:portability.code,path:portability.path}:{accepted:true},portability?.code??null,undefined,portability?`Remove the machine-specific path or external reference at ${portability.path??'(unknown field)'}; ordinary text that starts with "/" is allowed.`:undefined);
@@ -174,5 +177,5 @@ export function auditSavedSnapshot(input) {
     add('W01.world-actions','UNSUPPORTED',saved.id,'v1 zero world-action capability',{actions:[],futureContract:'versioned opt-in runtime/capability admission'},'Local details disclosure only; no WorldState write or rules engine.');
   }
   const counts=Object.fromEntries(['PASS','FAIL','WARN','UNSUPPORTED','NOT_TESTED','NOT_APPLICABLE'].map(s=>[s,items.filter(i=>i.status===s).length]));
-  return {schemaVersion:1,skill:'scean-compatibility-audit',version:AUDIT_VERSION,saved,applicableDomains:['A','B','C','D'],counts,items,limits:{layers:['static','runtime selector probes'],semanticQualityReviewed:false,authoredCodeExecuted:false,modelsInvoked:0,embeddingsInvoked:0,productionReady:false,automaticEdits:false}};
+  return {schemaVersion:1,skill:'scean-compatibility-audit',version:AUDIT_VERSION,formalReadinessVersion:1,reviewBlockers,saved,applicableDomains:['A','B','C','D'],counts,items,limits:{layers:['static','runtime selector probes'],semanticQualityReviewed:false,authoredCodeExecuted:false,modelsInvoked:0,embeddingsInvoked:0,productionReady:false,automaticEdits:false}};
 }

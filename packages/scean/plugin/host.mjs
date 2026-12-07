@@ -1,3 +1,4 @@
+import {assertFormalReadiness} from '../authoring/formal-readiness.mjs';
 import { readRunWritingMethod, saveRunWritingMethod, writingMethodLibraryView, saveWritingMethod } from '../core/writing-method.mjs';
 import {WorldRoutineHost} from './world-routine-host.mjs';
 import {writingStyleLibraryView,styleSelectionAvailability,importWritingStylePack} from '../core/writing-style-library.mjs';
@@ -1003,6 +1004,8 @@ export class SceanHost {
     if(review!==undefined){
       if(!review||typeof review!=='object'||Array.isArray(review)||review.snapshotHash!==snapshot.hash||review.documentId!==fixed.cardId||review.revision!==fixed.revision||!['pending','completed','not_recorded'].includes(review.status))fail('SCRIPT_REVIEW_MISMATCH');
       if(review.status==='completed'&&(review.coverage!=='complete'||!['pass','needs_changes'].includes(review.verdict)||typeof review.receiptId!=='string'||!/^[a-f0-9]{64}$/.test(review.evidenceFingerprint??'')))fail('SCRIPT_REVIEW_MISMATCH');
+      assertFormalReadiness(fixed);
+      if(review.status!=='completed'||review.verdict!=='pass')fail('SCEAN_REVIEW_PENDING','目前版本沒有通過作品審閱。');
       // Compatibility promotion is deterministic and preserves the reviewed
       // provider hash. A different card/Preset/opening cannot reuse its review.
       const reviewedHash=fixed.source?.nativeHandoffCompatibility?.providerSnapshotHash??fixed.hash;
@@ -1035,6 +1038,8 @@ export class SceanHost {
     this.validateOwner(authoringSessionId,generation);if(this.closing)fail('HOST_CLOSING');safeId(operationId);
     const row=await this.scriptForScope(scriptId,cardScope);
     if(scriptHash!==row.scriptHash||expectedRevision!==row.snapshot.revision)fail('SCRIPT_VERSION_CONFLICT');
+    assertFormalReadiness(row.snapshot);
+    if(row.review&&row.review.status!=='not_recorded'&&(row.review.status!=='completed'||row.review.verdict!=='pass'||row.review.coverage!=='complete'))fail('SCEAN_REVIEW_PENDING','目前版本沒有通過作品審閱。');
     // Preserve the immutable Script while each Run freezes its own opening and
     // exact entry Session. Source-card revision changes do not invalidate it.
     const snapshot=plain(row.snapshot);delete snapshot.hash;

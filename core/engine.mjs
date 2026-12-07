@@ -55,6 +55,9 @@ export function safeFailure(error, stage = 'request', fallback = 'TURN_FAILED') 
   const candidate = error?.code ?? (/^[A-Z][A-Z0-9_]{1,63}$/.test(error?.message ?? '') ? error.message : null);
   const code = typeof candidate === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(candidate) ? candidate : fallback;
   const reasons = {
+    FORUM_MEDIUM_REQUIRED:'論壇已啟用，但未設定媒介。請回 Card Studio 設定論壇媒介或關閉論壇；仍可先試玩。',
+    FORUM_MEDIUM_INVALID:'論壇已啟用，但論壇設定不符合舞台規格。請回 Card Studio 修正或關閉論壇；仍可先試玩。',
+    SCEAN_REVIEW_PENDING:'這個版本需要通過作品審閱才能正式開演；仍可先試玩。',
     ARCHITECT_CONTEXT_REQUIRED:'導演判定現有資料不足以合理演出。玩家輸入已保留，請重新送出演出。',
     RUNTIME_ATTEMPT_CONTRACT_CHANGED:'此未提交回合使用舊版執行契約，請用原輸入重新執行。已保存的演出不受影響。',
     STAGE_SOURCE_STALE:'本輪的來源、分支或驗證資料已變更，已保存成果無法套用。',

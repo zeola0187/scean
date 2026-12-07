@@ -1,3 +1,4 @@
+import {assertFormalReadiness} from '../authoring/formal-readiness.mjs';
 import {playerTemplateSpans} from '../core/player-text.mjs';
 import {playerName} from '../core/player-identity.mjs';
 import {randomUUID} from 'node:crypto';
@@ -93,6 +94,7 @@ export class OpeningSelections {
     const job=(async()=>{
       let existing;try{existing=await this.host.engine.store.read(row.runId);}catch(error){if(error.code!=='RUN_NOT_FOUND')throw error;}
       this.current(row,await resolveScope());signal?.throwIfAborted();
+      if(row.script&&!existing&&!row.admitted)assertFormalReadiness(snapshot);
       // Freeze settings with admission so a retry is not changed by later global edits.
       row.chapterDefaults??=this.host.captureNewRunChapterDefaults();
       row.admitted=true;await this.host.persist();
