@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "skill": "scean-dialogue-authoring",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "authorship": "SCEAN-native original instructions authored for this repository from implemented contracts and tests",
   "baselineCommit": "32f8630fbb0f3ecfa0a393bd9be8004ac3759082",
   "authoringRecord": {
@@ -130,5 +130,10 @@
   ],
   "validationBoundary": "Static and Scripted Model checks can establish schema/data paths only. Live model semantic behavior, GUI and deployment require separate observed evidence; no paid model call is required or authorized by this skill.",
   "license": "AGPL-3.0-only",
-  "licenseDecision": "2026-10-18 author decision for original SCEAN materials; full text in package LICENSE; original content hashes retained."
+  "licenseDecision": "2026-10-18 author decision for original SCEAN materials; full text in package LICENSE; original content hashes retained.",
+  "currentFileSha256": {
+    "SKILL.md": "0d2b80f3e18918e53d7f0265c9b9332b410f4f93d4acfb7378540379c526aded",
+    "references/prompt-contracts.md": "302cad6a28f19d11ec70e91f76159f31acd18cae623ebd04f8bbff91c03a2d67",
+    "references/editing-workflow.md": "d15897228361df029892d326d7080f0e248120ec96352d09fe75b2a0626a609e"
+  }
 }

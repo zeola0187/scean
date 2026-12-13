@@ -1,5 +1,5 @@
 import {TypertRemoteService} from '@deepseek-ai/dsh-typert-protocol';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,appendFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {hostname} from 'node:os';
 import {resolveDshHome} from '@deepseek-ai/dsh-home-paths';
@@ -10,6 +10,7 @@ import {ModelAdmission} from '../adapters/model-admission.mjs';
 import {UsageLedger} from '../adapters/budget.mjs';
 import {createOpenRouterEmbedding} from '../adapters/model.mjs';
 import {SceanHost} from './host.mjs';
+import {DialogueTagHost,createGoDialogueTransport} from './dialogue-tag-host.mjs';
 import {configureForumMediumOverride} from './forum-medium-override.mjs';
 import {createNativeModelPort} from './native-model.mjs';
 import {sceanRemote} from './protocol.mjs';
@@ -21,6 +22,7 @@ import {AgentModelRouting} from './agent-models.mjs';
 import {StageInspiration} from '../core/inspiration.mjs';
 import {nativeInspirationProviders,inspirationContext} from './inspiration-providers.mjs';
 import {readModelSettings} from '../core/model-routing.mjs';
+import {getIllustrationService} from '../../illustration/index.mjs';
 
 export const inject=['typert','llm','agentDefaultModel'];
 export async function apply(ctx,config={}){
@@ -28,7 +30,7 @@ export async function apply(ctx,config={}){
   await mkdir(dataRoot,{recursive:true});
   const statusFile=join(dataRoot,'runtime-status.json');
   let embed,memoryEmbeddingFailure=null,chapterConfiguration,host;
-  const status=async phase=>writeFile(statusFile,JSON.stringify({schemaVersion:1,plugin:'@local/dsh-scean',version:VERSION,forumMediumOverrideSupport:1,phase,host:hostname(),namespace:'scean',panel:'local-scean',client:'@local/dsh-scean',modelSelectionSource:config.modelSelection?'plugin':'dsh_current_selection',usageMode:'journal_only',localDollarLimit:null,localGenerationLimit:null,memory:{embeddingConfigured:typeof embed==='function',embeddingModel:typeof embed==='function'?'openrouter/nebius/qwen3-embedding-8b':null,retrieval:typeof embed==='function'?'embedding_bm25_rrf':'bm25',configurationFailure:memoryEmbeddingFailure,rerankConfigured:false,providerConnectivity:'not_probed'},backgroundModels:{rollingSummary:config.summaryEnabled===true,chapters:host?.chapterModelsEnabled??config.chapterModelsEnabled===true},chapterContext:{enabled:host?.chapterRetrievalEnabled??config.chapterRetrievalEnabled===true,embeddingConfigured:host?.engine.chapterRecall?.capabilities().embedding===true,configurationFailure:host?.chapterRetrievalEnabled&&!host?.engine.chapterRecall?.capabilities().embedding?'EMBEDDING_CONFIGURATION_MISSING':null,rerank:host?.chapterRetrievalEnabled?'shared_chapter_configuration':'disabled',tokenQuota:null,providerConnectivity:'not_probed',settingsRevision:host?.globalSettingsRevision??null},at:new Date().toISOString()},null,2));
+  const status=async phase=>writeFile(statusFile,JSON.stringify({schemaVersion:1,plugin:'@local/dsh-scean',version:VERSION,forumMediumOverrideSupport:1,dialogueTagging:{mode:'background',provider:'opencode-go',model:'gpt-6-luna'},phase,illustration:{hostConfigured:Boolean(config.illustration),sharedReady:Boolean(getIllustrationService(ctx))},host:hostname(),namespace:'scean',panel:'local-scean',client:'@local/dsh-scean',modelSelectionSource:config.modelSelection?'plugin':'dsh_current_selection',usageMode:'journal_only',localDollarLimit:null,localGenerationLimit:null,memory:{embeddingConfigured:typeof embed==='function',embeddingModel:typeof embed==='function'?'openrouter/nebius/qwen3-embedding-8b':null,retrieval:typeof embed==='function'?'embedding_bm25_rrf':'bm25',configurationFailure:memoryEmbeddingFailure,rerankConfigured:false,providerConnectivity:'not_probed'},backgroundModels:{rollingSummary:config.summaryEnabled===true,chapters:host?.chapterModelsEnabled??config.chapterModelsEnabled===true},chapterContext:{enabled:host?.chapterRetrievalEnabled??config.chapterRetrievalEnabled===true,embeddingConfigured:host?.engine.chapterRecall?.capabilities().embedding===true,configurationFailure:host?.chapterRetrievalEnabled&&!host?.engine.chapterRecall?.capabilities().embedding?'EMBEDDING_CONFIGURATION_MISSING':null,rerank:host?.chapterRetrievalEnabled?'shared_chapter_configuration':'disabled',tokenQuota:null,providerConnectivity:'not_probed',settingsRevision:host?.globalSettingsRevision??null},at:new Date().toISOString()},null,2));
   await status('initializing');
   // budgetPath is intentionally ignored: the historical budget ledger is evidence.
   const usageLedger=new UsageLedger(resolve(config.usagePath??join(dataRoot,'usage-a1.jsonl')));
@@ -55,10 +57,15 @@ export async function apply(ctx,config={}){
     const [global,local]=await Promise.all([readModelSettings(store,'@global'),readModelSettings(store,scope.runId)]);
     return ideaModel.generate({stage:'inspiration',...request,context:{...scope,outputModes:{...global.outputModes,...local.outputModes}}});
   }}),contextForRun:(run,recent)=>({...inspirationContext(run,recent),structuredOutputScope:{runId:run.runId,requestId:'inspiration-'+(run.turns.at(-1)?.commitId??run.turns.length)}}),timeoutMs:145000});
-  const engine=new SceanEngine({store,model,memory,inspiration,allowIndependentStatRequestOnSameModel:config.allowIndependentStatRequestOnSameModel===true,directorWorldbookLookup:({run})=>inspiration.loreEnabled(run.runId),recentWindow:config.recentWindow??6});
+  const dialogueTags=new DialogueTagHost({store,generate:createGoDialogueTransport({credential:async()=> (await ctx.get("credentials")?.resolve("OPENCODE_GO_API_KEY"))?.value}),onResult:async r=>{if(r)await appendFile(join(dataRoot,"dialogue-tags-usage.jsonl"),JSON.stringify({at:new Date().toISOString(),provider:"opencode-go",...r})+"\n","utf8");}});
+  const engine=new SceanEngine({store,model,memory,inspiration,independentDialogueTagging:true,allowIndependentStatRequestOnSameModel:config.allowIndependentStatRequestOnSameModel===true,directorWorldbookLookup:({run})=>inspiration.loreEnabled(run.runId),recentWindow:config.recentWindow??6});
   configureForumMediumOverride(join(dataRoot,'host'));
-  host=await new SceanHost({engine,modelRouting,root:join(dataRoot,'host'),summaryEnabled:config.summaryEnabled===true,chapterModelsEnabled:config.chapterModelsEnabled===true,chapterRetrievalEnabled:config.chapterRetrievalEnabled===true,
-    chapterProviderSettings:chapterConfiguration.settings,chapterRuntimeFactory:chapterConfiguration.runtimeFactory,onChapterConfigurationChanged:()=>status('ready'),chapterConcurrency:config.chapterConcurrency??2,maxConcurrentOperations:config.maxConcurrentOperations??4}).init();
+  const illustrationOptions=config.illustration;
+  // Dedicated opt-in planner; no tools, retries or Writer route changes.
+  const planner=illustrationOptions?.plannerSelection?createNativeModelPort({llm:ctx.llm,agentDefaultModel:ctx.agentDefaultModel,usageLedger,admission,selection:illustrationOptions.plannerSelection,maxTokens:3600,timeoutMs:60000,technicalRetries:0}):null;
+  const illustration=illustrationOptions?{shared:()=>getIllustrationService(ctx),planner:(planner?async ({system,packet,signal})=>(await planner.generate({stage:'illustration_plan',system,input:packet,signal})).text:null),config:illustrationOptions}:null;
+  host=await new SceanHost({engine,modelRouting,dialogueTags,illustration,root:join(dataRoot,'host'),summaryEnabled:config.summaryEnabled===true,chapterModelsEnabled:config.chapterModelsEnabled===true,chapterRetrievalEnabled:config.chapterRetrievalEnabled===true,
+    chapterProviderSettings:chapterConfiguration.settings,chapterRuntimeFactory:chapterConfiguration.runtimeFactory,onChapterConfigurationChanged:()=>status('ready'),chapterConcurrency:config.chapterConcurrency??2,maxConcurrentOperations:config.maxConcurrentOperations??4,performanceEnvironment:config.performanceEnvironment??(config.dataRoot==null?'player_runtime':'unspecified')}).init();
   // Credentials may become ready after this independently useful RP service.
   // Resolve them dynamically and apply an existing shared revision once ready.
   ctx.inject(['credentials'],async()=>{
@@ -100,6 +107,6 @@ export async function apply(ctx,config={}){
   }
   new SceanService();
   ctx.typert.register({package:sceanRemote.package,face:'host',schemas:[],invocations:sceanRemote.descriptors});
-  ctx.effect(()=>async()=>{inspiration.close();await inspiration.idle();await host.close();chapterConfiguration.settings.close();await status('inactive');},'scean host cleanup');
+  ctx.effect(()=>async()=>{inspiration.close();await inspiration.idle();await dialogueTags.close();await host.close();chapterConfiguration.settings.close();await status('inactive');},'scean host cleanup');
   await status('ready');
 }

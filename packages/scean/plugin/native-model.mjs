@@ -4,6 +4,7 @@ import {ModelAdmission} from '../adapters/model-admission.mjs';
 import {usageDetails} from '../adapters/usage-details.mjs';
 import {outputLimits,safeError,safeUsage,safeContext} from '../adapters/model.mjs';
 import {RP_MODEL_STAGES} from '../core/contracts.mjs';
+import {inspectWorldbookSdk,assertWorldbookDelivery} from '../core/worldbook-delivery.mjs';
 import {CHARACTER_RECALL_NAME} from '../core/character-recall.mjs';
 import {resolveWorkOutputMode} from '../core/model-routing.mjs';
 import {stageWorkOutputContract,checkStageWorkOutputStructure} from '../core/work-output-contract.mjs';
@@ -23,8 +24,14 @@ function outputWorkKind(stage,input,context){
 }
 function outputSettings(stage,input,context){
   const workKind=outputWorkKind(stage,input,context);
+  if(stage==='writer'||stage==='writer_repair')return {workKind,contract:null,requestedMode:'prompt_only'};
   const requestedMode=resolveWorkOutputMode(context.routePin??{outputModes:context.outputModes},workKind);
-  if(requestedMode==='prompt_only')return {workKind,contract:null,requestedMode};
+  if(requestedMode==='prompt_only'){
+    // Observe the same final Character contract across modes without asking the
+    // provider for a grammar or changing the application's acceptance policy.
+    const contract=workKind==='character'&&input?.outputContract?.schema?stageWorkOutputContract({stage,input,context}):null;
+    return {workKind,contract,requestedMode};
+  }
   const contract=stageWorkOutputContract({stage,input,context});
   if(!contract)throw error('OUTPUT_SCHEMA_UNSUPPORTED');
   if(requestedMode==='json_object')return {workKind,contract,requestedMode,outputControl:{mode:requestedMode,fallback:'reject'}};
@@ -34,7 +41,7 @@ function outputSettings(stage,input,context){
 }
 function safeOutputReceipt(x,effectiveMode,workKind,contract){
   if(!x||typeof x!=='object'||!['prompt_only','json_object','json_schema'].includes(x.effectiveMode))return null;
-  const result={workKind,requestedMode:typeof x.requestedMode==='string'?x.requestedMode:effectiveMode,effectiveMode:x.effectiveMode,contractId:contract?.id??null,contractVersion:contract?.version??null};
+  const result={workKind,requestedMode:effectiveMode,effectiveMode:x.effectiveMode,contractId:contract?.id??null,contractVersion:contract?.version??null};
   for(const k of ['reason','schemaName','schemaVersion','schemaHash','protocol','endpoint'])if(typeof x[k]==='string'&&x[k].length<=250)result[k]=k==='endpoint'?x[k].replace(/[?#].*$/,'').replace(/\/\/[^/@]+@/,'//'):x[k];
   result.projections=Array.isArray(x.projections)?x.projections.slice(0,128).map(p=>({pointer:String(p.pointer??'').slice(0,200),keyword:String(p.keyword??'').slice(0,50)})):[];
   result.coverage=x.effectiveMode==='json_schema'?result.projections.length?'projection':'full':'none';
@@ -44,7 +51,7 @@ function safeOutputReceipt(x,effectiveMode,workKind,contract){
 // dispatch. A route that cannot describe the requested control is ineligible
 // for replaying persisted work.
 function mapCheckpointRoute(prepared,routing,stage,context,input) {
-  if(!prepared || stage!=='chapter_summary' || !input?.range?.batch)return null;
+  if(!prepared || !input || !(stage==='chapter_summary'||stage==='character'&&['remember','compaction'].includes(context.characterWorkKind)))return null;
   const output=outputSettings(stage,input,context);
   let plan={effectiveMode:'prompt_only'};
   if(output.outputControl){
@@ -138,7 +145,8 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
           const failed=results.find(item=>item.status==='rejected');
           if(failed)throw failed.reason;
         };
-        const lateAdmission=async()=>{if(!finalizing)return;await settleAdmissions();await onTrace({...safeContext(context),requestId,stage,lateAdmission:true,reservationId:reservationId??null,gateId:gateId??null,status:settlement().status});};
+        const observe=data=>{void Promise.resolve().then(()=>onTrace(data)).catch(()=>{});};
+        const lateAdmission=async()=>{if(!finalizing)return;await settleAdmissions();observe({...safeContext(context),requestId,stage,lateAdmission:true,reservationId:reservationId??null,gateId:gateId??null,status:settlement().status});};
         try{
           result=await scope.run(async()=>{
             const requested=dispatchBudget?.effectiveSelection??selected.requested;
@@ -169,7 +177,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
             // prepareCall / provider enforce actual hard limits and report errors.
             route={requested:{...requested},effective:{provider:effective.provider,model:effective.model,maxTokens:sdkLimit,...effective.reasoningEffort===undefined?{}:{reasoningEffort:effective.reasoningEffort}},selectionSource:selected.selectionSource,parameterSource:{maxTokens:outputSource,reasoningEffort:requested.reasoningEffort!==undefined?selected.selectionSource:effective.reasoningEffort!==undefined?'dsh_model_default':'omitted'},outputBudget:{policy:rpStage(stage)?'dsh_rp_inheritance':'scean_background',sdkResolvedMaxTokens:sdkLimit,source:outputSource,phase:prepared?'sdk_prepared':'legacy_description',snapshotBound:!!prepared,adapterDefaultApplied:prepared?.adapterDefaults?.maxTokens===true,contextWindow:describedLimit(prepared?.context?.contextWindow??info?.context?.contextWindow),providerFinalMaxTokens:null,providerFinalSource:'not_exposed_by_sdk'},responseModel:null,responseModelSource:'not_reported',usageSource:'not_reported'};
             scope.signal.throwIfAborted();
-            route.outputControl={workKind:output.workKind,requestedMode:output.requestedMode,effectiveMode:output.outputControl?null:'prompt_only',contractId:output.contract?.id??null,contractVersion:output.contract?.version??null,coverage:'none'};
+            route.outputControl={workKind:output.workKind,requestedMode:output.requestedMode,effectiveMode:output.outputControl?null:'prompt_only',contractId:output.contract?.id??null,contractVersion:output.contract?.version??null,coverage:'none',wireEvidence:false,modeEvidence:output.outputControl?'awaiting_sdk_finish':'request_without_output_control',nativeToolsOffered:toolDefinitions.map(t=>t.name)};
             if(output.outputControl){
               if(prepared?.outputControlVersion!==1||typeof prepared.planOutputControl!=='function')throw error('OUTPUT_CONTROL_UNSUPPORTED');
               // Admit the capability and projection before recording a paid dispatch.
@@ -182,10 +190,14 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
             const inputBytes=layout?standardBytes+Buffer.byteLength(text)-Buffer.byteLength(normalText):standardBytes;
             const request={kind:'generation',caseId:`${context.requestId??'interactive'}:${stage}`,requestId,retry:attempt,meta:{...safeContext(context),provider:effective.provider,model:effective.model,stage,inputBytes,maxTokens:sdkLimit,...(context.routePin?{routePinHash:context.routePin.hash,globalRevision:context.routePin.globalRevision,runRevision:context.routePin.runRevision}:{})}};
             // Durable reservations are awaited before provider dispatch; pending counts survive a crash.
+            const options={...effective,system:String(system??''),messages:[{role:'user',content:[{type:'text',text}]}],signal:scope.signal,purpose:'scean',sessionId:effective.provider==='opencode-go'?stableGoSession:'scean-'+requestId,...toolDefinitions.length?{tools:toolDefinitions}:{},...(output.outputControl?{outputControl:output.outputControl}:{})};
+            const freeze=v=>{if(v&&typeof v==='object'&&v!==scope.signal){Object.values(v).forEach(freeze);Object.freeze(v);}};freeze(options);
+            const delivery=context.worldbookDelivery?inspectWorldbookSdk(context.worldbookDelivery,stage,options):null;
+            if(delivery?.blocked){route.worldbookDelivery=delivery;assertWorldbookDelivery(delivery);}
             const queuedAt=performance.now();
             route.admission={queuedAt:Date.now(),admittedAt:null};
             return admission.run({provider:effective.provider,model:effective.model,stage},scope.signal,async admissionTiming=>{
-              Object.assign(route.admission,admissionTiming);
+              const admitted=performance.now();Object.assign(route.admission,admissionTiming);
               if(routing&&preparedEpoch!==routing.epoch)throw error('MODEL_CATALOG_CHANGED');
               if(beforeDispatch) {
                 try { await beforeDispatch(); }
@@ -201,25 +213,22 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
               // Preserve the workflow allowance if either durable admission fails.
               if(dispatchBudget)await dispatchBudget.take();
               scope.signal.throwIfAborted();
-              const options={...effective,system:String(system??''),messages:[{role:'user',content:[{type:'text',text}]}],signal:scope.signal,purpose:'scean',sessionId:effective.provider==='opencode-go'?stableGoSession:'scean-'+requestId,...toolDefinitions.length?{tools:toolDefinitions}:{},...(output.outputControl?{outputControl:output.outputControl}:{})};
               if(routing&&preparedEpoch!==routing.epoch)throw error('MODEL_CATALOG_CHANGED');
-              // Our direct request owns its Prompt. Middleware cannot mutate its data in place.
-              const freeze=v=>{if(v&&typeof v==='object'&&v!==scope.signal){Object.values(v).forEach(freeze);Object.freeze(v);}};freeze(options);
               if(context.routePin)Object.assign(route,{routePinHash:context.routePin.hash,globalRevision:context.routePin.globalRevision,runRevision:context.routePin.runRevision});
               const blocks=new Map();let finish;
-              const timing=route.timing={...admissionTiming,dispatchAt:Date.now(),firstReasoningAt:null,firstTextAt:null,firstBodyAt:null,firstToolAt:null,usageAt:null,completeAt:null};
-              let writerPrefix='';let numericUsage;
+              const monotonic={queued:queuedAt,admitted,dispatch:performance.now()};
+              const timing=route.timing={...admissionTiming,monotonic,dispatchAt:Date.now(),firstReasoningAt:null,firstTextAt:null,firstBodyAt:null,firstToolAt:null,usageAt:null,completeAt:null};
+              let numericUsage;
+              if(delivery)route.worldbookDelivery=delivery;
               for await(const chunk of (prepared?prepared.stream(options):llm.stream(options))){
                 scope.signal.throwIfAborted();
-                if(chunk.type==='reasoning-delta'&&chunk.text)timing.firstReasoningAt??=Date.now();
+                monotonic.firstEvent??=performance.now();
+                if(chunk.type==='reasoning-delta'&&chunk.text){timing.firstReasoningAt??=Date.now();monotonic.firstReasoning??=performance.now();}
                 if(chunk.type==='text-delta'&&chunk.text){
-                  timing.firstTextAt??=Date.now();
-                  if(stage==='writer'&&!timing.firstBodyAt&&writerPrefix.length<65536){
-                    writerPrefix+=chunk.text;
-                    if(/"finalBody"\s*:\s*"[^"\s]/u.test(writerPrefix))timing.firstBodyAt=Date.now();
-                  }
+                  timing.firstTextAt??=Date.now();monotonic.firstText??=performance.now();
+                  if(stage==='writer'&&chunk.text.trim()){timing.firstBodyAt??=Date.now();monotonic.firstBody??=performance.now();}
                 }
-                if(chunk.type==='tool-call-delta'&&chunk.argumentsDelta)timing.firstToolAt??=Date.now();
+                if(chunk.type==='tool-call-delta'&&chunk.argumentsDelta){timing.firstToolAt??=Date.now();monotonic.firstTool??=performance.now();}
                 if(chunk.type==='text-delta'){const block=blocks.get(chunk.index)??{type:'text',text:''};if(block.type==='text')block.text+=chunk.text??'';blocks.set(chunk.index,block);}
                 else if(chunk.type==='tool-call-delta'){const block=blocks.get(chunk.index)??{type:'tool-call',id:'',name:'',arguments:''};if(chunk.id)block.id=chunk.id;if(chunk.name)block.name=chunk.name;block.arguments+=chunk.argumentsDelta??'';blocks.set(chunk.index,block);}
                 else if(chunk.type==='block-end'&&['text','tool-call'].includes(chunk.block?.type))blocks.set(chunk.index,chunk.block);
@@ -227,7 +236,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
                 else if(chunk.type==='finish'){
                   finish=chunk.reason;
                   const format=safeOutputReceipt(chunk.outputControl??chunk.reason?.outputControl,output.requestedMode,output.workKind,output.contract);
-                  if(format)route.outputControl={...route.outputControl,...format,wireEvidence:true};
+                  if(format)route.outputControl={...route.outputControl,...format,wireEvidence:true,modeEvidence:'sdk_finish_receipt'};
                   finishKind=finishKinds.has(finish?.kind)?finish.kind:'unknown';
                   // Select one public identity field only. Replay blocks may contain hidden metadata.
                   if(numericUsage && chunk.replayState?.response?.kind==='pi-ai')route.tokenDetails=usageDetails(numericUsage,true);
@@ -245,7 +254,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
                 if(Number.isFinite(finish?.failure?.providerRetryAfterMs))failed.providerRetryAfterMs=finish.failure.providerRetryAfterMs;
                 throw failed;
               }
-              timing.completeAt=Date.now();
+              timing.completeAt=Date.now();monotonic.finish=performance.now();
               const publicBlocks=[...blocks.entries()].sort(([a],[b])=>a-b).map(([,v])=>v);
               let toolCalls;try{toolCalls=publicBlocks.filter(b=>b.type==='tool-call').map(b=>({id:String(b.id??'').split('__thought__')[0],name:b.name,arguments:typeof b.arguments==='string'?JSON.parse(b.arguments):b.arguments}));}catch{throw error('INVALID_TOOL_ARGUMENTS');}
               if(finish.kind==='tool-calls'&&!toolCalls.length)throw error('MISSING_TOOL_CALLS');
@@ -253,9 +262,9 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
               if(!toolCalls.length&&!publicBlocks.some(b=>b.type==='text'&&b.text.trim()))throw error('EMPTY_RESPONSE');
               if(toolCalls.length&&(!['director','architect','character'].includes(stage)||toolCalls.some(call=>stage==='character'&&call.name!==CHARACTER_RECALL_NAME||!toolDefinitions.some(def=>def.name===call.name))))throw error('UNEXPECTED_TOOL');
               const finalText=publicBlocks.filter(b=>b.type==='text').map(b=>b.text).join('');
-              if(output.outputControl && (!route.outputControl.wireEvidence||route.outputControl.effectiveMode!==output.requestedMode))throw error('OUTPUT_CONTROL_UNSUPPORTED');
+              if((output.outputControl&&!route.outputControl.wireEvidence)||route.outputControl.effectiveMode!==output.requestedMode)throw error('OUTPUT_CONTROL_UNSUPPORTED');
               if(toolCalls.length)route.outputControl.localStructure={status:'tool_intermediate'};
-              else if(output.outputControl && output.contract){
+              else if(output.contract){
                 try{
                   const parsed=JSON.parse(finalText);
                   const check=checkStageWorkOutputStructure(output.contract,parsed);
@@ -275,8 +284,8 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
           const settleAt=performance.now();
           await settleAdmissions();
           if(route?.timing)route.timing.settleMs=performance.now()-settleAt;
-          await onTrace({...safeContext(context),...receipt});
         }catch{failure=error('MODEL_JOURNAL_SETTLE_FAILED','persistence');}
+        observe({...safeContext(context),...receipt});
         if(signal?.aborted)failure=normalizeFailure(signal.reason,signal);
         if(!failure)return {...result,attempts};
         if(scope.signal.aborted||attempt===retries||failure.category!=='model'||!retryable(failure.code)||dispatchBudget?.remaining===0){failure.attempts=attempts;throw failure;}

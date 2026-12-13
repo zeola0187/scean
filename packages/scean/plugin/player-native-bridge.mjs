@@ -1,13 +1,13 @@
 // Authenticated RPC adapter only. No file access, HTTP proxy, or Studio database access.
-export function createNativeBridge({call,selectPanel,openSession,getSessionId=()=>null,getViewerId=()=>null,notifications,enableNotifications,onOpeningStarted,onDiagnose,onRunRecycled,onStageUi,getStageUi,ensureStudioLease}){
-  const allowed=new Set(['inspirationSettings','inspirationSettingsSave','scriptList','scriptGet','scriptStart','scriptStatus','runRecycleList','runLifecycleStatus','runTrash','runRestore','playerBind','capabilities','list','openingPrepare','openingOffer','openingStart','openingCancel','progress','draftSave','draftGet','turn','rollback','regenerate','operationSubmit','operationStatus','portableExport','exportRun','importRun','cancel','settlementBody','runView','historySearch','historyRead','historyPage','summaryStatus','summaryStart','summaryCancel','chapterStatus','chapterSettlementStatus','chapterSettlementRetry','chapterSettings','chapterSummarize','chapterAuto','chapterCancel','chapterClose','inspect','diagnosticsGrant','diagnosticsRead','diagnosticsRevoke','backstageRead','guideState','guideSeen','banList','writingMode','writingModeSave','proseStyle','proseStyleSave','writingMethod','writingMethodSave','writingMethodLibrarySave','agentModels','agentModelsSave','writingStylesImport','playerIdeas','compassView','compassReveal','compassGenerate','compassAdopt','compassClear','compassBlind','playerWorldbook','playerRecap','playerCollaboration','ownerWorldbook','architectRead','presentation','presentationSource','presentationPreview','presentationApply','presentationRestore','models']);
-  const grants=new Map();let disposed=false,privacyEpoch=0,contextEpoch=0,cardScope=null;
+export function createNativeBridge({call,selectPanel,openSession,getSessionId=()=>null,getViewerId=()=>null,notifications,enableNotifications,onOpeningStarted,onDiagnose,onRunRecycled,onStageUi,getStageUi,ensureStudioLease,onReaderSelection}){
+  const allowed=new Set(['illustrationView','illustrationImage','illustrationSettings','illustrationRequest','illustrationRetry','illustrationRemove','illustrationOverride','inspirationSettings','inspirationSettingsSave','scriptList','scriptGet','scriptStart','scriptStatus','runRecycleList','runLifecycleStatus','runTrash','runRestore','playerBind','capabilities','list','openingPrepare','openingOffer','openingStart','openingCancel','progress','draftSave','draftGet','turn','rollback','regenerate','operationSubmit','operationStatus','portableExport','exportRun','importRun','cancel','readerPerformance','settlementBody','runView','historySearch','historyRead','historyPage','summaryStatus','summaryStart','summaryCancel','chapterStatus','chapterSettlementStatus','chapterSettlementRetry','chapterSettings','chapterSummarize','chapterAuto','chapterCancel','chapterClose','inspect','diagnosticsGrant','diagnosticsRead','diagnosticsRevoke','backstageRead','guideState','guideSeen','banList','writingMode','writingModeSave','proseStyle','proseStyleSave','writingMethod','writingMethodSave','writingMethodLibrarySave','agentModels','agentModelsSave','writingStylesImport','playerIdeas','compassView','compassReveal','compassGenerate','compassAdopt','compassClear','compassBlind','playerWorldbook','playerRecap','playerCollaboration','ownerWorldbook','architectRead','presentation','presentationSource','presentationPreview','presentationApply','presentationRestore','models']);
+  const grants=new Map();let disposed=false,privacyEpoch=0,contextEpoch=0,cardScope=null,lastViewedRun=null;
   const denied=code=>Object.assign(new Error(code),{code});
   const revoke=grant=>call({action:'diagnosticsRevoke',...grant}).catch(()=>{});
   const grantKey=r=>`${r.runId}:${r.viewerId}`;
   const scoped=request=>({...request,sessionId:getSessionId(),cardScope});
   const viewer=()=>{const value=getViewerId(getSessionId());return typeof value==='string'&&/^[\w-]{1,160}$/.test(value)?{viewerId:value}:{};};
-  async function context(){const epoch=contextEpoch,sessionId=getSessionId();if(ensureStudioLease)await Promise.resolve(ensureStudioLease()).catch(()=>{});if(epoch!==contextEpoch||sessionId!==getSessionId())throw denied('NATIVE_CONTEXT_STALE');const value=await call({action:'context',sessionId});if(epoch!==contextEpoch||sessionId!==getSessionId())throw denied('NATIVE_CONTEXT_STALE');cardScope=value.cardScope??null;const status=value.playbackStatus;return {cardScope,...(['available','unselected','source_missing','source_recycled','source_pending','session_archived','unavailable'].includes(status?.status)?{playbackStatus:{status:status.status,...(typeof status.authoringBindingRequired==='boolean'?{authoringBindingRequired:status.authoringBindingRequired}:{})}}:{}),...viewer()};}
+  async function context(){const epoch=contextEpoch,sessionId=getSessionId();if(onReaderSelection&&!sessionId)throw denied('NATIVE_CONTEXT_STALE');if(ensureStudioLease)await Promise.resolve(ensureStudioLease()).catch(()=>{});if(epoch!==contextEpoch||sessionId!==getSessionId())throw denied('NATIVE_CONTEXT_STALE');const value=await call({action:'context',sessionId});if(epoch!==contextEpoch||sessionId!==getSessionId())throw denied('NATIVE_CONTEXT_STALE');cardScope=value.cardScope??null;const status=value.playbackStatus;return {cardScope,...(['available','unselected','source_missing','source_recycled','source_pending','session_archived','unavailable'].includes(status?.status)?{playbackStatus:{status:status.status,...(typeof status.authoringBindingRequired==='boolean'?{authoringBindingRequired:status.authoringBindingRequired}:{})}}:{}),...viewer()};}
   async function request(action,payload={}){
     if(disposed)throw denied('NATIVE_PANEL_CLOSED');
     if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.hasOwn(payload,'action'))throw denied('NATIVE_REQUEST_INVALID');
@@ -59,6 +59,11 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
     if(action==='native.notificationConfigure')return notifications?.configure({enabled:payload.enabled,backgroundEnabled:payload.backgroundEnabled,runId:payload.runId});
     if(action==='catalog')return {cards:[],source:'studio-handoff-only'};
     if(action==='native.context')return context();
+    if(action==='native.readerSelection'){
+      if(Object.keys(payload).length!==1||!Object.hasOwn(payload,'runId')||!getSessionId()||typeof onReaderSelection!=='function'||
+         (payload.runId!==null&&(!cardScope||lastViewedRun!==payload.runId)))throw denied('NATIVE_READER_SELECTION_INVALID');
+      return {retained:onReaderSelection(payload.runId)===true};
+    }
     // Device-local presentation choice between the legacy player and Stage v2.
     // Both read and write the same Host data; this is not an authority switch.
     // 'workshop' opens the legacy management tools on one Run (advanced workshop); it is never a remembered preference.
@@ -94,14 +99,21 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
     }
     if(action==='worldRoutineRead'){
       const keys=['runId','expectedSnapshotHash','expectedLifecycleRevision','view','kind','limit','windowStart','day','eventOffset','threadId','beforeSequence','afterSequence'];
-      if(payload.view!=='player'||!['calendar','forum','thread'].includes(payload.kind)||Object.keys(payload).some(k=>!keys.includes(k)))throw denied('NATIVE_ROUTINE_READ_INVALID');
+      if(payload.view!=='player'||!['calendar','forum','thread','recovery'].includes(payload.kind)||Object.keys(payload).some(k=>!keys.includes(k)))throw denied('NATIVE_ROUTINE_READ_INVALID');
+    }
+    if(action==='worldRoutineRetry'||action==='worldRoutineCancel'){
+      const keys=['runId','jobId','expectedAttempt','expectedLifecycleRevision','viewerId',...(action==='worldRoutineRetry'?['approvalId']:[])];
+      if(!Number.isSafeInteger(payload.expectedAttempt)||payload.expectedAttempt<1||
+        !['runId','jobId',...(action==='worldRoutineRetry'?['approvalId']:[])].every(k=>typeof payload[k]==='string'&&/^[\w-]{1,128}$/.test(payload[k]))||
+        Object.keys(payload).some(k=>!keys.includes(k)))throw denied('NATIVE_ROUTINE_RECOVERY_INVALID');
     }
     if(action==='worldFeed'&&Object.keys(payload).some(k=>k!=='runId'))throw denied('NATIVE_FEED_INVALID');
     if(action==='worldFeedSeen'&&Object.keys(payload).some(k=>!['runId','forumSequence','ids','expectedLifecycleRevision'].includes(k)))throw denied('NATIVE_FEED_INVALID');
     const noteKeys={playerNotes:['runId'],playerNoteAdd:['runId','commitId','excerpt','memo','expectedLifecycleRevision'],playerNoteDelete:['runId','noteId','expectedLifecycleRevision'],playerPins:['runId'],playerPinAdd:['runId','commitId','index','expectedLifecycleRevision'],playerPinRemove:['runId','pinId','expectedLifecycleRevision']}[action];
     if(noteKeys&&Object.keys(payload).some(k=>!noteKeys.includes(k)))throw denied('NATIVE_NOTE_INVALID');
-    if(!allowed.has(action)&&!noteKeys&&!['worldRoutineRead','worldFeed','worldFeedSeen'].includes(action))throw denied('NATIVE_ACTION_DENIED');
+    if(!allowed.has(action)&&!noteKeys&&!['worldRoutineRead','worldRoutineRetry','worldRoutineCancel','worldFeed','worldFeedSeen'].includes(action))throw denied('NATIVE_ACTION_DENIED');
     const request=scoped({...payload,action}),epoch=privacyEpoch,contextToken=contextEpoch;
+      if(onReaderSelection&&!request.sessionId)throw denied('NATIVE_CONTEXT_STALE');
       if(action==='operationSubmit'){await notifications?.watch(request);if(contextToken!==contextEpoch)throw denied('NATIVE_CONTEXT_STALE');}
       let value;try{value=await call(request);if(action==='operationSubmit')void notifications?.refresh();}catch(error){if(contextToken!==contextEpoch)throw denied('NATIVE_CONTEXT_STALE');throw error;}
       if(action==='diagnosticsGrant'&&value?.grantToken){
@@ -116,11 +128,12 @@ export function createNativeBridge({call,selectPanel,openSession,getSessionId=()
       if(disposed)throw denied('NATIVE_PANEL_CLOSED');
       if(['runTrash','runLifecycleStatus'].includes(action)&&value?.status==='trashed'&&value?.runId===payload.runId)onRunRecycled?.(value);
       if(contextToken!==contextEpoch)throw denied('NATIVE_CONTEXT_STALE');
+      if(action==='runView'&&value?.runId===payload.runId)lastViewedRun=value.runId;
       if(action==='openingStart'&&value?.runId&&value?.binding)onOpeningStarted?.({request,value});
       return value;
   }
   async function clearPrivate(){privacyEpoch++;const prior=[...grants.values()];grants.clear();await Promise.allSettled(prior.map(revoke));}
-  function clearContext(){contextEpoch++;cardScope=null;void clearPrivate();}
+  function clearContext(){contextEpoch++;cardScope=null;lastViewedRun=null;void clearPrivate();}
   // Panel navigation is not a user cancellation. Host owns ongoing Run lifetime.
   async function dispose(){if(disposed)return;disposed=true;await clearPrivate();}
   return {request,clearPrivate,clearContext,dispose};

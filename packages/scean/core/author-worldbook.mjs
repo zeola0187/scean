@@ -87,7 +87,14 @@ function conditionResults(run, groups) {
 
 /** All public audience projections and lookup build from the same committed State + staged attempt records.
  * Character-specific memories are delivered separately by their authorized projector. */
+const legacyLiteralBookRepair = {path: "card.data.character_book", contentHash: "27ee8db900bf6e85dcf5299defaec59047e863e95c06fbdbd2e46347d9b3f61a", entryIds: new Set(["0","1","10","11","12","13","14","16","17","18","19","20","21","22","23","24","25","26","27","29","3","30","31","32","33","35","36","37","38","39","4","40","41","42","43","44","45","47","48","49","5","50","55","56","6","7","8","9","200","57","58","59"])};
+function removeRetiredDiaryExample(run,path,id,text){
+  if(run.runId!=="opening-553cd203-ae42-4a98-a6fa-c93354dff088"||run.snapshot.hash!=="3db1b92c6c5a5e616b79b1f1b847088c6445af130312d152a29f044388ee2580"||!["card.data.character_book","worldbook"].includes(path)||String(id)!=="1"||typeof text!=="string"||hash(text)!=="c7070f7682f870165ff3afc996b2ecbd791c0cb4c6d09066c6fd3fad67c260e9")return text;
+  return text.slice(0,672);
+}
 export function selectRunWorldbooks(run, view, options={}) {
+  const literalFlagRepair = run.runId === "opening-553cd203-ae42-4a98-a6fa-c93354dff088" && run.snapshot.hash === "3db1b92c6c5a5e616b79b1f1b847088c6445af130312d152a29f044388ee2580" ? legacyLiteralBookRepair : undefined;
+  options = {...options,literalFlagRepair,entryContentCorrection:(path,id,text)=>removeRetiredDiaryExample(run,path,id,text)};
   if (!view) return selectWorldbooks(run.snapshot,options);
   const records = new Map(view.records.filter(publicRecord).map(r=>[r.id,r]));
   const extraEntries = [];
@@ -129,7 +136,9 @@ export function effectiveReaderBooks(run, view, {owner=false}={}) {
       const row=records.get(id), gate=gates.get(id);
       if(gate && !gate.active || row && row.status!=='active' || !owner && row?.revision>1) continue;
       const edited=row?.revision>1;
-      Object.defineProperty(converted,key,{enumerable:true,writable:true,configurable:true,value:edited?{...entry,name:row.title,content:row.text,keys:row.keys??entry.keys}:entry});
+      const updated=edited?{...entry,name:row.title,content:row.text,keys:row.keys??entry.keys}:entry;
+      const content=removeRetiredDiaryExample(run,sources[i].path,updated.id??updated.uid??key,updated.content);
+      Object.defineProperty(converted,key,{enumerable:true,writable:true,configurable:true,value:content===updated.content?updated:{...updated,content}});
     }
     book.entries=converted;
   }

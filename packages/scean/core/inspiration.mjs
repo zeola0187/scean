@@ -1,5 +1,5 @@
 import {join} from 'node:path';
-import {readFile} from 'node:fs/promises';
+import {readFile,unlink} from 'node:fs/promises';
 import {safeId,hash} from './contracts.mjs';
 
 export const DEFAULT_INTERVAL=10, MAX_INTERVAL=1000;
@@ -49,9 +49,20 @@ export class StageInspiration {
   }
   return changed;
  }
+ preparedFile(id,batchId){return join(this.store.runDir(safeId(id)),'inspiration-prepared',safeId(batchId)+'.json');}
+ async restorePrepared(id,s,run){
+  let changed=false;
+  for(const b of s.batches){
+   if(!['interrupted','running'].includes(b.state)||b.revision!==s.revision||!active(run,b.anchor)||run.turns.length>=b.turn+windowTurns||this.running.has(b.id))continue;
+   let item;try{item=JSON.parse(await readFile(this.preparedFile(id,b.id),'utf8'));}catch(e){if(e.code==='ENOENT')continue;throw Error('INSPIRATION_CHECKPOINT_INVALID');}
+   if(item.schemaVersion!==1||item.id!==hash([id,b.revision,b.anchor])||item.id!==b.id||item.basis!==hash([run.snapshot?.hash??null,b.anchor,b.revision,b.mode,b.turn])||item.digest!==hash([item.id,item.basis,item.result])||item.result.state!=='ready')throw Error('INSPIRATION_CHECKPOINT_INVALID');
+   Object.assign(b,item.result);delete b.failure;changed=true;
+  }
+  return changed;
+ }
  async loreEnabled(id){return (await this.read(id)).loreEnabled===true;}
  async status(id){
-  return this.serial(id,async()=>{const run=await this.store.read(id),s=await this.read(id);if(this.reconcile(s,run))await this.save(id,s);return this.view(s,run);});
+  return this.serial(id,async()=>{const run=await this.store.read(id),s=await this.read(id);const recovered=await this.restorePrepared(id,s,run);if(this.reconcile(s,run)||recovered)await this.save(id,s);return this.view(s,run);});
  }
  view(s,run){return {mode:s.mode,interval:s.interval,revision:s.revision,loreEnabled:s.loreEnabled===true,lookupRevision:s.lookupRevision??0,contextual:s.contextual===true,availableModes:['off',...['model','search'].filter(k=>typeof this.provider?.[k]==='function')],roundsSinceSetting:run.turns.length-s.anchorTurn,batches:s.batches.slice(-30).reverse().map(({id,mode,turn,state,reference,injectedTurn,query,sources,failure})=>({id,mode,turn,state,reference,injectedTurn,query,sources,...(validFailures.has(failure)?{failure}:{})}))};}
  async configure(id,{mode,interval,expectedRevision,loreEnabled,expectedLookupRevision,contextual}){
@@ -73,6 +84,8 @@ export class StageInspiration {
  }
  async capture({run,requestId,input,priorAttempts}){
   const s=await this.read(run.runId);
+  // Capture can be the first read after process restart, before anyone opens Settings.
+  await this.restorePrepared(run.runId,s,run);
   const anchor=head(run),fingerprint=hash(input);
   if(s.mode==='off'||s.contextual!==true)return null;
   const prior=priorAttempts.filter(a=>a.requestId===requestId&&a.inspirationPin?.anchor===anchor&&a.inspirationPin.inputHash===fingerprint).at(-1)?.inspirationPin;
@@ -112,7 +125,7 @@ export class StageInspiration {
    const b={id,anchor:commitId,turn,revision:s.revision,mode:s.mode,state:typeof handler!=='function'?'failed':this.running.size>=this.maxConcurrent?'missed':'running'};
    if(typeof handler!=='function')b.failure='provider_unavailable';
    s.batches.push(b);s.batches=s.batches.slice(-maxBatches);
-   if(b.state==='running'){const controller=new AbortController();this.running.set(id,controller);call={id,controller,handler,b,context:this.contextForRun?.({...run,turns:run.turns.slice(0,turn)},s.batches.filter(row=>row.turn<turn&&typeof row.query==='string').slice(-5).map(row=>row.query))};}
+   if(b.state==='running'){const controller=new AbortController();this.running.set(id,controller);call={id,controller,handler,b,basis:hash([run.snapshot?.hash??null,b.anchor,b.revision,b.mode,b.turn]),context:this.contextForRun?.({...run,turns:run.turns.slice(0,turn)},s.batches.filter(row=>row.turn<turn&&typeof row.query==='string').slice(-5).map(row=>row.query))};}
    try{await this.save(runId,s);}catch(e){this.running.delete(id);call=undefined;throw e;}
   });
   if(!call)return;
@@ -132,6 +145,9 @@ export class StageInspiration {
      phase+((controller.signal.aborted||['MODEL_TIMEOUT','TIMEOUT','INSPIRATION_ABORTED'].includes(code))?'_timeout':code==='MODEL_OUTPUT_TRUNCATED'?'_limit':'_failed');
     return null;
    });
+   const reference=!controller.signal.aborted&&!out?.skipped&&typeof out?.reference==='string'?out.reference.trim().slice(0,900):'';
+   const prepared=reference?{state:'ready',reference,...(typeof out.query==='string'?{query:out.query.slice(0,240)}:{}),...(Array.isArray(out.sources)?{sources:out.sources.filter(x=>typeof x==='string').slice(0,3).map(x=>x.slice(0,200))}:{})}:null;
+   if(prepared){clearTimeout(timer);await this.store.atomic(this.preparedFile(runId,id),{schemaVersion:1,id,basis:call.basis,result:prepared,digest:hash([id,call.basis,prepared])},{signal:controller.signal,maxBytes:16384});}
    await this.serial(runId,async()=>{
     const run=await this.store.read(runId),s=await this.read(runId);this.reconcile(s,run);
     const row=s.batches.find(r=>r.id===id);
@@ -147,6 +163,7 @@ export class StageInspiration {
     }
     await this.save(runId,s);
    });
+   if(prepared)await unlink(this.preparedFile(runId,id)).catch(()=>{});
   }finally{clearTimeout(timer);this.running.delete(id);}
  }
 }

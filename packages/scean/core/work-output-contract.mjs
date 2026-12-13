@@ -9,7 +9,7 @@ import { characterRememberWorkSchema, characterCompactionWorkSchema } from './ch
 // UI affordance only: availability is still resolved on the exact endpoint
 // and actual work packet, not by this list or a model family name.
 export const STRUCTURED_WORK_KINDS=Object.freeze([
-  'director','writer','prose_repair','post_stat','architect','character','character_remember',
+  'director','prose_repair','post_stat','architect','character','character_remember',
   'character_compaction','chapter_analysis','chapter_summary','chapter_rerank','calendar_plan',
   'forum_post','forum_reply','diary','inspiration_plan','ideas','plot_compass'
 ]);
@@ -56,11 +56,7 @@ export function stageWorkOutputContract({stage,input,context={}}={}) {
       return object(input.authorContext)?generation('architect',closed({
         advice:boundedText(9000),changes:{type:'array',maxItems:16,items:authorChangeWorkSchema()}
       })):null;
-    case 'writer':
-      if(!object(schema)||!Array.isArray(schema.required))return null;
-      // Display metadata stays requested in the prompt. Its absence is not a
-      // story failure; decodeWriterDialogue preserves complete canonical prose.
-      return generation('writer',{...schema,required:schema.required.filter(key=>key!=='dialogue')});
+    case 'writer': return null; // Host freezes the text directly.
     case 'post_stat': {
       if(!object(schema))return null;
       // Optimized settlement can ask for public history once *instead of*
@@ -87,6 +83,7 @@ export function stageWorkOutputContract({stage,input,context={}}={}) {
     case 'inspiration':
       return context.outputWorkKind==='inspiration_plan'?inspirationPlan(context.outputWorkChoices):null;
     case 'ideas':
+      if(context.playerCommission===true)return generation('player-commission',closed({draft:boundedText(4000)}));
       return context.outputWorkKind==='plot_compass'?plotCompass(context.outputWorkChoices):generation('player-ideas',closed({
         ideas:fixedArray(IDEA_CATEGORIES.length,closed({category:{enum:[...IDEA_CATEGORIES]},text:boundedText(1000)}))
       }));

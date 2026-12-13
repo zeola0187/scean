@@ -1,5 +1,7 @@
 import {stageFailure} from '../core/turn-resume.mjs';
-import {JobLedger,JOB_PENDING} from './job-ledger.mjs';
+import {canResumeFrozenSettlement} from '../core/post-body-settlement.mjs';
+import {JobLedger,JOB_PENDING,CHAPTER_HANDOFF_KINDS} from './job-ledger.mjs';
+import {settlementStatus} from '../core/chapter-settlement.mjs';
 import {headOf} from '../core/history.mjs';
 import {safeId,hash} from '../core/contracts.mjs';
 import {safeFailure} from '../core/engine.mjs';
@@ -21,6 +23,10 @@ function normalize(request){
   if(['turn','regenerate','settlementResume','stageResume'].includes(kind)){requestId=safeId(request.requestId);input.requestId=requestId;semantic.requestId=requestId;}
   if(kind==='stageResume' && request.viewerId!==undefined)input.viewerId=safeId(request.viewerId);
   if(kind==='stageResume' && (Object.hasOwn(request,'input')||Object.hasOwn(request,'timeConfirmation')))fail('OPERATION_ID_CONFLICT');
+  if(kind==='stageResume' && request.recoveryAction!==undefined){
+    if(!['retry','skip'].includes(request.recoveryAction))fail('INVALID_STAGE_RECOVERY_ACTION');
+    if(request.recoveryAction==='skip'){input.stageRecoveryAction='skip';semantic.recoveryAction='skip';}
+  }
   if(resumeKind(kind)){input.sourceAttemptId=safeId(request.sourceAttemptId);semantic.sourceAttemptId=input.sourceAttemptId;input.baseVersion=baseVersion;input.baseHead=baseHead;}
   if(kind==='turn'){
     if(typeof request.input!=='string'||!request.input.trim()||request.input.length>20000)fail('INPUT');
@@ -66,7 +72,7 @@ export class HostJobs {
         if(['turn','stageResume','settlementResume'].includes(row.kind)){
           const attempts=await this.host.engine.store.readAttempts(row.runId);
           let saved=attempts.findLast(a=>a.operationId===row.operationId && a.requestId===row.requestId);
-          if(!saved && row.kind==='stageResume' && row.sourceAttemptId){
+          if(!saved && resumeKind(row.kind) && row.sourceAttemptId){
             saved=attempts.find(a=>a.attemptId===row.sourceAttemptId && a.requestId===row.requestId);
             row.sourceNotStarted=true;
           }
@@ -74,7 +80,7 @@ export class HostJobs {
             if(!row.sourceNotStarted)row.attemptId=saved.attemptId;
             const body=saved.bodyCheckpoint;
             row.failure={...row.failure,requestId:row.requestId,attemptId:saved.attemptId,...stageFailure(saved),
-              ...(body?{bodyAvailable:true,resumeAttemptId:saved.attemptId,bodyHash:body.bodyHash,canResume:!!saved.preparedPost||!!body.completePost||await this.host.engine.store.settlementDispatches(row.runId,body.lineage)<2}:{})};
+              ...(body?{bodyAvailable:true,resumeAttemptId:saved.attemptId,bodyHash:body.bodyHash,canResume:canResumeFrozenSettlement(saved),approvalRequired:!saved.preparedPost&&!body.completePost,possibleDuplicateCharge:saved.status==='pending'&&body.status==='settlement_running'&&!body.completePost}:{})};
           }
         }
       }
@@ -105,7 +111,15 @@ export class HostJobs {
       return {status:'committed',result:publicTurnResult(run.receipts[row.requestId].result,run),binding:{attemptId:request.attemptId,commitId:request.commitId}};
     }
     const operation=run.operationReceipts?.[row.operationId]??run.narrative?.operations?.[row.operationId];
-    if(!operation)return null;
+    if(!operation){
+      const s=run.chapterSettlement;
+      if(CHAPTER_HANDOFF_KINDS.has(row.kind)&&(s?.active?.retryIds.includes(row.operationId)||s?.last?.retryIds.includes(row.operationId))){
+        // The controller's command has finished submitting the settlement;
+        // the chapter itself has an independent lifecycle and can still fail.
+        return {status:'completed',result:{status:'completed',settlement:copy(settlementStatus(run))}};
+      }
+      return null;
+    }
     if(operation.fingerprint!==row.canonicalFingerprint)fail('OPERATION_ID_CONFLICT');
     if(operation.status==='pending')return null;
     const result=operation.result;if(!result)return null;
@@ -150,10 +164,20 @@ export class HostJobs {
   async admit(request,signal){
     signal?.throwIfAborted();if(this.host.closing)fail('HOST_CLOSING');
     const {row,input}=normalize(request);this.host.requireRun(row.runId);
-    if(resumeKind(row.kind)){const a=await this.host.engine.store.readAttempt(row.runId,input.sourceAttemptId);if(a.requestId!==row.requestId || (row.kind==='stageResume' ? !a.stageCheckpoint||a.provisional : !a.bodyCheckpoint))fail('SETTLEMENT_SOURCE_STALE');row.inputHash=hash(a.input);row.timeConfirmationHash=hash(a.timeConfirmation??null);}
+    let source;
+    if(resumeKind(row.kind)){source=await this.host.engine.store.readAttempt(row.runId,input.sourceAttemptId);if(source.requestId!==row.requestId || (row.kind==='stageResume' ? !source.stageCheckpoint||source.provisional : !source.bodyCheckpoint))fail('SETTLEMENT_SOURCE_STALE');row.inputHash=hash(source.input);row.timeConfirmationHash=hash(source.timeConfirmation??null);}
     const operation=this.ledger.records.find(r=>r.runId===row.runId&&r.operationId===row.operationId),priorRequest=!resumeKind(row.kind)&&row.requestId?this.ledger.records.findLast(r=>r.runId===row.runId&&r.requestId===row.requestId):null;
-    if(row.kind==='stageResume'){
+    if(resumeKind(row.kind)){
+      if(!operation && source.error?.retryNotBeforeMs>this.host.now())fail('PROVIDER_RETRY_WAIT','供應商要求暫緩派送；請稍後再核准。');
       row.sourceAttemptId=input.sourceAttemptId;
+      const owner=this.ledger.records.findLast(r=>r.runId===row.runId && r.requestId===row.requestId &&
+        (r.attemptId===source.attemptId || r.operationId===source.operationId));
+      if(this.ledger.records.some(r=>r.runId===row.runId && r.requestId===row.requestId && r.resumeDeclined===source.attemptId))fail('STAGE_SOURCE_STALE');
+      // A pending engine record is crash-recoverable only when an earlier Host
+      // instance reconciled the exact operation as interrupted, never by RPC flags.
+      if(row.kind==='stageResume' && (source.status==='pending'||source.error?.code==='INTERRUPTED_BEFORE_COMMIT') && owner?.status==='interrupted' &&
+          owner.recovery==='host_interrupted_no_replay')input.stageCrashReconciled=true;
+      if(!operation && input.stageRecoveryAction==='skip' && !stageFailure(source).canSkip)fail('INVALID_STAGE_RECOVERY_ACTION');
       const same=this.ledger.records.findLast(r=>r.runId===row.runId && r.kind===row.kind &&
         !r.sourceNotStarted && r.sourceAttemptId===input.sourceAttemptId && r.requestId===row.requestId &&
         r.baseHead===row.baseHead && r.baseVersion===row.baseVersion);
@@ -193,6 +217,7 @@ export class HostJobs {
     }
     const outcome=this.outcome(row,run);Object.assign(row,{status:outcome?.status??(requestOutcome?'unknown':'accepted'),acceptedAt:new Date(this.host.now()).toISOString()});
     if(outcome?.binding)Object.assign(row,outcome.binding);
+    this.host.performanceReceipts?.add('admission',row,{accepted:performance.now(),lifecycle:request.expectedLifecycleRevision??0,kind:row.kind});
     const owner={row,controller:new AbortController(),promise:null};this.active.set(row.runId,owner);this.ledger.records.push(row);
     try{await this.ledger.persist();}
     catch(error){row.status='interrupted';row.failure=safeFailure({code:'HOST_JOB_LEDGER'},'request');this.active.delete(row.runId);throw Object.assign(error,{code:'HOST_JOB_LEDGER'});}
@@ -214,7 +239,7 @@ export class HostJobs {
       else if(row.kind==='summaryStart')result=await host.summaryStart(request,controller.signal);
       else if(['chapterAuto','chapterSummarize'].includes(row.kind))result=await host.chapterStart(row.kind,request,controller.signal);
       else result=await host[row.kind](request,controller.signal);
-      row.status=result.status??'completed';
+      row.status=CHAPTER_HANDOFF_KINDS.has(row.kind)&&result.required===true&&result.chapter?'completed':result.status??'completed';
     }catch(error){
       const shutdown=controller.signal.aborted&&owner.cancelSource==='host_shutdown';
       row.status=controller.signal.aborted?(shutdown?'interrupted':'cancelled'):'failed';row.failure=shutdown?safeFailure({code:'HOST_SHUTDOWN'},row.kind):error.sceanFailure??safeFailure(error,row.kind);
@@ -222,9 +247,9 @@ export class HostJobs {
     }
     finally{
       const progress=this.host.progressByRun.get(row.runId);if(progress?.operationId===row.operationId&&progress?.requestId===row.requestId&&progress.attemptId)row.attemptId=progress.attemptId;
-      if(row.kind==='stageResume' && !row.attemptId && ['cancelled','interrupted'].includes(row.status)){
+      if(resumeKind(row.kind) && !row.attemptId && ['cancelled','interrupted'].includes(row.status)){
           const source=await this.host.engine.store.readAttempt(row.runId,input.sourceAttemptId).catch(()=>null);
-          if(source){row.sourceNotStarted=true;row.failure={...row.failure,requestId:row.requestId,...stageFailure(source)};}
+          if(source){row.sourceNotStarted=true;const body=source.bodyCheckpoint;row.failure={...row.failure,requestId:row.requestId,...stageFailure(source),...(body?{bodyAvailable:true,resumeAttemptId:source.attemptId,bodyHash:body.bodyHash,canResume:canResumeFrozenSettlement(source),approvalRequired:!source.preparedPost&&!body.completePost}:{})};}
         }
         try{const outcome=this.outcome(row,await this.host.engine.store.read(row.runId));if(outcome){if(row.recovery!=='host_shutdown_no_replay'||['committed','completed','retired'].includes(outcome.status))row.status=outcome.status;if(outcome.binding)Object.assign(row,outcome.binding);if(['committed','completed','retired'].includes(outcome.status))delete row.failure;}}
       catch{row.status='unknown';row.failure=safeFailure({code:'COMMIT_OUTCOME_UNKNOWN'},row.kind);}
@@ -232,6 +257,29 @@ export class HostJobs {
       await this.ledger.persist().catch(()=>{row.recovery='ledger_write_pending_canonical_reconciliation';});
       if(this.active.get(row.runId)===owner)this.active.delete(row.runId);
     }
+  }
+  declineStageResume(request){
+    const admission=this.admissions.catch(()=>{}).then(async()=>{
+      const {runId,operationId,requestId,sourceAttemptId}=request;
+      this.host.requireRun(runId);safeId(operationId);safeId(requestId);safeId(sourceAttemptId);
+      const denied=reason=>({runId,cancelRequested:false,status:'not_called',reason});
+      if(this.active.has(runId))return denied('operation_running');
+      const row=this.ledger.records.findLast(r=>r.runId===runId&&['turn','stageResume','settlementResume','regenerate'].includes(r.kind));
+      if(!row || row.operationId!==operationId || row.requestId!==requestId)return denied('operation_mismatch');
+      if(row.resumeDeclined===sourceAttemptId)return {runId,operationId,requestId,cancelRequested:true,status:'cancelled'};
+      if(!(row.failure?.stageAvailable||row.failure?.bodyAvailable)||row.failure.resumeAttemptId!==sourceAttemptId||
+        !['failed','interrupted','cancelled'].includes(row.status))return denied('checkpoint_mismatch');
+      const run=await this.host.engine.store.read(runId);
+      if((run.recycle?.revision??0)!==(request.expectedLifecycleRevision??0) || run.receipts?.[requestId])return denied('checkpoint_mismatch');
+      row.resumeDeclined=sourceAttemptId;row.status='cancelled';
+      row.failure={code:'CANCELLED',stage:'request',message:'已取消未提交的這一輪。'};
+      try{await this.ledger.persist();}catch(error){
+        // An error after atomic rename has an uncertain outcome. Fail closed
+        // during this process; restart reconciles the durable ledger.
+        row.recovery='ledger_write_pending_canonical_reconciliation';throw error;
+      }
+      return {runId,operationId,requestId,cancelRequested:true,status:'cancelled'};
+    });this.admissions=admission;return admission;
   }
   cancel(request){
     const owner=this.active.get(request.runId);if(!owner)return null;

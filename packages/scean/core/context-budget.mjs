@@ -49,12 +49,12 @@ const topFields = {
   chapter_summary: ['detail', 'range', 'turns', 'previousChapters', 'instructions'],
   summary: ['previousSummary', 'turns', 'sourceRange', 'instructions'],
   architect:['authorContext','conversation','playerIdentity'],
-  director: ['creativeBrief','proseStyle','assembly', 'conversation', 'writingSkill', 'handoffContract','optionalPlotDirection','optionalInspirationReference'],
-  character: ['personalKnowledge','worldRoutine','outputContract', 'correction', 'character', 'question', 'publicWorld', 'ownState', 'memory', 'playerInput', 'currentEvent', 'lastCommittedTurn', 'temporal', 'characterIdentities', 'worldbook', 'characterWorkspace', 'unsettledExperience', 'recallConversation'],
+  director: ['characterPerformance','creativeBrief','proseStyle','assembly', 'conversation', 'writingSkill', 'handoffContract','optionalPlotDirection','optionalInspirationReference'],
+  character: ['characterPerformance','consultationMode','personalKnowledge','worldRoutine','outputContract', 'correction', 'character', 'question', 'publicWorld', 'ownState', 'memory', 'playerInput', 'currentEvent', 'lastCommittedTurn', 'temporal', 'characterIdentities', 'worldbook', 'characterWorkspace', 'unsettledExperience', 'recallConversation'],
   adjudicate: ['temporal','mode', 'action', 'state', 'worldbook', 'playerInput', 'recentDialogue', 'characterIdentities', 'stateBlueprint'],
-  draft: ['context', 'directorBrief', 'writingSkill','revision'],
-  prose: ['temporal','draft', 'playerInput', 'preset', 'characterIdentities', 'proseStyle','optionalInspirationReference'],
-  writer: ['context','directorHandoff','preset','proseStyle','writingSkill','outputContract','optionalInspirationReference','revision'],
+  draft: ['characterPerformance','context', 'directorBrief', 'writingSkill','revision'],
+  prose: ['characterPerformance','temporal','draft', 'playerInput', 'preset', 'characterIdentities', 'proseStyle','optionalInspirationReference'],
+  writer: ['characterPerformance','context','directorHandoff','preset','proseStyle','writingSkill','outputContract','optionalInspirationReference','revision'],
   writer_repair: ['bodyHash','ranges','bannedTerms'],
   prose_repair: ['bodyHash', 'ranges', 'bannedTerms'],
   post_stat: ['applicableWorldRules','priorPublicReferences','evidencePolicy','historicalEvidence','legalTargets','previousSceneSnapshot','playerInput','previousClock','timeDefinition','worldRules','publicEvents','recentDialogue','rollingSummary','chapterContext','playerOverride','correction','temporal','bodyHash','finalBody', 'previousState', 'characters', 'stateBlueprint', 'outputContract'],
@@ -63,7 +63,7 @@ for(const stage of ['director','character','adjudicate','draft','prose','prose_r
 const assemblyFields = new Set(['timeSources','worldRoutine','temporal','playerInput', 'writingGuidance','sceneSnapshot', 'sources', 'chapterSummary', 'rollingSummary', 'chapterContext', 'recentDialogue', 'worldState', 'memory', 'characters', 'characterIdentities', 'stateBlueprint', 'derivedFacts']);
 const sourceFields = new Set(['snapshot', 'card', 'worldbook', 'preset', 'selectedOpening']);
 const characterWorkspaceInputs = new Set(['characterWorkspace','unsettledExperience','recallConversation']);
-const privateWorkspaceContainers = new Set(['characterWorkspaces','characterCognitionSeeds']);
+const privateWorkspaceContainers = new Set(['characterWorkspaces','characterCognitionSeeds','isolatedBlocks']);
 // New cognition consultations already receive bounded whole records and paged
 // recall. This second protection guards the combined role packet and catches
 // exceptionally large unpaginated inputs without silently dropping authority.
@@ -102,7 +102,11 @@ export function budgetStage(stage, prompt, options = {}) {
         : path.length === 2 && ['assembly', 'context'].includes(path[1]) ? assemblyFields.has(key)
         : path.at(-1) === 'sources' ? sourceFields.has(key)
         : true;
-      if (privateWorkspaceContainers.has(key) || characterWorkspaceInputs.has(key) && (stage!=='character'||path.length!==1)) boundary(next, child, 'character_workspace_boundary');
+      // The engine builds this single, audience-filtered packet. Other raw
+      // copies of isolated blocks (including inside card data) stay outside.
+      const authorizedIsolatedPath=key==='isolatedBlocks'&&['director','writer','character','draft','prose'].includes(stage)&&
+        path.length===4&&path[0]==='input'&&path[1]==='characterPerformance'&&path[2]==='characters'&&Number.isInteger(path[3]);
+      if (privateWorkspaceContainers.has(key) && !authorizedIsolatedPath || characterWorkspaceInputs.has(key) && (stage!=='character'||path.length!==1)) boundary(next, child, 'character_workspace_boundary');
       else if (!allowed) boundary(next, child, 'stage_boundary');
       else if (inCard && ['character_book', 'worldbook', 'worldbooks'].includes(key)) boundary(next, child, 'embedded_book_requires_selection');
       else out[key] = sanitize(child, next);
@@ -123,6 +127,7 @@ export function budgetStage(stage, prompt, options = {}) {
   function visit(value, path) {
     const key = path.at(-1);
     if(key==='creativeBrief'||key==='authorContext'||stage==='architect'&&key==='conversation')return record(value,path,{visibility:'restricted'});
+    if(key==='characterPerformance')return record(value,path,{visibility:owner?'character:'+owner:'restricted'});
     if(key==='personalKnowledge')return record(value,path,{visibility:'character:'+owner});
     if(characterWorkspaceInputs.has(key))return record(value,path,{visibility:'character:'+owner});
     if(key==='applicableWorldRules')return record(value,path,{visibility:'public'});
@@ -185,6 +190,19 @@ export function budgetStage(stage, prompt, options = {}) {
     if(includedEstimate+toolReserve>CHARACTER_CONTEXT_PACKET_ESTIMATE)overflow.push('packet');
     diagnostics.characterCapacity={policy:'bounded_owner_workspace_v1',sectionEstimates,limits,packetLimit:CHARACTER_CONTEXT_PACKET_ESTIMATE,overflow};
     if(overflow.length)throw Object.assign(new SceanError('CHARACTER_CONTEXT_BUDGET'),{diagnostics:{...diagnostics,status:'blocked',failureCode:'CHARACTER_CONTEXT_BUDGET',deliveryStatus:'blocked_capacity'}});
+  }
+  if(sanitized.input.characterPerformance){
+    const packet=sanitized.input.characterPerformance;
+    const availableInput=contextWindow?contextWindow-(outputReserve??0):null;
+    diagnostics.characterPerformance={policy:'full_authorized_performance_or_refuse',actorCount:packet.characters.length,
+      tokensEstimate:estimateContextTokens(packet),packetBytes:Buffer.byteLength(JSON.stringify(packet)),availableInput,capacityKnown:availableInput!==null};
+    if(availableInput!==null&&includedEstimate+toolReserve+overheadReserve>availableInput){
+      // No partial actor biographies. Capacity is a route-specific admission
+      // decision and a reproducible estimate, never billed usage.
+      for(const row of candidates)if(row.path==='/input/characterPerformance'){row.included=false;row.reason='request_rejected_core_overflow';}
+      throw Object.assign(new SceanError('CHARACTER_PERFORMANCE_CAPACITY'),{diagnostics:{...diagnostics,status:'blocked',
+       failureCode:'CHARACTER_PERFORMANCE_CAPACITY',deliveryStatus:'blocked_capacity'}});
+    }
   }
   // Keep a data/transport safety bound, independent of tokens or model capacity.
   const packetBytes=Buffer.byteLength(JSON.stringify(sanitized));

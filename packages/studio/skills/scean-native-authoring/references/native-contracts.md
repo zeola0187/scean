@@ -4,7 +4,7 @@
 
 Snapshot schemaVersion=1 包含 cardId/revision/card/worldbook/preset/characters，validateSnapshot 計算並核對 hash。validateRoster 要求穩定唯一 id、非空 name、專屬 description；player 保留。可選 identity 必須源自 user-explicit/card-explicit。Host 接收已保存 Studio 版本後 normalizeStudioHandoffSnapshot 驗證 hash，將保存於 data.extensions.scean 的 stateBlueprint/initialState 及 first_mes 提升為新 Run 契約，不改舊 Run。
 
-預設流程為 Director 工具迴圈 → Host 候選時間／事件結算 → Single Writer → 驗證 → Post-Stat → 原子 commit。Character 與前 Stat 按需諮詢；舊明確模式仍有內部相容路徑。Director 至多 5 round／6 tool calls，歷史搜尋有獨立界限。consult_character、adjudicate_action 是按需工具；前 Stat 僅裁定建議，沒有配置數值骰子執行器，需骰則應回 UNRESOLVED。Prose 無工具，局部禁詞修復有限重試。Provider outputContract 是 prompt_contract_only，不是 provider-enforced schema。
+預設流程為 Director 工具迴圈 → Host 候選時間／事件結算 → Single Writer → 驗證 → Post-Stat → 原子 commit。已設角色席且有實質互動時原則先諮詢，例行或背景角色可例外；前 Stat 按需求。明確選用的分段模式仍保留 Draft／Prose 與有界修復。Director 至多 5 round／6 tool calls，歷史搜尋有獨立界限。consult_character、adjudicate_action 是按需工具；前 Stat 僅裁定建議，沒有配置數值骰子執行器，需骰則應回 UNRESOLVED。Prose 無工具，局部禁詞修復有限重試。Provider outputContract 是 prompt_contract_only，不是 provider-enforced schema。
 
 ## CR 與 Memory
 

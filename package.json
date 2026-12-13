@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-scean-suite",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "type": "module",
   "description": "SCEAN: native Card Studio, dynamic fronts, durable stories and 3+8 chapter memory",
@@ -18,7 +18,8 @@
     "release-source.json",
     "licenses",
     "docs/RELEASE-2.0.0.zh-TW.md",
-    "docs/PORTABLE-SCRIPTS.zh-TW.md"
+    "docs/PORTABLE-SCRIPTS.zh-TW.md",
+    "docs/RELEASE-2.0.3.zh-TW.md"
   ],
   "engines": {
     "node": ">=24.21.0 <25 || >=26.13.1",
@@ -45,8 +46,7 @@
     "test:authoring": "node --require ./scripts/w19-offline-network.cjs --test authoring/tests/*.test.mjs",
     "build:suite": "python scripts/build-candidate.py",
     "export:clean": "python tools/export-clean.py",
-    "test:release": "python tests/release-support.test.py -v",
-    "pack:portable": "python scripts/pack-portable.py"
+    "test:release": "python tests/release-support.test.py -v"
   },
   "license": "AGPL-3.0-only",
   "repository": {
@@ -58,7 +58,7 @@
     "url": "https://github.com/zeola0187/scean/issues"
   },
   "sceanRelease": {
-    "candidateRuntimeVersion": "2.0.2",
-    "basis": "SCEAN 2.0 with portable scripts"
+    "version": "2.0.3",
+    "basis": "2.0.3-rc.remediation.1"
   }
 }

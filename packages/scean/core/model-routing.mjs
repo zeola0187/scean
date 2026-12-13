@@ -11,7 +11,7 @@ export const MODEL_STAGES=Object.freeze([...Object.keys(MODEL_STAGE_ROLES),'chap
 export const MODEL_OUTPUT_WORK_KINDS=Object.freeze(['director','writer','draft','prose','prose_repair','post_stat','architect','adjudicate','character','character_remember','character_compaction','chapter_analysis','chapter_summary','chapter_rerank','summary','calendar_plan','forum_post','forum_reply','diary','inspiration_plan','inspiration','ideas','plot_compass']);
 export const MODEL_OUTPUT_MODES=Object.freeze(['prompt_only','json_object','json_schema']);
 export const SCOPED_WORK_DEFAULTS=Object.freeze({chapter_analysis:'chapter_analysis',chapter_summary:'chapter_summary',character_remember:'character',character_compaction:'character',calendar_plan:'calendar_plan',forum_post:'forum_post',forum_reply:'forum_reply'});
-export function resolveWorkOutputMode(routePin,workKind){return routePin?.outputModes?.[workKind]??'prompt_only';}
+export function resolveWorkOutputMode(routePin,workKind){return workKind==='writer'?'prompt_only':routePin?.outputModes?.[workKind]??'prompt_only';}
 export function validateOutputModes(v,code='INVALID_MODEL_OUTPUT_MODE'){
   fields(v,MODEL_OUTPUT_WORK_KINDS,code);
   const result={};

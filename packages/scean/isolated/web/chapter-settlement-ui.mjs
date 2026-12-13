@@ -42,7 +42,7 @@ export function chapterSettlementPresentation(status,cast=[]){
     :phase==='auto_retry'
       ?(cause?cause+'，':'')+'系統會自動再試一次。正文已保存，不需要你操作。'
       :(cause?cause+'。':'')+'正文已保存。請按「重試未完成項目」再試；已完成的部分不會重做。';
-  return {heading,progress:label(status.status),summary:label(summaryLabel),rows,reason,retryable:status.retryable===true,phase,message,
+  return {heading,...(status.expectedCheckpointId?{expectedCheckpointId:status.expectedCheckpointId}:{}),progress:label(status.status),summary:label(summaryLabel),rows,reason,retryable:status.retryable===true,phase,message,
     readerAction:phase==='needs_reader'&&status.retryable===true};
 }
 export function mountChapterSettlement(element,{onRetry}={}){
@@ -61,7 +61,7 @@ export function mountChapterSettlement(element,{onRetry}={}){
     button.addEventListener('click',async()=>{
       if(busy||!current?.retryable||!onRetry)return;
       const selected=serial;busy=true;retryError=null;render();
-      try{await onRetry();}catch(e){if(selected===serial)retryError=e?.code==='CHAPTER_SETTLEMENT_BUSY'?'另一個結算操作正在處理。':'目前無法重試；請檢查章節工作狀態後再試。';}
+      try{await onRetry(display.expectedCheckpointId);}catch(e){if(selected===serial)retryError=e?.code==='CHAPTER_SETTLEMENT_BUSY'?'另一個結算操作正在處理。':'目前無法重試；請檢查章節工作狀態後再試。';}
       finally{busy=false;render();}
     });
     const details=node('details','');details.append(node('summary','整理進度'),list,...(display.reason?[node('p','診斷代碼：'+display.reason)]:[]));

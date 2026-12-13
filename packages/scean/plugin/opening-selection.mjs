@@ -27,11 +27,11 @@ export function selectSavedOpening(snapshot,index){
 // consume it. Retries use one deterministic Run ID, including publication errors.
 export class OpeningSelections {
   constructor(host,{ttlMs=600000}={}){this.host=host;this.ttlMs=ttlMs;this.rows=new Map();}
-  async prepare({snapshot,authoringSessionId,generation,initialState,requestId,script,signal}){
+  async prepare({snapshot,authoringSessionId,generation,initialState,requestId,script,illustrationPin,signal}){
     const fixed=validateSnapshot(snapshot),options=savedOpenings(fixed);
     if(requestId!==undefined&&(typeof requestId!=='string'||!/^[A-Za-z0-9-]{16,100}$/.test(requestId)))fail('HANDOFF_REQUEST_ID','Use a stable handoff request identity.');
     const identitySnapshot=clone(fixed);if(script){delete identitySnapshot.hash;delete identitySnapshot.source.authoring.generation;}
-    const fingerprint=hash({snapshot:identitySnapshot,initialState:initialState??null,authoringSessionId});
+    const fingerprint=hash({snapshot:identitySnapshot,initialState:initialState??null,authoringSessionId,...(illustrationPin?{illustrationPin}:{})});
     const receipts=this.host.metadata.studioHandoffReceipts??={},receipt=requestId&&receipts[authoringSessionId+':'+requestId];
     if(receipt){
       if(receipt.fingerprint!==fingerprint)fail('HANDOFF_CONFLICT','This handoff identity belongs to another saved payload.');
@@ -57,7 +57,7 @@ export class OpeningSelections {
     if(!scope)fail('OPENING_CARD_SCOPE','選開場需要可確認的 Studio 已保存卡片。');
     if(this.rows.size>=64)fail('OPENING_CAPACITY','待選開場過多，請稍後重新交接。');
     const offerId=randomUUID();
-    this.rows.set(offerId,{offerId,scope,snapshot:fixed,options,authoringSessionId,generation,initialState:clone(initialState),...(script?{script:clone(script)}:{}),...(requestId?{requestId,fingerprint}:{}),expiresAt:this.host.now()+this.ttlMs,runId:'opening-'+offerId});
+    this.rows.set(offerId,{offerId,scope,snapshot:fixed,options,authoringSessionId,generation,initialState:clone(initialState),...(script?{script:clone(script)}:{}),...(illustrationPin?{illustrationPin:clone(illustrationPin)}:{}),...(requestId?{requestId,fingerprint}:{}),expiresAt:this.host.now()+this.ttlMs,runId:'opening-'+offerId});
     await this.host.persist();return {openingRequired:true,openingOfferId:offerId};
   }
   current(row,scope){
@@ -100,6 +100,7 @@ export class OpeningSelections {
       row.admitted=true;await this.host.persist();
       // After this admission point, publication drains to a receipt; closing the
       // page or cancelling its request cannot erase an already accepted Run.
+      if(row.illustrationPin){const svc=this.host.illustration?.service();if(!svc)fail('ILLUSTRATION_NOT_CONFIGURED');svc.pinRun(row.runId,row.illustrationPin);}
       if(existing){if(existing.snapshot.hash!==snapshot.hash||existing.playerIdentity?.name!==name)fail('OPENING_RUN_CONFLICT','開局保存結果不符，請重新整理故事列表。');await this.host.refreshRuns();}
       else await this.host.createRun({snapshot,initialState:row.initialState,runId:row.runId,openingId:snapshot.opening.id,playerName:name},row.chapterDefaults);
       row.result={runId:row.runId,binding:this.host.issueBinding(row.runId,row.authoringSessionId,row.generation)};

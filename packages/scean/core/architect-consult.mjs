@@ -68,6 +68,14 @@ function readMaterial(run, view, args, readWorldbook) {
   }
 }
 
+// Schema only; ownership, locks, evidence and changes are validated separately.
+export function decodeArchitectProposal(raw){
+  const value=parseObject(raw);
+  if(Object.keys(value).some(k=>!['advice','changes'].includes(k))||!Array.isArray(value.changes)||value.changes.length>16)fail('ARCHITECT_OUTPUT_INVALID');
+  text(value.advice,9000);
+  return value;
+}
+
 export async function askArchitect({run, pending, knowledgeUses=[], question, assembly, call, readWorldbook, runRead, check, maxReadCalls=6}) {
   text(question,10000);
   const view=authorView(run,pending), conversation=[];
@@ -83,9 +91,7 @@ export async function askArchitect({run, pending, knowledgeUses=[], question, as
     const output=await call({authorContext:context,conversation:clone(conversation)},[AUTHOR_READ],step);
     check();
     if(!output.toolCalls?.length){
-      const value=parseObject(output.text);
-      if(Object.keys(value).some(k=>!['advice','changes'].includes(k))||!Array.isArray(value.changes)||value.changes.length>16)fail('ARCHITECT_OUTPUT_INVALID');
-      text(value.advice,9000);
+      const value=decodeArchitectProposal(output.text);
       const staged=value.changes.length?stageAuthorChanges(run,pending,value.changes,knowledgeUses):pending;
       return {advice:value.advice,changes:clone(value.changes),added:staged.slice(pending.length)};
     }

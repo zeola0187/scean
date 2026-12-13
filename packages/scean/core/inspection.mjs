@@ -85,6 +85,7 @@ export function publicSnapshot(snapshot){
     worldbook:restricted(snapshot.worldbook),preset:restricted(snapshot.preset),
     characters:(snapshot.characters??[]).map(publicCharacter),source:restricted(snapshot.source)};
 }
+const hasPrivateEditorialContext=run=>!!run?.snapshot?.authorBaseline||run?.snapshot?.characterCognitionSeeds?.performanceVersion===1;
 function publicTool(tool,hasAuthor=false){
   const base=pick(tool,['id','name','kind','status','startedAt','finishedAt']);
   // Even an ordinary lookup question can quote the private author workspace.
@@ -108,7 +109,7 @@ export function publicTurnResult(result,run){
   if(run&&result.storyClock){projected.storyClock=readStoryClock(run,result.storyClock);projected.storyClockLabel=storyClockLabel(run,result.storyClock);}
   if(result.memories)projected.memories=result.memories.map(m=>publicMemory(m,result.runId??m.source?.runId));
   if(result.playerHistory)projected.playerHistory={status:'restricted',count:result.playerHistory.length};
-  if(result.trace)projected.trace={...(result.trace.writingMode?{writingMode:publicWritingMode(result.trace.writingMode)}:{}),...(result.trace.proseStyle?{proseStyle:pick(result.trace.proseStyle,['schemaVersion','revision','source'])}:{}),...pick(result.trace,['attemptId','operationId']),stages:(result.trace.stages??[]).map(publicStage),tools:(result.trace.tools??[]).map(t=>publicTool(t,!!run?.snapshot?.authorBaseline))};
+  if(result.trace)projected.trace={...(result.trace.writingMode?{writingMode:publicWritingMode(result.trace.writingMode)}:{}),...(result.trace.proseStyle?{proseStyle:pick(result.trace.proseStyle,['schemaVersion','revision','source'])}:{}),...pick(result.trace,['attemptId','operationId']),stages:(result.trace.stages??[]).map(publicStage),tools:(result.trace.tools??[]).map(t=>publicTool(t,hasPrivateEditorialContext(run)))};
   return projected;
 }
 function publicAttempt(attempt,runId,hasAuthor){
@@ -144,7 +145,7 @@ export function publicInspection(run){
       playerHistory:{status:'restricted',count:turn.playerHistoryIds?.length??0},
       stateBefore:stateView(projectStoryState(run,{state:turn.stateBefore,clock:turn.clockBefore,activity:run.storyClock?resolveActivityCheckpoint(run,turn.worldActivityBefore):turn.worldActivityBefore})),stateAfter:stateView(projectStoryState(run,{state:turn.stateAfter,clock:turn.clockAfter,activity:run.storyClock?resolveActivityCheckpoint(run,turn.worldActivityAfter):turn.worldActivityAfter}))})),
     receipts:Object.fromEntries(Object.entries(run.receipts??{}).map(([key,r])=>[key,r.status==='retired'?pick(r,['status','commitId','attemptId','retiredBy','retiredAtVersion']):{...pick(r,['inputHash','commitId','attemptId']),result:publicTurnResult(r.result,run)}])),
-    attempts:(run.attempts??[]).map(a=>a.status==='retired'?pick(a,['attemptId','requestId','commitId','status','requestOutcome']):publicAttempt(a,run.runId,!!run.snapshot?.authorBaseline)),
+    attempts:(run.attempts??[]).map(a=>a.status==='retired'?pick(a,['attemptId','requestId','commitId','status','requestOutcome']):publicAttempt(a,run.runId,hasPrivateEditorialContext(run))),
     diagnostics:{scope:'public',privateContext:'restricted',authorizationRequired:true}};
 }
 

@@ -287,17 +287,23 @@ cardstudioRemote.descriptors.push({
   ...cardstudioRemote.descriptors[0],id:'@local/dsh-card-studio-scean-test#cardstudioScean/sceanControl',method:'sceanControl',
   parameters:[cardstudioRemote.descriptors[0].parameters[0],{
     name:'request',wire:'request',source:'json',codec:{mode:'strict',typeSymbol:'@local/dsh-card-studio-scean-test#HumanSceanControl',create:()=>({parse(value){
+      if(value?.mode?.startsWith('art_')){
+        const modes=['list','subject','preview','status','import','bundle_import','bundle_export','archive','assign','unlink','style','grant','vision_grant'];
+        if(!modes.includes(value.mode.slice(4))||!value.claim||!value.args||typeof value.args!=='object'||Array.isArray(value.args)||Object.keys(value).some(k=>!['mode','claim','args'].includes(k)))throw new TypeError('Expected a current human artwork operation.');
+        return value;
+      }
       if(value?.mode?.startsWith('diagnosis_')){
         const fields={diagnosis_list:['offset'],diagnosis_grant:['runId','ranges','fromTurn','toTurn','ttlMs','acknowledgement'],diagnosis_status:[],diagnosis_consent:['expected_revision'],diagnosis_revoke:[]}[value.mode];
         if(!fields||!value.claim||Object.keys(value).some(k=>!['mode','claim',...fields].includes(k)))throw new TypeError('Expected a human diagnosis selection, bounded consent or revocation.');
         if(value.mode==='diagnosis_grant'&&typeof value.runId!=='string'||value.mode==='diagnosis_consent'&&!Number.isSafeInteger(value.expected_revision))throw new TypeError('Exact Run or saved repair revision is required.');
         return value;
       }
-      const fields={portableExport:['format','document_id','script_id','script_hash','cover_base64','acknowledgement'],portableImport:['bytes_base64','name','destination','request_id','asset_id'],portableLibrary:[],architectRead:['document_id','expected_revision'],architectSave:['document_id','expected_revision','changes'],start:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision','request_id'],prepare:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision'],publish:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision','request_id'],inspectPreparation:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision'],prepareStatus:['request_id'],worksIndex:[],readiness:['document_id'],startScript:['script_id','script_hash','expected_revision','request_id'],inspect:['runId','binding'],attach:['runId','binding'],presetRead:['document_id'],presetSave:['document_id','expected_revision','expected_preset_revision','preset','operation_id'],presetStatus:['document_id','operation_id']};
+      const fields={portableExport:['format','document_id','script_id','script_hash','cover_base64','acknowledgement'],portableImport:['bytes_base64','name','destination','request_id','asset_id'],portableLibrary:[],architectRead:['document_id','expected_revision'],architectSave:['document_id','expected_revision','changes'],start:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision','request_id','illustration_manifest_hash'],prepare:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision'],publish:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision','request_id','worldbook_acknowledgement','illustration_manifest_hash'],inspectPreparation:['document_id','expected_revision','expected_preset_revision','worldbook_document_id','worldbook_revision','preset','characters','characters_revision'],prepareStatus:['request_id'],worksIndex:[],readiness:['document_id'],startScript:['script_id','script_hash','expected_revision','request_id'],inspect:['runId','binding'],attach:['runId','binding'],presetRead:['document_id'],presetSave:['document_id','expected_revision','expected_preset_revision','preset','operation_id'],presetStatus:['document_id','operation_id']};
       const allowed=fields[value?.mode];
       if(!value||typeof value!=='object'||Array.isArray(value)||!allowed||Object.keys(value).some(k=>!['mode','claim',...allowed].includes(k))||!value.claim)throw new TypeError('Expected a current human SCEAN control request.');
       if(['start','prepare','publish','inspectPreparation','architectRead','architectSave'].includes(value.mode)&&(typeof value.document_id!=='string'||!Number.isSafeInteger(value.expected_revision)))throw new TypeError('Select a saved revision.');
       if(['publish','prepareStatus','startScript'].includes(value.mode)&&(typeof value.request_id!=='string'||!/^[A-Za-z0-9-]{16,100}$/.test(value.request_id)))throw new TypeError('Use a stable publication or operation request identity.');
+      if(value.worldbook_acknowledgement!==undefined&&(typeof value.worldbook_acknowledgement!=='string'||!/^[a-f0-9]{64}$/.test(value.worldbook_acknowledgement)))throw new TypeError('Use a current worldbook compatibility acknowledgement.');
       if(value.mode==='startScript'&&(typeof value.script_id!=='string'||!/^[a-f0-9]{64}$/.test(value.script_hash??'')||!Number.isSafeInteger(value.expected_revision)))throw new TypeError('Use an exact saved script receipt.');
       if(['inspect','attach'].includes(value.mode)&&(typeof value.runId!=='string'||!value.binding))throw new TypeError('Explicit inspection binding is required.');
       if(value.mode==='portableExport'&&(!['png','json'].includes(value.format)||typeof value.script_id!=='string'||value.acknowledgement!=='export-private-script-asset'))throw new TypeError('Explicitly confirm a saved-script export.');
@@ -948,7 +954,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
       let shelfNavigationTicket=0;
       function workPreparationKey(view){return JSON.stringify([view.doc?.id,view.doc?.revision,view.doc?.sha256,view.presetRecord?.revision,view.sceanPreset??workPresetDefault,view.sceanCharacters,view.sceanCharactersRevision,view.sceanWorldbook??'',Number(view.sceanWorldbookRevision??0)]);}
       function savedWorkContents(doc){
-        const data=doc?.card?.data??{},characters=Array.isArray(data.extensions?.scean?.characters)?data.extensions.scean.characters:[],book=data.character_book?.entries??[];
+        const data=doc?.card?.data??{},roster=doc?.portableBaseline?.characters??data.extensions?.scean?.characters,characters=Array.isArray(roster)?roster:[],book=data.character_book?.entries??[];
         const settings=Array.isArray(book)?book:Object.values(book);
         const openings=[data.first_mes,...(Array.isArray(data.alternate_greetings)?data.alternate_greetings:[])].flatMap((text,index)=>typeof text==='string'&&text.trim()?[{index,title:index?'替代開場 '+index:'主開場',text}]:[]);
         return {characters,settings,openings};
@@ -992,7 +998,8 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
         return {...result,html:'<!doctype html>'+template.innerHTML,diagnostics};
       }
       const editorDirty=v=>v.route==='authoring'?!!v.authoring&&['source','fixture','contract','dynamic'].some(key=>v.authoring[key]!==v.authoring[key+'Base']):v.route==='create'?!!v.createName:v.route==='field'?v.text!==(v.doc?.card.data[v.field]??''):v.route==='entry'&&v.entry?['name','comment','keys','secondary','enabled','selective','content','extra'].some(key=>v.entry[key]!==entryDraft({entry:v.entry.base})[key]):v.route==='config'?v.config!==v.configBase:false;
-      const isDirty=v=>editorDirty(v)||presetDraftDirty(v)||!!v.architectDraft&&json(v.architectDraft)!==json(v.architectBase);
+      const cognitionDirty=v=>!!v.cognitionDraft&&json(v.cognitionDraft)!==json(v.cognitionBase);
+      const isDirty=v=>editorDirty(v)||presetDraftDirty(v)||cognitionDirty(v)||!!v.architectDraft&&json(v.architectDraft)!==json(v.architectBase);
       /* ROSTER_REVISION_START */
       function savedRosterText(doc){const rows=doc?.portableBaseline?.characters??doc?.card?.data?.extensions?.scean?.characters;return rows?json(rows):'';}
       function rosterDraftDirty(view){return (view.sceanCharacters??savedRosterText(view.doc))!==(view.sceanCharactersBase??savedRosterText(view.doc));}
@@ -1056,7 +1063,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
         const runDiagnosis=(fn,label)=>run(fn,label,true);
         /* EDITOR_OPERATION_END */
         const confirm=(message,fn)=>setDialog({message,fn});
-        const discardDraft=()=>setV(previous=>({architectDraft:previous.architectBase,text:previous.doc?.card.data[previous.field]??'',entry:null,config:previous.configBase,createName:'',sceanPreset:previous.sceanPresetBase,presetConflict:null,authoring:previous.authoring?{...previous.authoring,...Object.fromEntries(['source','fixture','contract','dynamic'].map(key=>[key,previous.authoring[key+'Base']]))}:undefined}));
+        const discardDraft=()=>setV(previous=>({architectDraft:previous.architectBase,cognitionDraft:previous.cognitionBase,text:previous.doc?.card.data[previous.field]??'',entry:null,config:previous.configBase,createName:'',sceanPreset:previous.sceanPresetBase,presetConflict:null,authoring:previous.authoring?{...previous.authoring,...Object.fromEntries(['source','fixture','contract','dynamic'].map(key=>[key,previous.authoring[key+'Base']]))}:undefined}));
         const guard=fn=>{if(isDirty(state.current))setDialog({message:t('discardPrompt'),fn,guard:true});else fn();};
 
         const go=route=>guard(()=>setV(previous=>({route,text:previous.doc?.card.data[previous.field]??'',config:previous.configBase,entry:null,createName:'',authoring:previous.authoring?{...previous.authoring,source:previous.authoring.sourceBase,fixture:previous.authoring.fixtureBase,contract:previous.authoring.contractBase,dynamic:previous.authoring.dynamicBase}:undefined})));
@@ -1074,7 +1081,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
           const intent=state.current.entryIntent,claim=controller.claim;
           const doc=await call(select?'open':'read',{document_id:id});
           if(!valid()||claim!==controller.claim)return;
-          const previous=state.current,changed=previous.doc?.id!==id;setV({doc,entries:[],config:"{}",configBase:"{}",hydration:{status:"pending",documentId:doc.id,revision:doc.revision},route,entry:null,text:doc.card.data[state.current.field]??'',exportName:`cardstudio-${id.slice(0,8)}-r${doc.revision}.${doc.format==='png'?'png':'json'}`,...changed?{architectDraft:null,architectBase:null,architectRevision:null,sceanPreset:undefined,sceanPresetBase:undefined,presetRecord:null,presetConflict:null,presetAttempt:null,presetReceipt:null,presetMessage:'',workPreparation:null,workPublication:null,workPublishAttempt:null,readSection:null,sceanRun:null,sceanPending:null,stageReceipt:'',saveReceipt:state.current.saveReceipt?.documentId===id?state.current.saveReceipt:null,sceanOpeningPending:false,sceanInspector:null,query:'',scroll:0,output:'',preflight:null,authoring:authoringBlank(),}:{},...reconcileRoster(previous,doc)});
+          const previous=state.current,changed=previous.doc?.id!==id;setV({doc,entries:[],config:"{}",configBase:"{}",hydration:{status:"pending",documentId:doc.id,revision:doc.revision},route,entry:null,text:doc.card.data[state.current.field]??'',exportName:`cardstudio-${id.slice(0,8)}-r${doc.revision}.${doc.format==='png'?'png':'json'}`,...changed?{architectDraft:null,architectBase:null,architectRevision:null,cognitionDraft:null,cognitionBase:null,cognitionRevision:null,cognitionActor:null,cognitionReceipt:null,sceanPreset:undefined,sceanPresetBase:undefined,presetRecord:null,presetConflict:null,presetAttempt:null,presetReceipt:null,presetMessage:'',workPreparation:null,workPublication:null,workPublishAttempt:null,readSection:null,sceanRun:null,sceanPending:null,stageReceipt:'',saveReceipt:state.current.saveReceipt?.documentId===id?state.current.saveReceipt:null,sceanOpeningPending:false,sceanInspector:null,query:'',scroll:0,output:'',preflight:null,authoring:authoringBlank(),}:{},...reconcileRoster(previous,doc)});
           if(select&&surface!=='editor'&&entryNavigation.consume(intent,{currentIntent:state.current.entryIntent,sessionId,sequence,currentSequence:controller.sequence,claim,currentClaim:controller.claim,ready:controller.phase==='ready',live:live.current,doc,selection:controller.selectionStatus})){
             setV({entryIntent:null,workspaceIntent:null});setWorkspaceOverlay(null);ctx.layout.selectPanel('local-scean-studio');
           }
@@ -1187,7 +1194,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
         const prepareWork=async()=>{
           const key=workPreparationKey(state.current),result=await sceanRequest(workRequest('prepare'));
           if(key!==workPreparationKey(state.current))throw new Error('準備期間內容已變更；請重新檢查。');
-          setV({workPreparation:{...result,key},stageReceipt:result.readiness&&!result.readiness.ready&&!result.review?'作品還缺幾項演出必需的設定；請助理補齊（見「開演前」清單）。':result.prepared?'檢查與目前對話 AI 審閱已記錄；送往舞台時才保存固定劇本。':'機械檢查已記錄；AI 語意審閱尚未完成。請回到對話請 AI 審閱這份準備作品，完成後再更新檢查。'});
+          setV({workPreparation:{...result,key},workPublishWarning:null,stageReceipt:result.readiness&&!result.readiness.ready&&!result.review?'作品還缺幾項演出必需的設定；請助理補齊（見「開演前」清單）。':result.prepared?'檢查與目前對話 AI 審閱已記錄；送往舞台時才保存固定劇本。':'機械檢查已記錄；AI 語意審閱尚未完成。請回到對話請 AI 審閱這份準備作品，完成後再更新檢查。'});
         };
         const publicationKey=()=> 'scean.publish.'+sessionId+'.'+state.current.doc.id;
         const recoverPublication=async()=>{
@@ -1202,15 +1209,34 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
             setV({workPublishAttempt:null,stageReceipt:'已確認上一筆尚未保存；可以重新檢查目前作品後送往舞台。'});try{sessionStorage.removeItem(publicationKey());}catch{}
           }else setV({workPublishAttempt:attempt,stageReceipt:'Host 尚無這次保存回執；可保留同一請求重試送往舞台。'});
         };
-        const publishWork=async()=>{
+        const currentWorldbookWarning=current=>{
+          const key=workPreparationKey(current);
+          return current.workPublishWarning?.key===key?current.workPublishWarning.warning:current.workPreparation?.key===key?current.workPreparation.worldbookWarning:null;
+        };
+        const publishWork=async(confirmation=null)=>{
           if(!workPreparationCurrent(state.current))throw new Error('請先完成目前版本的檢查與 AI 語意審閱。');
-          const key=workPreparationKey(state.current);let attempt=state.current.workPublishAttempt;
+          const key=workPreparationKey(state.current),warning=currentWorldbookWarning(state.current);
+          if(warning&&confirmation!==warning.acknowledgement)return false;
+          let attempt=state.current.workPublishAttempt;
           if(!attempt){try{attempt=JSON.parse(sessionStorage.getItem(publicationKey())||'null');}catch{}}
           if(attempt&&attempt.key!==key)throw new Error('先核對上一筆保存結果，再送出變更後的作品。');
-          attempt??={requestId:'review-'+state.current.workPreparation.review.receiptId,key};setV({workPublishAttempt:attempt});try{sessionStorage.setItem(publicationKey(),JSON.stringify(attempt));}catch{}
-          const result=await sceanRequest({...workRequest('publish'),request_id:attempt.requestId});
+          const newAttempt=!attempt;
+          const artHash=state.current.workPreparation?.artworkPreview?.hash;attempt??={requestId:'review-'+state.current.workPreparation.review.receiptId+(artHash?'-'+artHash.slice(0,12):''),key};setV({workPublishAttempt:attempt});try{sessionStorage.setItem(publicationKey(),JSON.stringify(attempt));}catch{}
+          const result=await sceanRequest({...workRequest('publish'),request_id:attempt.requestId,...artHash?{illustration_manifest_hash:artHash}:{},...confirmation?{worldbook_acknowledgement:confirmation}:{}});
+          if(workPreparationKey(state.current)!==key)throw new Error('保存期間內容已變更；請核對保存結果。');
+          if(result.artworkChanged){
+            setV({workPreparation:{...state.current.workPreparation,artworkPreview:result.artworkPreview},workPublishAttempt:null,stageReceipt:result.message});
+            try{sessionStorage.removeItem(publicationKey());}catch{}
+            return false;
+          }
+          if(result.worldbookWarning){
+            setV({workPublishWarning:{key,warning:result.worldbookWarning},...(newAttempt?{workPublishAttempt:null}:{})});
+            if(newAttempt)try{sessionStorage.removeItem(publicationKey());}catch{}
+            return false;
+          }
           if(result.receipt?.status!=='committed'||!result.scriptId||!result.scriptHash||result.cardId!==state.current.doc.id||result.revision!==state.current.doc.revision)throw new Error('未取得可核對的固定劇本保存回執；請查詢保存結果。');
           setV({workPublication:{...result,key},workPublishAttempt:null,stageReceipt:'已保存至新劇本，完整 Preset、角色與世界設定已固定；尚未建立演出。'});try{sessionStorage.removeItem(publicationKey());}catch{}
+          return true;
         };
         const reviewIssuesPanel=()=>{
           const prep=v.workPreparation;if(!prep||prep.key!==workPreparationKey(v)||isDirty(v))return null;
@@ -1221,6 +1247,18 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
             h('p',{role:'alert'},'這個版本還不能正式開演。你仍可先試玩。'),
             blockers.length?h('ul',null,blockers.map(item=>h('li',{key:item.itemID},item.message))):null,
             issues.length?h('ul',{'aria-label':'AI 審閱意見'},issues.map((item,i)=>h('li',{key:i},item))):null);
+        };
+        const worldbookWarningPanel=(continueToStage=false)=>{
+          const warning=currentWorldbookWarning(v);
+          if(!warning||workPublicationCurrent(v))return null;
+          return h('section',{className:'csscean-box csscean-notice','data-worldbook-publish-warning':true},
+            h('p',{role:'alert'},h('strong',null,'世界書相容性警告：'+warning.count+' 則已啟用的條目，開演時會被舞台略過。')),
+            h('p',null,'AI 審閱通過不會解除這個警告。可先修改工作卡或附屬世界書，再重新檢查；也可保留目前設定並確認發布。'),
+            h('details',null,h('summary',null,'查看受影響的條目'),h('ul',null,warning.entries.map(entry=>h('li',{key:entry.ref},'條目 '+(entry.entryId||entry.ref)+'（'+entry.ref+'）：'+(entry.reason==='unsupported_regex'?'不支援正規表示式':'不支援這種次要關鍵字比對規則')))),warning.count>warning.entries.length?h('p',null,'這裡先顯示 '+warning.entries.length+' 則；完整清單見「機械檢查與審閱回執」。'):null),
+            h('button',{type:'button',className:'csscean-button','data-worldbook-publish-confirm':true,disabled:busy||!ready||isDirty(v)||!workPreparationCurrent(v),onClick:()=>guard(()=>run(async()=>{
+              if(currentWorldbookWarning(state.current)?.acknowledgement!==warning.acknowledgement)return;
+              if(await publishWork(warning.acknowledgement)&&continueToStage)openStage();
+            }))},continueToStage?'了解會略過這些條目，仍保存並開演':'了解會略過這些條目，仍送往舞台'));
         };
         const workAction=()=>workPublicationCurrent(state.current)?openStage():workPreparationCurrent(state.current)?run(publishWork):run(prepareWork);
         const workActionLabel=workPublicationCurrent(v)?'進入舞台':workPreparationCurrent(v)?'送往舞台':'檢查並準備';
@@ -1264,7 +1302,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
               const intent=c.launchIntent;if(intent.tries>100){setV({launchIntent:null,launchNote:'等了很久還沒完成審閱，已停止自動開演；準備好後再按一次「準備開演」。'});return;}
               setV({workReviewAutoBusy:true,launchIntent:{...intent,tries:intent.tries+1}});
               void run(async()=>{await refresh({restore:true});await prepareWork();const now=state.current.workPreparation;
-                if(state.current.launchIntent&&now?.prepared===true&&now.key===workPreparationKey(state.current)){setV({launchIntent:null,launchNote:'審閱通過，正在保存劇本…'});await publishWork();setV({launchNote:null});openStage();}
+                if(state.current.launchIntent&&now?.prepared===true&&now.key===workPreparationKey(state.current)){setV({launchIntent:null,launchNote:'審閱通過，正在保存劇本…'});const published=await publishWork();setV({launchNote:null});if(published)openStage();}
               }).finally(()=>setV({workReviewAutoBusy:false}));return;}
             if(!p||p.prepared===true||p.key!==workPreparationKey(c)||isDirty(c)||c.workReviewAutoBusy||controller.phase!=='ready')return;
             if(poll.tick!==(c.workspaceRefreshTick??0)){poll.tick=c.workspaceRefreshTick??0;poll.attempts=0;}
@@ -1288,7 +1326,8 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
           let requestId=current.sceanRequestRevision===current.doc.revision?current.sceanRequestId:null;if(!requestId){try{requestId=sessionStorage.getItem(handoffStorageKey);}catch{}requestId??=crypto.randomUUID();try{sessionStorage.setItem(handoffStorageKey,requestId);}catch{}setV({sceanRequestId:requestId,sceanRequestRevision:current.doc.revision});}
           const result=await sceanRequest({mode:'start',request_id:requestId,document_id:current.doc.id,expected_revision:current.doc.revision,preset,
             ...(current.sceanWorldbook?{worldbook_document_id:current.sceanWorldbook,worldbook_revision:Number(current.sceanWorldbookRevision)}:{}),
-            characters:parseSceanRoster(current.sceanCharacters),characters_revision:current.sceanCharactersRevision});
+            characters:parseSceanRoster(current.sceanCharacters),characters_revision:current.sceanCharactersRevision,...current.directArtPreview?{illustration_manifest_hash:current.directArtPreview.hash}:{}});
+          if(result.artworkChanged){setV({directArtPreview:result.artworkPreview,stageReceipt:result.message});return;}
           if(!valid()||state.current.doc?.id!==current.doc.id||state.current.doc?.revision!==current.doc.revision)return;
           if(!result.runId&&!(result.openingRequired===true&&typeof result.openingOfferId==='string'))throw new Error('未收到可核對的舞臺交接回執。請至舞臺查看後再試。');
           setV({sceanRun:result.runId?result:null,sceanPending:result.openingRequired?{offerId:result.openingOfferId,sequence,generation:controller.claim?.agent_generation}:null,sceanOpeningPending:result.openingRequired===true,sceanInspector:null,stageReceipt:result.runId?'舞臺回報新局，請核對遊玩詳情。':'開局設定待確認；尚未建立新局。'});
@@ -1306,6 +1345,105 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
         let rosterRows=[],rosterIssue='';try{rosterRows=parseSceanRoster(v.sceanCharacters);}catch(e){rosterIssue=e.message;}
         let actorDraft=[];try{const parsed=JSON.parse(v.sceanCharacters||'[]'),rows=Array.isArray(parsed)?parsed:parsed?.characters;actorDraft=Array.isArray(rows)?rows.slice(0,100).map(actor=>actor&&typeof actor==='object'&&!Array.isArray(actor)?actor:{id:'',name:'',description:''}):[];}catch{}
         const editActor=(index,key,value)=>setV({sceanCharacters:json(editRosterActor(actorDraft,index,key,value))});
+        const seatNames={director:'Director',writer:'Writer',character:'該角色演員'};
+        const allSeats=Object.keys(seatNames);
+        const readCognition=async()=>{
+          const {doc}=state.current;
+          const result=await call('character_cognition',{action:'read',document_id:doc.id,expected_revision:doc.revision});
+          const draft=result.seeds??{version:1,characters:[]};
+          setV({cognitionDraft:draft,cognitionBase:draft,cognitionRevision:result.revision,cognitionActor:null,cognitionReceipt:null});
+        };
+        const saveCognition=async()=>{
+          const current=state.current,{doc,cognitionDraft}=current;
+          if(!cognitionDraft||current.cognitionRevision!==doc?.revision)throw new Error('工作卡已有新修訂；草稿尚未保存。請先核對並重讀。');
+          const characters=parseSceanRoster(current.sceanCharacters);
+          const seeds={...cognitionDraft,characters:characters.map(actor=>cognitionDraft.characters.find(x=>x.characterId===actor.id)??{characterId:actor.id,identity:actor.name,selfDescription:'',entries:[]})};
+          if(cognitionDraft.characters.some(seed=>!characters.some(actor=>actor.id===seed.characterId)))throw new Error('有未對應名冊的舊認知。先核對角色 ID，或明確移除未對應的草稿；不會自動遺失資料。');
+          const result=await call('character_cognition',{action:'save',document_id:doc.id,expected_revision:doc.revision,seeds,...rosterDraftDirty(current)?{characters}:{}});
+          setV({cognitionDraft:seeds,cognitionBase:seeds,cognitionRevision:result.revision,cognitionReceipt:result.revision});
+          await read(doc.id,{select:false,route:state.current.route});
+        };
+        const currentEditor=v.cognitionDraft;
+        const chosenCognitionActor=rosterRows.find(a=>a.id===v.cognitionActor)??rosterRows[0];
+        const currentSeed=chosenCognitionActor&&currentEditor?(currentEditor.characters.find(x=>x.characterId===chosenCognitionActor.id)??{characterId:chosenCognitionActor.id,identity:chosenCognitionActor.name,selfDescription:'',entries:[]}):null;
+        const changeSeed=fn=>setV(previous=>{
+          if(!currentSeed||!previous.cognitionDraft)return {};
+          const source=previous.cognitionDraft.characters.find(x=>x.characterId===currentSeed.characterId)??currentSeed;
+          return {cognitionDraft:{...previous.cognitionDraft,characters:[...previous.cognitionDraft.characters.filter(x=>x.characterId!==currentSeed.characterId),fn(source)]}};
+        });
+        const editSeed=(key,value)=>changeSeed(s=>({...s,[key]:value}));
+        const editCurrent=(key,value)=>changeSeed(s=>({...s,currentCognition:{...s.currentCognition,[key]:value}}));
+        const fieldCog=(label,value,onChange,{multiline=true,key=label,placeholder='',id}={})=>h('label',{key},label,h(multiline?'textarea':'input',{'data-cognition-field':id??key,value:value??'',placeholder,onChange:e=>onChange(e.target.value)}));
+        const cogButton=(label,fn,disabled=false,props={})=>h('button',{type:'button',className:'csscean-button',onClick:fn,disabled:busy||disabled,...props},label);
+        const audienceSelect=(value,change,label='幕後可讀職位')=>h('fieldset',null,h('legend',null,label),...allSeats.map(seat=>h('label',{key:seat},h('input',{type:'checkbox',checked:value.includes(seat),onChange:e=>change(e.target.checked?[...value,seat]:value.filter(s=>s!==seat))}),seatNames[seat])));
+        const sharedRows=(type,label,placeholder)=>{
+          const rows=currentSeed.currentCognition?.[type]??[];
+          const change=(index,patch)=>editCurrent(type,rows.map((r,i)=>i===index?{...r,...patch}:r));
+          return h('details',{'data-current-cognition-group':type},h('summary',null,label+'（'+rows.length+'）'),
+            ...rows.map((row,i)=>h('div',{key:i,className:'csscean-actor'},
+              fieldCog('穩定識別鍵',row.key,value=>change(i,{key:value}),{multiline:false,placeholder,id:type+'-key-'+i}),
+              fieldCog('顯示名稱',row.label,value=>change(i,{label:value}),{multiline:false,id:type+'-label-'+i}),
+              fieldCog('目前看法',row.text,value=>change(i,{text:value}),{id:type+'-text-'+i}),
+              audienceSelect(row.audience??allSeats,value=>change(i,{audience:value})),
+              cogButton('移除這筆初始資料',()=>editCurrent(type,rows.filter((_,j)=>j!==i))))),
+            cogButton('新增'+label,()=>editCurrent(type,[...rows,{key:'',label:'',text:''}])));
+        };
+        const cogHistory=()=>{
+          const entries=currentSeed?.entries??[];
+          const change=(i,patch)=>editSeed('entries',entries.map((x,j)=>j===i?{...x,...patch}:x));
+          return h('details',null,h('summary',null,'初始經歷與本人私人記錄（'+entries.length+'）'),
+            h('p',{className:'csscean-muted'},'這些歷史資料不會整批提供給 Director、Writer 或玩家。不要把需要硬隔離的真相放這裡。'),
+            ...entries.map((row,i)=>h('div',{key:i,className:'csscean-actor'},
+              h('label',null,'種類',h('select',{value:row.kind,onChange:e=>change(i,{kind:e.target.value})},...Object.entries({experience:'經歷',knowledge:'知識',secret:'舊式秘密類型',relationship:'關係',impression:'歷史印象',belief:'信念',uncertainty:'未確認'}).map(([value,label])=>h('option',{key:value,value},label)))),
+              fieldCog('記錄內容',row.text,text=>change(i,{text})),
+              cogButton('移除記錄',()=>editSeed('entries',entries.filter((_,j)=>j!==i))))),
+            cogButton('新增初始經歷',()=>editSeed('entries',[...entries,{kind:'experience',text:''}])));
+        };
+        const cogIsolation=()=>{
+          const blocks=currentSeed?.isolatedBlocks??[];
+          const change=(i,patch)=>editSeed('isolatedBlocks',blocks.map((x,j)=>j===i?{...x,...patch}:x));
+          return h('details',{'data-cognition-isolated':true},h('summary',null,'明示隔離區（'+blocks.length+'）'),
+            h('p',{className:'csscean-muted'},'受眾限制的是各 Agent 對原始資料的直接存取，不能保證阻止自然語言轉述。請勿把必須隔離的原文同時寫入開放的名冊、世界書、卡片或開場。'),
+            h('p',null,'只寫在這裡；不要把同一段放進作者設定、公開介紹、世界書或歷史記錄。勾選可讀的席位，不等於准許角色知情或玩家得知。'),
+            ...blocks.map((row,i)=>h('div',{key:i,className:'csscean-actor'},
+              fieldCog('區塊 ID',row.id,id=>change(i,{id}),{multiline:false}),
+              fieldCog('隔離內容',row.text,text=>change(i,{text})),
+              audienceSelect(row.audience,value=>change(i,{audience:value})),
+              cogButton('移除隔離區塊',()=>editSeed('isolatedBlocks',blocks.filter((_,j)=>j!==i))))),
+            cogButton('新增隔離區塊',()=>editSeed('isolatedBlocks',[...blocks,{id:'',text:'',audience:['director']}])));
+        };
+        const cogPreview=()=>h('details',null,h('summary',null,'初始資料的可讀範圍預覽'),
+          h('p',null,'不是實際派送收據；正式演出仍依固定快照、正在使用的角色與權限驗證。'),
+          ...allSeats.map(seat=>h('div',{key:seat,'data-cognition-audience-preview':seat},
+            h('strong',null,seatNames[seat]),h('p',null,'完整作者設定（含本人視角以外的演出理解）與「我是誰」可作幕後用，不是劇情揭露。'),
+            ...['social','world'].map(group=>h('div',{key:group},(group==='social'?'當前人際：':'當前世界：')+
+              ((currentSeed.currentCognition?.[group]??[]).filter(row=>(row.audience??allSeats).includes(seat)).map(x=>x.label||x.key).join('、')||'無'))),
+            h('p',null,'持續意圖：'+(currentSeed.currentCognition?.intentions&&(currentSeed.currentCognition.intentionsAudience??allSeats).includes(seat)?'可讀':'未填或不授權')),
+            h('p',null,'明示隔離區：'+(currentSeed.isolatedBlocks?.filter(x=>x.audience.includes(seat)).map(x=>x.id).filter(Boolean).join('、')||'無')))),
+          h('strong',null,'玩家公開介紹'),h('p',null,chosenCognitionActor.publicDescription||'未設定；不以完整作者設定代替。'));
+        const cognitionPanel=h('details',{'data-scean-character-cognition':true},h('summary',null,'人物與初始認知（作者檢視）'),
+          h('p',null,'作者設定、角色知道的事、幕後工作人員可讀的資料，以及玩家公開介紹，各自有不同用途。'),
+          cogButton('讀取該修訂已保存資料',()=>guard(()=>run(readCognition)),!ready),
+          currentEditor&&currentSeed?h('div',null,
+            h('label',null,'角色',h('select',{value:chosenCognitionActor.id,onChange:e=>setV({cognitionActor:e.target.value})},...rosterRows.map(a=>h('option',{key:a.id,value:a.id},a.name+' · '+a.id)))),
+            v.cognitionRevision!==v.doc?.revision?h('p',{role:'alert'},'工作卡已有其他修訂，這份草稿尚未保存。請先核對後重新載入。'):null,
+            fieldCog('角色身分（初始認知）',currentSeed.identity,value=>editSeed('identity',value),{multiline:false}),
+            fieldCog('我是誰：本人理解與演員所見可分段共存',currentSeed.selfDescription,value=>editSeed('selfDescription',value)),
+            !currentEditor.performanceVersion?h('div',{className:'csscean-notice'},
+              h('p',null,'尚未使用新版幕後人物資料。請先逐一核對名冊、關係及「我是誰」，將需要限制的段落移出原欄後，才啟用並保存。這會讓 Director 和 Writer 可讀完整授權的人物輪廓；不作用於已開演的團。'),
+              cogButton('啟用新版幕後人物設定',()=>confirm('啟用後，Director 與 Writer 可讀本劇本所有角色的完整授權名冊和「我是誰」。請先核對所有角色，再另行保存；一般玩家看不到這些資料。',()=>setV(before=>({cognitionDraft:{...before.cognitionDraft,performanceVersion:1}}))),!ready)):null,
+            currentEditor.performanceVersion===1?h(React.Fragment,null,
+              sharedRows('social','人際認知','actor:角色ID、group:勢力ID、local:本地ID'),
+              sharedRows('world','世界認知','topic:主題ID 或 local:本地ID'),
+              fieldCog('持續意圖（選填）',currentSeed.currentCognition?.intentions,value=>editCurrent('intentions',value.trim()?value:null)),
+              currentSeed.currentCognition?.intentions?audienceSelect(currentSeed.currentCognition.intentionsAudience??allSeats,value=>editCurrent('intentionsAudience',value),'持續意圖的幕後讀取權'):null,
+              cogIsolation(),cogPreview()):null,
+            cogHistory(),
+            ...currentEditor.characters.filter(s=>!rosterRows.some(actor=>actor.id===s.characterId)).map(s=>cogButton('明確移除未對應角色：'+s.characterId,()=>confirm('移除這個不在名冊中的角色初始資料？此舉只影響新工作卡修訂。',()=>setV(before=>({cognitionDraft:{...before.cognitionDraft,characters:before.cognitionDraft.characters.filter(row=>row.characterId!==s.characterId)}}))),false,{key:s.characterId})),
+            cogButton('保存名冊與初始人物認知',()=>run(saveCognition),!ready||v.cognitionRevision!==v.doc?.revision||!!v.sceanRosterConflict||(controller.authoringScope??capabilities.authoring_scope)?.mode!=='full',{'data-cognition-save':true}),
+            v.cognitionReceipt!==null&&v.cognitionReceipt!==undefined?h('p',{role:'status'},'保存完成 · r'+v.cognitionReceipt):null)
+          :currentEditor?h('p',null,'先設定至少一位角色的有效名冊。'):null);
+
         // Diagnostic reads need a live human page, not an editable working card.
         // Saving still uses ready/selectionStale and the existing revision guards.
         const diagnosisReady=controller.phase==='ready',diagnosticRequest=async request=>controller.sceanControl(request,sequence);
@@ -1350,18 +1488,109 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
               architectText('conditionGroups','互斥世界現況 JSON','填入綁定的世界書條目及其型別條件。',6)),
             h('button',{type:'button',className:'csscean-button csscean-primary','data-architect-save':true,disabled:busy||!ready||(controller.authoringScope??capabilities.authoring_scope)?.mode!=='full',onClick:()=>run(saveArchitect)},'保存作者工作區')):null,
           h('button',{type:'button',className:'csscean-button','data-architect-reload':true,disabled:busy||!ready,onClick:()=>guard(()=>run(async()=>{const current=state.current;await read(current.doc.id,{select:false,route:current.route});await readArchitect();}))},'讀取已保存作者工作區')):null;
+        const artworkBytes=async file=>{
+          if(file.size>16*1024*1024)throw new Error('參考圖上限 16 MiB。');
+          const bytes=new Uint8Array(await file.arrayBuffer()),chunks=[];
+          for(let i=0;i<bytes.length;i+=0x8000)chunks.push(String.fromCharCode(...bytes.subarray(i,i+0x8000)));
+          return btoa(chunks.join(''));
+        };
+        const artworkKey=v.doc?.id+':'+v.doc?.revision;
+        const art=v.artEditor?.key===artworkKey?v.artEditor:null;
+        const artRequest=(mode,args={})=>sceanRequest({mode:'art_'+mode,args:{document_id:state.current.doc.id,expected_revision:state.current.doc.revision,...args}});
+        const loadArt=async()=>{
+          const doc=state.current.doc,key=doc.id+':'+doc.revision;
+          const info=await artRequest('list');
+          if(state.current.doc.id+':'+state.current.doc.revision!==key)return;
+          const previous=state.current.artEditor?.key===key?state.current.artEditor:{};
+          setV({artEditor:{...previous,key,info,style:info.style??'',subjectId:previous.subjectId??info.subjects[0]?.id??'player',appearanceId:previous.appearanceId??'public'}});
+        };
+        const artChange=async change=>{
+          await change();
+          setV({workPublication:null,workPublishWarning:null});
+          await loadArt();
+        };
+        const artworkPanel=v.doc?h('details',{'data-studio-artwork':true,className:'csscean-box'},
+          h('summary',null,'作品參考圖庫'),
+          h('p',null,'製卡參考圖和舞台的配圖模式互不影響。未勾選發布的素材僅供製卡使用。'),
+          h('button',{type:'button',className:'csscean-button',disabled:busy||!ready,onClick:()=>run(loadArt)},'讀取參考圖庫'),
+          art?(()=>{
+            const edit=patch=>setV({artEditor:{...art,...patch}});
+            const target={subjectId:art.subjectId,appearanceId:art.appearanceId,publicLabel:art.publicLabel};
+            const active=art.info.bindings.find(item=>item.subjectId===target.subjectId&&item.appearanceId===target.appearanceId);
+            const canWrite=(controller.authoringScope??capabilities.authoring_scope)?.mode==='full';
+            const form=action=>event=>{event.preventDefault();run(()=>action(event.currentTarget));};
+            const asset=art.preview;
+            return h('div',{style:{minWidth:0,display:'grid',gap:8}},
+              h('form',{onSubmit:form(()=>artChange(()=>artRequest('style',{style:art.style})))},
+                h('label',null,'作品美術風格',h('textarea',{rows:3,style:{minHeight:90},maxLength:2000,value:art.style,onChange:e=>edit({style:e.target.value})})),
+                h('button',{type:'submit',className:'csscean-button',disabled:busy||!canWrite},'保存風格')),
+              h('label',null,'人物',h('select',{value:art.subjectId,onChange:e=>edit({subjectId:e.target.value,preview:null,publicLabel:undefined})},
+                ...art.info.subjects.map(person=>h('option',{key:person.id,value:person.id},person.name)))),
+              h('label',null,'外觀識別',h('input',{value:art.appearanceId,maxLength:128,onChange:e=>edit({appearanceId:e.target.value,preview:null,publicLabel:undefined})})),
+              h('label',null,'發布用的公開稱呼（不能填秘密姓名或本名）',h('input',{value:art.publicLabel??active?.publicLabel??'',maxLength:120,onChange:e=>edit({publicLabel:e.target.value})})),
+              h('p',{role:'status'},active?active.visibility==='public'?'已有參考圖，發布時可帶入。':'已有作者專用參考圖，不隨作品發布。':'此人物外觀尚未指定參考圖。'),
+              active?h('div',{className:'csscean-row'},
+                h('button',{type:'button',className:'csscean-button',disabled:busy,onClick:()=>run(async()=>{const result=await artRequest('preview',{assetId:active.assetId});edit({preview:result});})},'預覽圖片'),
+                art.info.visionProvider?h('button',{type:'button',className:'csscean-button',disabled:busy||!canWrite,onClick:()=>run(async()=>{await artRequest('vision_grant',{assetId:active.assetId,provider:art.info.visionProvider});edit({batch:'已單次授權圖片送至 '+art.info.visionProvider+'，可請模型查看。'});})},'單次允許 '+art.info.visionProvider+' 查看圖片'):null,
+                h('button',{type:'button',className:'csscean-button',disabled:busy||!canWrite,onClick:()=>run(()=>artChange(()=>artRequest('assign',{...target,assetId:active.assetId,expectedAssetId:active.assetId,visibility:active.visibility==='public'?'author':'public'})))},active.visibility==='public'?'改為作者專用':'允許隨作品發布'),
+                h('button',{type:'button',className:'csscean-button',disabled:busy||!canWrite,onClick:()=>run(()=>artChange(()=>artRequest('unlink',{...target,expectedAssetId:active.assetId})))},'解除這個外觀的綁定')):null,
+              asset?h('img',{src:'data:'+asset.mime+';base64,'+asset.image_base64,alt:'所選外觀的參考圖',style:{display:'block',width:'min(100%, 28rem)',height:'auto'},loading:'lazy'}):null,
+              h('form',{onSubmit:event=>{
+                event.preventDefault();const fields=new FormData(event.currentTarget),file=fields.get('portrait');
+                if(!file?.size)return;
+                run(()=>artChange(async()=>artRequest('import',{...target,image_base64:await artworkBytes(file),expectedAssetId:active?.assetId??null,visibility:fields.has('publish')?'public':'author'})));
+              }},
+              h('label',null,'使用既有圖片',h('input',{type:'file',name:'portrait',accept:'image/png,.png',required:true})),
+              h('label',null,h('input',{type:'checkbox',name:'publish'}),'可隨作品發布（請確認不會透露隱藏外觀）'),
+              h('button',{type:'submit',className:'csscean-button',disabled:busy||!canWrite},active?'匯入並替換':'匯入並綁定')),
+              h('details',null,h('summary',null,'授權這一批參考圖'),
+                h('form',{onSubmit:event=>{
+                  event.preventDefault();const values=new FormData(event.currentTarget);
+                  const targets=values.getAll('subject').map(subjectId=>({subjectId,appearanceId:'public',edit:values.has('redraw'),visibility:values.has('publish')?'public':'author'}));
+                  run(async()=>{const result=await artRequest('grant',{targets,maxMicros:Math.floor(Number(values.get('budget'))*1000000)});edit({batch:'這批已授權 '+result.count+' 位人物。回到創作對話請製卡模型執行；不必逐張確認。'});});
+                }},
+                  h('p',null,'只允許清單中的人物，各一張。勾選重畫會將既有參考圖傳給 OpenAI；不授權其他視覺模型看圖。'),
+                  ...art.info.subjects.map(person=>h('label',{key:person.id,style:{display:'block'}},h('input',{type:'checkbox',name:'subject',value:person.id}),person.name)),
+                  h('label',null,h('input',{type:'checkbox',name:'redraw'}),'以各自的既有圖重畫'),
+                  h('label',null,h('input',{type:'checkbox',name:'publish'}),'可隨作品發布'),
+                  h('label',null,'本批最高費用（美元）',h('input',{type:'number',name:'budget',min:0,step:'0.000001',required:true})),
+                  h('button',{type:'submit',className:'csscean-button',disabled:busy||!canWrite},'授權這一批')),
+                art.batch?h('p',{role:'status'},art.batch):null),
+              h('details',null,h('summary',null,'未綁定素材'),
+                ...(art.info.assets??[]).filter(entry=>!art.info.bindings.some(binding=>binding.assetId===entry.id)).map(entry=>h('div',{key:entry.id,className:'csscean-row'},
+                  h('span',null,entry.width+' × '+entry.height+' · '+entry.id.slice(0,8)),
+                  h('button',{type:'button',className:'csscean-button',disabled:busy,onClick:()=>run(async()=>{const result=await artRequest('preview',{assetId:entry.id});edit({preview:result});})},'預覽'),
+                  h('button',{type:'button',className:'csscean-button',disabled:busy||!canWrite,onClick:()=>run(()=>artChange(()=>artRequest('assign',{...target,assetId:entry.id,visibility:'author',expectedAssetId:active?.assetId??null})))},'綁定至選取外觀'),
+                  h('button',{type:'button',className:'csscean-button',disabled:busy||!canWrite,onClick:()=>{if(window.confirm('封存這份未綁定素材？已發布版本中的引用不會移除。'))run(()=>artChange(()=>artRequest('archive',{assetId:entry.id})));}},'封存')))),
+              h('details',null,h('summary',null,'素材包匯入與匯出'),
+                h('button',{type:'button',className:'csscean-button',disabled:busy||!canWrite,onClick:()=>run(async()=>{
+                  const result=await artRequest('bundle_export'),url=URL.createObjectURL(new Blob([JSON.stringify(result.bundle)],{type:'application/json'}));
+                  const a=document.createElement('a');a.href=url;a.download='scean-reference-art.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+                })},'下載作品可發布的素材包'),
+                h('form',{onSubmit:event=>{
+                  event.preventDefault();const file=new FormData(event.currentTarget).get('bundle');
+                  if(!file?.size)return;
+                  run(()=>artChange(async()=>{if(file.size>24*1024*1024)throw new Error('素材包超過 24 MiB。');return artRequest('bundle_import',{bundle:JSON.parse(await file.text())});}));
+                }},
+                  h('input',{type:'file',name:'bundle',accept:'application/json,.json',required:true}),
+                  h('button',{type:'submit',className:'csscean-button',disabled:busy||!canWrite},'匯入素材包（確認作品的人物 ID 相同）'))));
+          })():null):null;
+
         const sceanPanel=v.doc?h('section',{className:'csscean-box csscean-view','data-view':'stage','data-scean-integration':'saved-snapshot'},sectionTitle('準備作品','overview'),
           h('p',null,'目前對話選取：'+(v.doc.card.data.name||'工作卡')+' · 已保存 r'+v.doc.revision+'。送往舞台會保存新劇本；既有劇本與演出保持固定版本。'),
           h('button',{className:'csscean-button csscean-primary','data-stage-confirm':true,disabled:busy||!ready||isDirty(v)||!!rosterIssue||!rosterHandoffReady(v)||!v.presetRecord||!!v.presetConflict||!!v.presetAttempt,onClick:workAction},workActionLabel),
+          artworkPanel,
           reviewIssuesPanel(),
+          worldbookWarningPanel(),
           v.workPreparation?h('div',{'data-work-review':v.workPreparation.key===workPreparationKey(v)?v.workPreparation.review?.status:'stale'},h('p',null,v.workPreparation.key!==workPreparationKey(v)?'內容已變更；舊檢查不能交付這個版本。':v.workPreparation.prepared?'語意審閱已記錄；仍未驗證真實遊玩或模型品質。':v.workPreparation.review?.verdict==='needs_changes'?'AI 審閱指出待修改事項。':'AI 語意審閱未完成，請回到目前對話繼續。'),v.workPreparation.review?.summary?h('p',null,v.workPreparation.review.summary):null,h('details',null,h('summary',null,'機械檢查與審閱回執'),h('pre',null,json(v.workPreparation)))):h('p',{'data-work-review':'not_started'},'尚未檢查。機械檢查不等於 AI 語意審閱。'),
           h('div',{className:'csscean-row'},h('button',{className:'csscean-button',disabled:busy||!ready,onClick:()=>ctx.layout.selectPanel(null)},'回到創作對話'),h('button',{className:'csscean-button',disabled:busy||!ready,onClick:()=>run(prepareWork)},'更新檢查與審閱狀態'),h('button',{'data-work-recover':true,className:'csscean-button',disabled:busy||!ready,onClick:()=>run(recoverPublication)},'核對保存結果')),
           v.workPublication?h('details',{'data-work-publication':true},h('summary',null,'固定劇本保存回執'),h('p',null,'r'+v.workPublication.revision+' · '+v.workPublication.scriptId),h('p',null,v.workPublication.key===workPreparationKey(v)?'此劇本使用目前準備內容。':'工作內容已變更；舊劇本仍可在舞台另開演出。'),h('button',{className:'csscean-button',disabled:busy,onClick:openStage},'前往舞台查看已保存劇本'),h('pre',null,json(v.workPublication.receipt))):null,
           v.sceanRosterConflict?h('div',{className:'csscean-notice','data-roster-conflict':true,role:'status'},h('p',null,'工作卡已有新名冊，你的未保存編輯已保留。請比較後選擇，再送往舞臺。'),h('details',null,h('summary',null,'比較名冊差異'),h('h4',null,'原保存名冊'),h('pre',null,v.sceanRosterConflict.previous),h('h4',null,'新保存名冊'),h('pre',{'data-roster-saved':true},v.sceanRosterConflict.saved),h('h4',null,'你的未保存名冊'),h('pre',{'data-roster-draft':true},v.sceanCharacters)),h('button',{'data-roster-use-saved':true,className:'csscean-button',onClick:()=>setV({sceanCharacters:v.sceanRosterConflict.saved,sceanCharactersBase:v.sceanRosterConflict.saved,sceanCharactersRevision:v.sceanRosterConflict.revision,sceanRosterConflict:null})},'使用新保存名冊'),h('button',{'data-roster-keep-draft':true,className:'csscean-button',onClick:()=>setV({sceanCharactersBase:v.sceanRosterConflict.saved,sceanCharactersRevision:v.sceanRosterConflict.revision,sceanRosterConflict:null})},'保留我的名冊用於這個版本')):rosterDraftDirty(v)?h('p',{className:'csscean-notice','data-roster-unsaved':true},'名冊有本次作品調整；送往舞台時保存至新劇本，不會改寫工作卡。'):null,
-          h('h3',null,'本次出場角色'),...actorDraft.map((actor,index)=>h('div',{key:index,className:'csscean-actor'},h('div',{className:'csscean-fields'},h('label',null,'角色名稱',h('input',{'data-actor-name':index,value:actor.name??'',onChange:e=>editActor(index,'name',e.target.value)})),h('label',null,'角色 ID',h('input',{'data-actor-id':index,value:actor.id??'',onChange:e=>editActor(index,'id',e.target.value)}))),h('label',null,'專屬背景',h('textarea',{'data-actor-description':index,value:actor.description??'',onChange:e=>editActor(index,'description',e.target.value)})))),
+          h('h3',null,'本次出場角色'),...actorDraft.map((actor,index)=>h('div',{key:index,className:'csscean-actor'},h('div',{className:'csscean-fields'},h('label',null,'角色名稱',h('input',{'data-actor-name':index,value:actor.name??'',onChange:e=>editActor(index,'name',e.target.value)})),h('label',null,'角色 ID',h('input',{'data-actor-id':index,value:actor.id??'',onChange:e=>editActor(index,'id',e.target.value)}))),h('label',null,'專屬背景',h('textarea',{'data-actor-description':index,value:actor.description??'',onChange:e=>editActor(index,'description',e.target.value)})),h('label',null,'玩家可見角色介紹（選填）',h('textarea',{'data-actor-public-description':index,value:actor.publicDescription??'',onChange:e=>editActor(index,'publicDescription',e.target.value)})))),
           h('button',{className:'csscean-button','data-scean':'roster-add',disabled:busy||!ready,onClick:()=>{let n=actorDraft.length+1;while(actorDraft.some(x=>x.id==='actor-'+n))n++;setV({sceanCharacters:json([...actorDraft,{id:'actor-'+n,name:'',description:''}])});}},'新增角色'),
           h('p',{className:'csscean-muted'},'名冊會固定在新劇本，不會由卡名猜測。未知背景請明示未知；同名角色使用不同 ID。手動修改的背景以這次輸入為準，不沿用舊背景的來源驗證；工作卡的原始來源記錄仍保留。'),
           rosterIssue?h('p',{role:'status','data-scean':'roster-error',className:'csscean-muted'},rosterIssue):h('ul',{'data-scean':'roster-summary'},...rosterRows.map(actor=>h('li',{key:actor.id},actor.name+' · '+actor.id))),
+          cognitionPanel,
           h('details',{'data-details':'stage-advanced'},h('summary',null,'完整作品設定 · Preset、世界書與名冊 JSON'),
             h('section',{'data-preset-state':v.presetAttempt?'unknown':v.presetConflict?'conflict':!v.presetRecord?'loading':presetDraftDirty(v)?'dirty':v.presetRecord.saved?'saved':'default'},
               h('label',null,'完整 Preset（此工作卡共用）',h('textarea',{'data-scean':'preset',className:'csscean-code',disabled:!v.presetRecord,value:v.sceanPreset??workPresetDefault,onChange:e=>setV({sceanPreset:e.target.value,presetMessage:''})})),
@@ -1407,6 +1636,7 @@ const productAppearanceCss=".scean-workspace{--page:#e9ece4;--ink:#263b39;--body
         const mutate=async(action,changes,route='overview')=>{const id=state.current.doc.id,result=await call(action,{...args(),...changes});await saved(result,id,route);return result;};
         const saveCurrent=async()=>{
           const current=state.current;if(!isDirty(current))return;
+          if(!editorDirty(current)&&cognitionDirty(current))return saveCognition();
           if(!editorDirty(current)&&presetDraftDirty(current))return savePreset();
           if(current.route==='field')return mutate('patch',{patches:Object.hasOwn(current.doc.card.data,current.field)?[{op:'test',path:'/data/'+current.field,value:current.doc.card.data[current.field]},{op:'replace',path:'/data/'+current.field,value:current.text}]:[{op:'add',path:'/data/'+current.field,value:current.text}]},'field');
           if(current.route==='entry'){const draft=current.entry,result=await mutate(draft.id?'book_patch':'book_upsert',draft.id?{entry_id:draft.id,changes:changedEntry(draft)}:{entry:{...draft.base,...changedEntry(draft)}},'book');if(current.query)setV({entries:(await call('book_search',{document_id:current.doc.id,query:current.query})).entries});return result;}
@@ -1730,7 +1960,7 @@ const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',classN
             if(isDirty(state.current))throw new Error('先保存目前的編輯，再準備開演。');
             await refresh({restore:true});await prepareWork();
             const p=state.current.workPreparation;
-            if(p?.prepared===true&&p.key===workPreparationKey(state.current)){setV({launchIntent:null,launchNote:'正在保存劇本…'});await publishWork();setV({launchNote:null});openStage();return;}
+            if(p?.prepared===true&&p.key===workPreparationKey(state.current)){setV({launchIntent:null,launchNote:'正在保存劇本…'});const published=await publishWork();setV({launchNote:null});if(published)openStage();return;}
             setV({launchIntent:{at:Date.now(),tries:0},launchNote:null});
           }));
           const ask='請審閱這份作品';
@@ -1739,8 +1969,12 @@ const startCard=(key,heading,copy,onClick)=>h('button',{key,type:'button',classN
             published&&!v.launchIntent?h('p',null,'劇本已保存。之後修改作品不會影響已開始的演出；想用新版本，再按一次「準備開演」。')
               :v.launchIntent?h('p',{className:'sw3-progress',role:'status'},gaps.length?'還差幾項由助理補齊。請在對話裡說一聲「'+ask+'」，助理補好、審閱完，這裡會自動接著保存並開演。':reviewState==='changes'?'審閱發現需要修改。請助理修正（說「'+ask+'」即可），修好後會自動繼續。':'正在等助理審閱這個版本。如果助理還沒開始，請在對話裡說「'+ask+'」。完成後會自動保存劇本並開演。')
               :h('p',{className:'muted small'},'和助理把故事談好之後，按一次「準備開演」。需要補的設定和審閱由助理處理，你只會在需要做選擇時被問到。'),
-            reviewIssuesPanel(),
+            artworkPanel,
+          reviewIssuesPanel(),
+            worldbookWarningPanel(true),
             h('ol',null,steps.map((st,k)=>h('li',{key:k,className:st.state},(st.state==='done'?'✓ ':st.state==='todo'?'• ':st.state==='now'?'… ':'○ ')+st.label))),
+            gapSource?.workflow?.trial==='precheck_passed'&&gapSource.workflow.publish==='blocked'
+              ?h('p',{className:'muted small'},'下列設定會擋住正式發布與開團，但不會擋住試玩；試玩仍會檢查目前版本。'):null,
             gaps.length?h('details',null,h('summary',{className:'small'},'待補的內容'),h('ul',{className:'small'},gaps.map(g=>h('li',{key:g.id},(GAP_LABEL[g.id]??g.title)+'：'+g.detail)))):null,
             h('div',{className:'sw2-row'},
               v.launchIntent?action('取消自動開演',()=>setV({launchIntent:null}),{className:'sw-button'}):action(published&&workPublicationCurrent(v)?'開演':'準備開演',()=>published&&workPublicationCurrent(v)?guard(openStage):launch(),{className:'sw-button primary','data-scean-step':'launch',disabled:busy||!ready||isDirty(v)}),

@@ -1,0 +1,1 @@
+Vendored unmodified MIT files from the installed dsh-tavern-image 3.15.6 `./providers` export and its transitive relative imports. Upstream: https://github.com/weixinlll/dsh-tavern-image . Retain the adjacent LICENSE. Only the SCEAN OpenAI allowlisted adapter may call this module.

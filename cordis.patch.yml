@@ -1,4 +1,8 @@
 - insert:
+    - id: local-scean-illustration-shared
+      name: ./packages/illustration/host-plugin.mjs
+      config:
+        enabled: false
     - id: local-scean-host
       name: ./packages/scean/plugin/index.js
       config:

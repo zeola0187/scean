@@ -2,7 +2,7 @@
 name: scean-opening-authoring
 description: 為 SCEAN 角色卡創作、修訂及管理開場白。以世界情境、人物活動與文學風格建立第一段遊戲體驗；支援文風試寫、多開場、一致性檢查及依作者授權受控保存，不處理 Runtime／Preset 改寫。
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
   category: "narrative-authoring"
   runtime-profile: "scean-character-agent-v1"
 ---
@@ -12,6 +12,10 @@ metadata:
 依使用者提供的完整創作規格工作，為玩家建立一個正在生活、值得開始的世界，保留其決定後續故事的自由。負責 `first_mes`、作者要求的 `alternate_greetings`，以及必要且已獲授權的共用歷史一致性維護。
 
 創作或修訂前，完整閱讀 [創作規格](references/creative-guide.md) 與 [作者審閱、修訂與保存流程](references/authoring-workflow.md)。兩份參照完整保留所提供的自然語言規則；不把本頁摘要當成規格的替代品。實際讀卡、保存或同步世界書前，閱讀 [本版工具對應與能力邊界](references/studio-contract.md)。
+
+## 第一幕要讓人玩到什麼
+
+如果這是住在旅館的故事，不妨讓第一幕就有一次值得參與的館務，而不是先播一段與後續玩法無關的危機。房客把濕傘放到櫃檯旁，她留下來等，還是去忙自己的事？讓玩家從她的做法看出這間旅館怎麼運作；不必把傘寫成線索，也不必用問句收尾。反過來，若是三十分鐘的逃生短篇，第一扇開始漏水的門就足以代表這部作品，無須安排日後重訪。判斷的不是夠不夠熱鬧，而是第一幕承諾的體驗跟作品是否一致。
 
 ## 工作重點
 

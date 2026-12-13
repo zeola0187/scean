@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "scean-worldbook-authoring",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "origin": "scean-original",
   "authorship": "Original Traditional Chinese instructions written from the repository implementation, data contracts and tests for the user's authorized native-skill refactor.",
   "baselineRepository": "[private source repository]",
@@ -141,5 +141,10 @@
   ],
   "provenanceLimits": "This record describes these newly written skill files only. It does not replace repository third-party notices, erase retired material from Git history, clear licenses of retained materials, or certify a project-wide licensing audit. Private repository status is not license clearance.",
   "license": "AGPL-3.0-only",
-  "licenseDecision": "2026-10-18 author decision for original SCEAN materials; full text in package LICENSE; original content hashes retained."
+  "licenseDecision": "2026-10-18 author decision for original SCEAN materials; full text in package LICENSE; original content hashes retained.",
+  "currentFileSha256": {
+    "SKILL.md": "ec8695f86d3fcf7c225c38fbf9f608ed8ddb746d46713d161e8b0da172338ccd",
+    "references/runtime-contract.md": "13c23e6361a4f206a1985b9dc1000670616e9efc9c201724d92b65f78a1028f6",
+    "references/studio-workflow.md": "37257cff085ea9c656c70831725deda4462fefa1054ed6ade1e71d2ae8c5a881"
+  }
 }

@@ -2,13 +2,15 @@ import {validateCharacterWorkspaces,assertWorkspaceHistoryRetained} from '../cor
 import {validateSettlementState} from '../core/chapter-settlement.mjs';
 import {encodeRunBundle} from '../core/save-bundle.mjs';
 import {validateTemporalRun} from '../core/state-operations.mjs';
-import { mkdir, open, readFile, rename, unlink, readdir } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, unlink, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { safeId, json, clone, checkAbort, SceanError } from '../core/contracts.mjs';
+import { safeId, json, hash, clone, checkAbort, SceanError } from '../core/contracts.mjs';
 import {assertRunActive,runLifecycle} from '../core/run-lifecycle.mjs';
 
 const IO_RETRY_MS = [10, 20];
+// Wait only for competitors publishing their ticket, never for a ready holder.
+const LOCK_CHOOSING_RETRY_MS = [5, 10, 20, 40, 80];
 const hasCognition=v=>v.characterWorkspaces!==undefined||v.chapterSettlement!==undefined||v.snapshot?.characterCognitionSeeds!==undefined;
 const WINDOWS_ATOMIC_REPLACE_RETRY_MS = [10, 20, 40, 80, 160, 200];
 
@@ -85,14 +87,37 @@ export class DurableStore {
       runLifecycle(run);validateCharacterWorkspaces(run);validateSettlementState(run.chapterSettlement,run);return includeTrashed?run:assertRunActive(run);
     } catch (error) { if (error.code === 'ENOENT') throw new SceanError('RUN_NOT_FOUND'); throw error; }
   }
-  async listRuns({trashed=false}={}) {
+  // Request-scoped projection. A concurrent atomic replacement changes the file
+  // identity. Discard partial projections and retry against a fresh enumeration.
+  async listProjectedRuns(project) {
+    const stamp=async file=>{
+      try{
+        const v=await stat(file,{bigint:true});
+        return [v.dev,v.ino,v.size,v.ctimeNs,v.mtimeNs].join('/');
+      }catch(error){if(error.code==='ENOENT')return null;throw error;}
+    };
+    for(let attempt=0;attempt<3;attempt++){
+      const versions=new Map(),projected=new Map();
+      const rows=await this.listRuns({beforeRead:async id=>versions.set(id,await stamp(this.currentFile(id))),
+        project:run=>{const row=project(run);if(row!=null)projected.set(run.runId,row);}});
+      let changed=false;
+      for(const [id,version] of versions){
+        if(await stamp(this.currentFile(id))!==version){changed=true;break;}
+      }
+      if(!changed)return {rows,projected};
+    }
+    throw new SceanError('HISTORY_CURSOR_STALE');
+  }
+  async listRuns({trashed=false,beforeRead,project}={}) {
     const dir = path.join(this.root, 'runs'); let entries;
     try { entries = await readdir(dir, { withFileTypes: true }); } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
     const summaries = [];
     for (const entry of entries.filter(e => e.isDirectory())) {
       try {
+        if(beforeRead)await beforeRead(entry.name);
         const run = await this.read(entry.name,{includeTrashed:true}),life=runLifecycle(run);
         if((life.status==='trashed')!==trashed)continue;
+        project?.(run);
         summaries.push({ runId: run.runId, version: run.version, head:run.head??null, lifecycleRevision:life.revision,...(life.changedAt?{lifecycleChangedAt:life.changedAt}:{}),cardId: run.snapshot.cardId, revision: run.snapshot.revision, ...(run.playerIdentity?{playerName:run.playerIdentity.name}:{}), createdAt: run.createdAt, updatedAt: run.updatedAt, turnCount: run.turns.length });
       } catch (error) { if (error.code !== 'RUN_NOT_FOUND') throw error; }
     }
@@ -114,6 +139,8 @@ export class DurableStore {
     if ((prior.author || next.author || prior.snapshot?.authorBaseline || next.snapshot?.authorBaseline || hasCognition(prior) || hasCognition(next)) && prior.snapshot.hash!==next.snapshot.hash) throw new SceanError('AUTHOR_PUBLICATION');
     assertWorkspaceHistoryRetained(prior,next);
     validateTemporalRun(next);if(next.worldRoutine || next.author || next.snapshot?.authorBaseline || prior.author || hasCognition(prior) || hasCognition(next))encodeRunBundle(next);
+    // Still inside the same run lock, after all deterministic checks and before I/O.
+    await options.onValidated?.();
     await this.atomic(path.join(this.runDir(runId), 'current.json'), next, { ...options, commit: true });
     return clone(next);
   }
@@ -129,40 +156,53 @@ export class DurableStore {
       const raw=await this.retrySharingViolation(()=>readFile(file,'utf8'));
       if(Buffer.byteLength(raw)>32768)throw new SceanError('STAGE_LEDGER_INVALID');
       const record=JSON.parse(raw);
-      if(record.version!==1||record.basis!==basis||!record.counts||Array.isArray(record.counts)||
+      if(![1,2].includes(record.version)||record.basis!==basis||!record.counts||Array.isArray(record.counts)||
         typeof record.counts!=='object'||Object.keys(record.counts).length>100||
-        Object.entries(record.counts).some(([k,n])=>!/^(director|architect|character|writer|writer_repair|adjudicate)(:\d+){0,3}$/.test(k)||
-          !Number.isInteger(n)||n<1||n>(k==='director'?10:/^architect:\d+:\d+$/.test(k)?6:/^character:\d+:\d+$/.test(k)?5:2)))throw new SceanError('STAGE_LEDGER_INVALID');
+        Object.entries(record.counts).some(([k,n])=>!/^(director|architect|character|writer|writer_repair|adjudicate|draft|prose)(:\d+){0,3}$/.test(k)||
+          !Number.isSafeInteger(n)||n<1))throw new SceanError('STAGE_LEDGER_INVALID');
+      if(record.version===2&&record.checksum!==hash([basis,record.counts]))throw new SceanError('STAGE_LEDGER_INVALID');
+      if(record.version===1&&Object.entries(record.counts).some(([k,n])=>n>(k==='director'?10:/^architect:\d+:\d+$/.test(k)?6:/^character:\d+:\d+$/.test(k)?5:2)))throw new SceanError('STAGE_LEDGER_INVALID');
       return record.counts;
     }catch(e){if(e.code==='ENOENT')return {};throw e;}
   }
 
-  async reserveStageDispatch(runId,requestId,basis,{key,group,limit},expected){
+  async reserveStageDispatch(runId,requestId,basis,{key,group,limit,keyLimit=2},expected){
     if(!this.held.has(runId))throw new SceanError('LOCK_REQUIRED');
     // A cancelled provider reservation can finish after its parent operation has unwound.
     // Keep that reservation and the next operation's counter update mutually exclusive.
     return this.withRunLock(runId,async()=>{
       const counts=await this.stageDispatches(runId,requestId,basis);
       if(Object.entries(expected).some(([k,n])=>(counts[k]??0)<n))throw new SceanError('STAGE_LEDGER_INVALID');
-      if((counts[key]??0)>=2||(counts[group]??0)>=limit)throw new SceanError('STAGE_DISPATCH_LIMIT');
+      if((counts[key]??0)>=keyLimit||(counts[group]??0)>=limit)throw new SceanError('STAGE_DISPATCH_LIMIT');
       counts[group]=(counts[group]??0)+1;
       if(key!==group)counts[key]=(counts[key]??0)+1;
-      await this.atomic(path.join(this.runDir(runId),'stage-dispatches',requestId+'.json'),{version:1,basis,counts});
+      await this.atomic(path.join(this.runDir(runId),'stage-dispatches',requestId+'.json'),{version:2,basis,counts,checksum:hash([basis,counts])});
       return counts;
     },{namespace:'stage-dispatches'});
   }
 
   async readSettlementLedger(runId){
     let data;try{const bytes=await readFile(path.join(this.runDir(runId),'settlement-dispatches.json'),'utf8');if(Buffer.byteLength(bytes)>1024*1024)throw new SceanError('SETTLEMENT_LEDGER_LIMIT');data=JSON.parse(bytes);}catch(e){if(e.code==='ENOENT')return{schemaVersion:1,entries:{}};throw e;}
-    if(data.schemaVersion!==1||!data.entries||typeof data.entries!=='object'||Array.isArray(data.entries)||Object.keys(data.entries).length>4096)throw new SceanError('SETTLEMENT_LEDGER_INVALID');
-    for(const[k,v]of Object.entries(data.entries))if(!/^[a-f0-9]{64}$/.test(k)||!Number.isInteger(v.used)||v.used<0||v.used>2)throw new SceanError('SETTLEMENT_LEDGER_INVALID');return data;
+    if(![1,2].includes(data.schemaVersion)||!data.entries||typeof data.entries!=='object'||Array.isArray(data.entries)||Object.keys(data.entries).length>4096)throw new SceanError('SETTLEMENT_LEDGER_INVALID');
+    for(const[k,v]of Object.entries(data.entries)){
+      if(!/^[a-f0-9]{64}$/.test(k)||!Number.isSafeInteger(v?.used)||v.used<0)throw new SceanError('SETTLEMENT_LEDGER_INVALID');
+      if(data.schemaVersion===1){if(v.used>2)throw new SceanError('SETTLEMENT_LEDGER_INVALID');v.approvals=[];}
+      if(!Array.isArray(v.approvals)||new Set(v.approvals).size!==v.approvals.length||
+         v.approvals.some(id=>typeof id!=='string'||!/^attempt-[a-zA-Z0-9-]{1,100}$/.test(id))||
+         v.used-v.approvals.length<0||v.used-v.approvals.length>3)throw new SceanError('SETTLEMENT_LEDGER_INVALID');
+    }
+    data.schemaVersion=2;return data;
   }
   async settlementDispatches(runId,lineage){return(await this.readSettlementLedger(runId)).entries[lineage]?.used??0;}
-  async reserveSettlementDispatch(runId,lineage){
+  async reserveSettlementDispatch(runId,lineage,approval=null){
     if(!this.held.has(runId)||!/^[a-f0-9]{64}$/.test(lineage))throw new SceanError('LOCK_REQUIRED');
-    const data=await this.readSettlementLedger(runId),old=data.entries[lineage]?.used??0;if(old>=2)throw new SceanError('SETTLEMENT_DISPATCH_LIMIT');
+    if(approval!==null&&(typeof approval!=='string'||!/^attempt-[a-zA-Z0-9-]{1,100}$/.test(approval)))throw new SceanError('SETTLEMENT_SOURCE_STALE');
+    const data=await this.readSettlementLedger(runId),row=data.entries[lineage]??{used:0,approvals:[]};
     if(!Object.hasOwn(data.entries,lineage)&&Object.keys(data.entries).length>=4096)throw new SceanError('SETTLEMENT_LEDGER_LIMIT');
-    data.entries[lineage]={used:old+1};await this.atomic(path.join(this.runDir(runId),'settlement-dispatches.json'),data);return old+1;
+    if(approval===null&&row.used-row.approvals.length>=3 || approval!==null&&row.approvals.includes(approval))throw new SceanError('SETTLEMENT_DISPATCH_LIMIT');
+    data.schemaVersion=2;data.entries[lineage]={used:row.used+1,approvals:approval?[...row.approvals,approval]:row.approvals};
+    if(Buffer.byteLength(JSON.stringify(data))>1024*1024)throw new SceanError('SETTLEMENT_LEDGER_LIMIT');
+    await this.atomic(path.join(this.runDir(runId),'settlement-dispatches.json'),data);return row.used+1;
   }
 
   async assertRunActivityIdle(runId) {
@@ -274,8 +314,18 @@ export class DurableStore {
       const tickets = await this.activeTickets(dir);
       owner.ticket = Math.max(0, ...tickets.map(t => t.ticket ?? 0)) + 1;
       owner.phase = 'ready'; await this.atomic(phaseFile('r'), owner);
-      const competitors = (await this.activeTickets(dir)).filter(t => t.token !== token);
-      if (competitors.some(t => t.ticket === null || t.ticket < owner.ticket || (t.ticket === owner.ticket && t.token < token))) throw new SceanError('RUN_BUSY');
+      for(let step=0;;step++){
+        checkAbort(signal);
+        const competitors=(await this.activeTickets(dir)).filter(t=>t.token!==token);
+        // A real holder (or an earlier ready ticket) is rejected immediately.
+        if(competitors.some(t=>t.ticket!==null&&(t.ticket<owner.ticket||(t.ticket===owner.ticket&&t.token<token))))throw new SceanError('RUN_BUSY');
+        if(!competitors.some(t=>t.ticket===null))break;
+        // Immediate rejection here lets two contenders reject each other before
+        // either sees the other's ready ticket. Bound the wait so a hung entrant
+        // still fails closed; immutable ticket files continue to govern priority.
+        if(step===LOCK_CHOOSING_RETRY_MS.length)throw new SceanError('RUN_BUSY');
+        await new Promise(resolve=>setTimeout(resolve,LOCK_CHOOSING_RETRY_MS[step]));
+      }
       acquired = true;
       this.held.add(lockKey); checkAbort(signal); return await fn();
     } finally {

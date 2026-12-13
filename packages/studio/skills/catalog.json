@@ -13,11 +13,11 @@
   },
   {
     "name": "character-authoring",
-    "description": "角色塑造（試用草稿 α1）｜以七階段流程塑造能獨立成立、互相影響並支持自由 RP 的人物；由人類選用，與原版角色方法互斥。"
+    "description": "角色塑造｜建立可獨立演繹的人物、選擇角色席及設計當前人物認知；由人選定 Studio 方法與授權。"
   },
   {
     "name": "scean-native-authoring",
-    "description": "依實裝 SCEAN 契約分析完整酒館卡，製作原生角色、StateBlueprint／InitialState、知情範圍與固定 revision 驗證；不執行腳本或製作專屬前端。"
+    "description": "依現行舞台契約製作原生角色、人物認知、StateBlueprint／InitialState、知情範圍與固定 Snapshot；包含功能選擇方法，專屬前端另讀對應 Skill。"
   },
   {
     "name": "scean-compatibility-audit",
@@ -34,5 +34,9 @@
   {
     "name": "scean-frontend-authoring",
     "description": "依 SCEAN W01 實作製作及維護卡片的 HTML/CSS 動態前端，使用公開 Blueprint 綁定、顯示條件與 Host 衍生事實，透過 Card Studio 驗證、預覽、保存及讀回。適用前端製作要求；不負責角色創作方法或整體相容性稽核。"
+  },
+  {
+    "name": "scean-reference-art",
+    "description": "在委託範圍內製作、保存與綁定可重複使用的作品參考圖。"
   }
 ]

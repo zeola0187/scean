@@ -105,7 +105,7 @@ export class CardService {
   scopePolicy(){return this.scopeContext.getStore();}
   withBindingOperation(action,args,context,fn){
     if(!sessionIdentity(context.sessionId))return Promise.resolve(errorResult(new CardError('SESSION','A trusted DSH Session identity is required.')));
-    return this.bindingContext.run({sessionId:context.sessionId,uploadOwner:context.uploadOwner??context.sessionId,action,args},fn);
+    return this.bindingContext.run({sessionId:context.sessionId,uploadOwner:context.uploadOwner??context.sessionId,nativeCallId:context.nativeCallId,action,args},fn);
   }
   async bindingStatus(sessionId){
     if(!sessionIdentity(sessionId))fail('SESSION','A trusted DSH Session identity is required.');
@@ -241,6 +241,26 @@ export class CardService {
     return this.serial(id,async () => {
       aborted(signal); const {record,decoded} = await this.load(id);
       await this.scopePolicy()?.validateSelection?.();
+      const ctx=this.bindingContext.getStore(), policyNow=this.scopePolicy();
+      // Only single-snapshot writes that return the canonical writeReceipt are eligible.
+      // Never infer an invocation identity from text, regenerated calls, or identical edits.
+      const eligible=new Set(['patch','patch_text','scean_character','book_upsert','book_delete','book_patch','book_patch_config','architect_workspace','character_cognition','rollback']);
+      let invocation;
+      if(policyNow && !policyNow.human && eligible.has(ctx?.action) && typeof ctx.nativeCallId==='string' && ctx.nativeCallId.length>0 && ctx.nativeCallId.length<=1024 && ctx.args.document_id===id && ctx.args.expected_revision===expected && Number.isSafeInteger(expected)&&expected>=0){
+        const key=sha(canonical([ctx.sessionId,ctx.nativeCallId])), fingerprint=sha(canonical([id,ctx.action,ctx.args,policyNow.mode,policyNow.epoch]));
+        const claim=await contained(this.root,`.cardstudio-scean/documents/${id}/op-${key}.json`);
+        let prior;try{prior=strictJson(await fs.readFile(claim,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+        if(prior && prior.fingerprint!==fingerprint)fail('STUDIO_OPERATION_CONFLICT','This native call belongs to a different edit or authorization scope. Read the current card.');
+        const saved=record.nativeWrite;
+        if(prior && record.revision===expected+1 && saved?.key===key && saved.fingerprint===fingerprint && saved.receipt?.id===id && saved.receipt.revision===record.revision && saved.receipt.sha256===record.sha256 && saved.receiptHash===sha(canonical(saved.receipt))){
+          aborted(signal);await policyNow.validateSelection?.();this.assertScopeCurrent();
+          return {...saved.receipt,recovery:'already_applied'};
+        }
+        if(record.revision===expected){
+          if(!prior){await fs.writeFile(claim,JSON.stringify({fingerprint}),{flag:'wx'});}
+          invocation={key,fingerprint};
+        }
+      }
       if (record.revision !== expected) fail('REVISION_CONFLICT',expected === undefined ? 'Provide expected_revision from a current read before editing.' : 'Refresh and make a local correction.',{...(expected === undefined ? {} : {expected}),actual:record.revision});
       const next = clone(decoded.card), ids = [...record.entryIds]; const mutation = await transform(next,ids,{record,decoded});
       for(const key of nullableBookSettings) if(!restoringSnapshot && next.data.character_book?.[key]===null && decoded.card.data.character_book?.[key]!==null)
@@ -258,6 +278,9 @@ export class CardService {
       assertManagedBodyGuard({action:policy?.action,reason,before:decoded.card,after:next,beforeIds:record.entryIds,afterIds:verifiedIds,authoring:record.authoring});
       const snapshot = {...record,...extras, revision,sha256:sha(bytes),bytes:bytes.toString('base64'),entryIds:verifiedIds,time:new Date().toISOString(),reason};
       const receipt = writeReceipt({id,revision,sha256:snapshot.sha256,before:decoded.card,after:next,beforeIds:record.entryIds,afterIds:verifiedIds,entryId:mutation?.entry_id});
+      // Receipt and bytes share one published revision; never inherit a prior edit's receipt.
+      delete snapshot.nativeWrite;
+      if(invocation)snapshot.nativeWrite={...invocation,receipt,receiptHash:sha(canonical(receipt))};
       const filename = await contained(this.root,`.cardstudio-scean/documents/${id}/${revision}.json`);
       this.assertScopeCurrent();
       await fs.writeFile(filename,JSON.stringify(snapshot),{flag:'wx'});

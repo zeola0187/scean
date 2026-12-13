@@ -28,11 +28,12 @@ export const TIME_ORIGIN_CAPABILITY='storyTime.originResolution.v1';
 const originTime=run=>run.turns?.some(t=>t.timeConfirmation?.schemaVersion===2||['refine_only','refine_then_advance'].includes(t.timeResolution?.operation?.kind))===true;
 export const AUTHOR_SAVE_CAPABILITY='storyArchitect.v1';
 export const CHARACTER_COGNITION_SAVE_CAPABILITY='characterCognition.chapterWorkspace.v1';
+export const CHARACTER_PERFORMANCE_SAVE_CAPABILITY='characterCognition.performance.v1';
 const characterDomains=['chapterSettlement','characterWorkspaces'];
 const cognition=run=>characterDomains.some(k=>Object.hasOwn(run??{},k))||Object.hasOwn(run?.snapshot??{},'characterCognitionSeeds');
 const methodDomain=run=>Object.hasOwn(run??{},'writingMethod')||[...Object.values(run?.receipts??{}),...Object.values(run?.operationReceipts??{})].some(r=>r?.result?.trace?.writingMethod!==undefined);
 export const WRITING_METHOD_SAVE_CAPABILITY='writingMethod.pinned.v1';
-const capabilities=run=>[...(methodDomain(run)?[WRITING_METHOD_SAVE_CAPABILITY]:[]),...(cognition(run)?[CHARACTER_COGNITION_SAVE_CAPABILITY]:[]),...(run.author?[AUTHOR_SAVE_CAPABILITY]:[]),...(postBody(run)?[POST_BODY_SAVE_CAPABILITY]:[]),...(run.worldRoutine?.schemaVersion===2?AMBIENT_SAVE_CAPABILITIES:[]),...(confirmedTime(run)?[TIME_CONFIRMATION_CAPABILITY]:[]),...(originTime(run)?[TIME_ORIGIN_CAPABILITY]:[])];
+const capabilities=run=>[...(methodDomain(run)?[WRITING_METHOD_SAVE_CAPABILITY]:[]),...(cognition(run)?[CHARACTER_COGNITION_SAVE_CAPABILITY]:[]),...(run.snapshot?.characterCognitionSeeds?.performanceVersion===1?[CHARACTER_PERFORMANCE_SAVE_CAPABILITY]:[]),...(run.author?[AUTHOR_SAVE_CAPABILITY]:[]),...(postBody(run)?[POST_BODY_SAVE_CAPABILITY]:[]),...(run.worldRoutine?.schemaVersion===2?AMBIENT_SAVE_CAPABILITIES:[]),...(confirmedTime(run)?[TIME_CONFIRMATION_CAPABILITY]:[]),...(originTime(run)?[TIME_ORIGIN_CAPABILITY]:[])];
 export const SAVE_LIMITS = Object.freeze({ bytes: 16 * 1024 * 1024, depth: 64, nodes: 300000, turns: 1000, retired: 256, receipts: 4096, records: 100000 });
 const ROOT = [...characterDomains,'author','worldRoutine','worldActivityCheckpoints','storyClock','baselineStoryClock','storyEpoch','storyRevision','worldActivity','baselineWorldActivity','schemaVersion','runId','version','head','snapshot','openingId','baselineState','baselineProvenance','state','stateProvenance','memories','playerHistory','turns','receipts','operationReceipts','retired','banList','proseStyle','writingMode','writingMethod','createdAt','updatedAt'];
 const ROOT_D = [...ROOT, 'narrative'];
@@ -68,7 +69,12 @@ function bounded(value, { portability=true }={}) {
       if (Array.isArray(v) && key==='length') continue;
       if (['__proto__','constructor','prototype'].includes(key) || !Object.hasOwn(d,'value') || !d.enumerable) fail('SAVE_JSON');
       if (Array.isArray(v) && !/^(0|[1-9]\d*)$/.test(key)) fail('SAVE_JSON');
-      if (checkPortability && ENV.test(key)) fail('SAVE_ENVIRONMENT_FIELD');
+      if (checkPortability && ENV.test(key)) {
+        const error=new SceanError('SAVE_ENVIRONMENT_FIELD');
+        error.portabilityPath=at+'/'+key.replaceAll('~','~0').replaceAll('/','~1');
+        error.portabilityField=key;
+        throw error;
+      }
       if (checkPortability && /^(?:\$ref|\$include|externalFile|loadFrom|filePath)$/i.test(key) && typeof d.value==='string' && /^(?:\.\.[\\/]|https?:|file:|[a-z]:|[\\/])/i.test(d.value)) fail('SAVE_EXTERNAL_REFERENCE');
       if (/\p{Surrogate}/u.test(key)) fail('SAVE_UNICODE');
       walk(d.value,depth+1,key==='path'&&cardSelectors.has(v),at+'/'+key.replaceAll('~','~0').replaceAll('/','~1'));
@@ -278,6 +284,8 @@ function checkTrace(trace,attemptId){
     if(!modelStages.includes(stage.stage) && stage.stage!=='validation')fail('SAVE_RECEIPT');
     if(stage.status==='completed')continue;
     if(stage.status==='reused' && modelStages.includes(stage.stage))continue;
+    if(stage.stage==='character'&&stage.status==='unavailable'&&
+      trace.stages.slice(i+1).some(row=>row.stage==='director'&&['completed','reused'].includes(row.status)))continue;
     const directorResumed=stage.stage==='architect' && stage.status==='failed' &&
       trace.stages.slice(i+1).some(row=>row.stage==='director' && ['completed','reused'].includes(row.status));
     if(!directorResumed)fail('SAVE_RECEIPT');

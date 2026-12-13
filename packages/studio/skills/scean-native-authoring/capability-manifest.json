@@ -740,5 +740,6 @@
   "featureProfile": "scean-character-agent-v1",
   "runtimeCommitMeaning": "Legacy saved-plan compatibility token only; current canonical source is pinned by the source hashes below.",
   "runtimeCommit": "45ff63fd8c75f05c010cf4092d08e94dd3cf7ee4",
-  "sourceUpdateNote": "W29 canonical contracts and versioned ambient opt-in; offline structural evidence only for Phase 2D."
+  "sourceUpdateNote": "W29 canonical contracts and versioned ambient opt-in; offline structural evidence only for Phase 2D.",
+  "studioInstructionVersion": "1.2.0"
 }

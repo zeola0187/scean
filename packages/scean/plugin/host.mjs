@@ -1,3 +1,4 @@
+import {PerformanceReceipts,engineMetrics,readerMetrics} from './performance-receipts.mjs';
 import {assertFormalReadiness} from '../authoring/formal-readiness.mjs';
 import { readRunWritingMethod, saveRunWritingMethod, writingMethodLibraryView, saveWritingMethod } from '../core/writing-method.mjs';
 import {WorldRoutineHost} from './world-routine-host.mjs';
@@ -33,7 +34,7 @@ import {HostJobs,JOB_OWNER} from './job-host.mjs';
 import {HostNotifications} from './notification-host.mjs';
 import {FRONTEND_PROFILE} from '../core/frontend.mjs';
 import {CHAPTER_SETTINGS_ACTIONS} from './chapter-settings.mjs';
-import {generatePlayerIdeas,parsePlayerIdeas} from '../core/player-ideas.mjs';
+import {generatePlayerIdeas,generatePlayerCommission,parsePlayerIdeas} from '../core/player-ideas.mjs';
 import {compassAction} from '../core/plot-compass.mjs';
 import {playerWorldbook,playerRecap} from '../core/player-readers.mjs';
 import {PlayerReaders,OPERATOR_READ_ACTIONS,requireReaderAuthority} from './reader-host.mjs';
@@ -42,13 +43,14 @@ import {changeRunLifecycle,lifecycleView} from '../core/run-lifecycle.mjs';
 import {ScriptStore,scriptSummary} from '../core/script-store.mjs';
 import {payloadFromSnapshot,snapshotFromPayload,validatePortableScript} from '../core/portable-script.mjs';
 import {storyClockLabel} from '../core/story-clock.mjs';
+import {StageIllustrations} from './illustration-host.mjs';
 function validChapterDefaults(row){
   if(!row||row.schemaVersion!==1||!Number.isSafeInteger(row.revision)||row.revision<0||Object.keys(row).some(k=>!['schemaVersion','revision','settings','operationId','fingerprint'].includes(k)))fail('HOST_METADATA','章節摘要預設值格式不正確。');
   try{validateChapterSettings(row.settings);}catch{fail('HOST_METADATA','章節摘要預設值格式不正確。');}
   if(row.revision===0?(row.operationId!==undefined||row.fingerprint!==undefined):(!row.operationId||row.fingerprint!==hash({settings:row.settings,expectedRevision:row.revision-1,operationId:row.operationId})))fail('HOST_METADATA','章節摘要預設值格式不正確。');
 }
 const LIFECYCLE_ACTIONS=new Set(['runRecycleList','runLifecycleStatus','runTrash','runRestore']);
-const RUN_MUTATIONS=new Set(['compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen','worldRoutinePulse','worldRoutineRetry','diaryRequest','inspirationSettingsSave','playerBind','draftSave','turn','rollback','regenerate','operationSubmit','summaryStart','chapterSettings','chapterSummarize','chapterAuto','chapterClose','banList','writingModeSave','proseStyleSave','writingMethodSave','writingMethodLibrarySave','agentModelsSave','presentationApply','presentationRestore']);
+const RUN_MUTATIONS=new Set(['compassGenerate','compassAdopt','compassClear','compassBlind','playerNoteAdd','playerNoteDelete','playerPinAdd','playerPinRemove','worldFeedSeen','worldRoutinePulse','worldRoutineRetry','worldRoutineCancel','diaryRequest','inspirationSettingsSave','playerBind','draftSave','turn','rollback','regenerate','operationSubmit','summaryStart','chapterSettings','chapterSummarize','chapterAuto','chapterClose','chapterSettlementRetry','banList','writingModeSave','proseStyleSave','writingMethodSave','writingMethodLibrarySave','agentModelsSave','presentationApply','presentationRestore']);
 const PLAYBACK_STATUSES=new Set(['available','unselected','source_missing','source_recycled','source_pending','session_archived','unavailable']);
 
 function fail(code,message){throw Object.assign(new Error(message),{code});}
@@ -96,14 +98,15 @@ async function waitForChapterOwner(owner, signal) {
 }
 
 export class SceanHost {
-  constructor({engine,root,now=()=>Date.now(),bindingTtlMs=86400000,summaryEnabled=false,chapterModelsEnabled=false,chapterRetrievalEnabled=false,chapterProviderSettings,chapterRuntimeFactory,modelRouting,onChapterConfigurationChanged,maxConcurrentOperations=4,jobLedgerOptions={},notificationOptions={},worldRoutineAutomatic=true,worldRoutineTrace,characterWorkspaceLimits,chapterConcurrency=2}) {
+  constructor({engine,root,now=()=>Date.now(),bindingTtlMs=86400000,summaryEnabled=false,chapterModelsEnabled=false,chapterRetrievalEnabled=false,chapterProviderSettings,chapterRuntimeFactory,modelRouting,dialogueTags,onChapterConfigurationChanged,maxConcurrentOperations=4,jobLedgerOptions={},notificationOptions={},worldRoutineAutomatic=true,worldRoutineTrace,characterWorkspaceLimits,chapterConcurrency=2,illustration,performanceEnvironment}) {
     this.routineRunIds=new Set();this.worldRoutine=new WorldRoutineHost(this,{automatic:worldRoutineAutomatic,onTrace:worldRoutineTrace});
     this.summaryEnabled=summaryEnabled===true;this.summaryRunning=new Map();
     this.chapterModelsEnabled=chapterModelsEnabled===true;this.chapterRunning=new Map();this.chapterAutoArmed=new Set();this.closing=false;
     this.writerSummaryArmed=new Set();this.automaticSummaryFailures=new Map();this.chapterSchedule=new Map();this.chapterDeferred=new Map();this.chapterScheduling=new Map();this.chapterAutoRetries=new Map();this.chapterDeferDelayMs=3000;this.chapterDeferMax=40;this.chapterAutoRetryLimit=2;this.chapterAutoRetryDelayMs=4000;
     this.chapterRetrievalEnabled=chapterModelsEnabled===true;this.chapterContextArmed=new Set();
     this.capacityWarnings=new Map();this.modelRouting=modelRouting;this.routingSaves=new Set();this.chapterProviderSettings=chapterProviderSettings;this.chapterRuntimeFactory=chapterRuntimeFactory;this.onChapterConfigurationChanged=onChapterConfigurationChanged;this.globalSettingsUpdating=false;this.globalSettingsRevision=null;
-    this.engine=engine;this.root=root;this.now=now;this.bindingTtlMs=bindingTtlMs;this.openings=new OpeningSelections(this);this.scripts=new ScriptStore({root});this.scriptSaves=new Set();
+    this.illustration=illustration?new StageIllustrations({store:engine.store,now,...illustration}):null;
+    this.engine=engine;this.dialogueTags=dialogueTags;this.root=root;this.now=now;this.bindingTtlMs=bindingTtlMs;this.openings=new OpeningSelections(this);this.scripts=new ScriptStore({root});this.scriptSaves=new Set();
     this.presentations=engine.store?.root?new PresentationHost({store:engine.store,now}):null;this.presentationSaves=new Set();this.ideaJobs=new Map();
     if(!Number.isSafeInteger(maxConcurrentOperations)||maxConcurrentOperations<1||maxConcurrentOperations>16)fail('HOST_CONCURRENCY','Use a Host concurrency limit between 1 and 16.');
     if(!Number.isInteger(chapterConcurrency)||chapterConcurrency<1||chapterConcurrency>3)fail('INVALID_CHAPTER_CONCURRENCY');
@@ -112,6 +115,9 @@ export class SceanHost {
     this.maxConcurrentOperations=maxConcurrentOperations;this.auxRunning=new Map();this.jobs=new HostJobs(this,jobLedgerOptions);this.notifications=new HostNotifications(this,notificationOptions);
     this.agentDiagnostics=new AgentDiagnostics(this);this.diagnosticGrants=new Map();this.running=new Map();this.activeOperations=new Map();this.usedOperations=new Set();this.progressByRun=new Map();this.draftQueues=new Map();this.metadata={schemaVersion:1,runs:[],bindings:[],drafts:{}};this.writeQueue=Promise.resolve();
     this.playerReaders=new PlayerReaders(this);
+    this.performanceReceipts=new PerformanceReceipts(root,{environment:performanceEnvironment});
+    this.engine.recordPerformance=a=>this.performanceReceipts.add('engine',a,engineMetrics(a));
+    this.readerPerformanceSeen=new Map();
   }
   async init(){
     await mkdir(this.root,{recursive:true});
@@ -298,9 +304,15 @@ export class SceanHost {
   }
   async scopedRuns(scope){
     if(!scope)return [];
+    const project=run=>sameCardScope(scope,snapshotCardScope(run.snapshot))?{...runSource(run),cardId:run.snapshot.cardId,revision:run.snapshot.revision,title:String(run.snapshot.card?.data?.name??run.snapshot.card?.name??run.snapshot.cardId).slice(0,500)}:null;
+    if(this.engine.store?.listProjectedRuns){
+      const {rows,projected}=await this.engine.store.listProjectedRuns(project);
+      this.metadata.runs=rows;
+      return rows.filter(row=>projected.has(row.runId)).map(row=>({...row,...projected.get(row.runId)}));
+    }
     const rows=await this.refreshRuns(),visible=[];
     // The derived index is not an authorization source. Check saved snapshots.
-    for(const row of rows){const run=await this.engine.store.read(row.runId);if(sameCardScope(scope,snapshotCardScope(run.snapshot)))visible.push({...row,...runSource(run),cardId:run.snapshot.cardId,revision:run.snapshot.revision,title:String(run.snapshot.card?.data?.name??run.snapshot.card?.name??run.snapshot.cardId).slice(0,500)});}
+    for(const row of rows){const run=await this.engine.store.read(row.runId);const fields=project(run);if(fields)visible.push({...row,...fields});}
     return visible;
   }
   async assertRunCardScope(runId,scope,{includeTrashed=false}={}){
@@ -400,7 +412,7 @@ export class SceanHost {
     if(attempt?.recovery)base.recovery=attempt.recovery;if(base.lastFailure && inspected.lastFailure?.attemptId===base.attemptId && inspected.lastFailure?.requestId===base.requestId && (inspected.lastFailure.bodyAvailable||inspected.lastFailure.stageAvailable))base.lastFailure={...base.lastFailure,...inspected.lastFailure};
     return {...base,canonical,version:canonical.version,head:canonical.head};
   }
-  async turn({runId,input,requestId,signal,operationId,baseVersion,baseHead,viewerId,timeConfirmation,resumeAttemptId,stageAttemptId,[JOB_OWNER]:job}){
+  async turn({runId,input,requestId,signal,operationId,baseVersion,baseHead,viewerId,timeConfirmation,resumeAttemptId,stageAttemptId,stageCrashReconciled,stageRecoveryAction,[JOB_OWNER]:job}){
     if(!this.metadata.runs.some(r=>r.runId===runId))fail('RUN_NOT_FOUND','Unknown SCEAN run.');
     if(typeof input!=='string'||!input.trim()||input.length>20000)fail('INPUT','Enter bounded player text.');
     if(typeof requestId!=='string'||!requestId)fail('REQUEST_ID','A stable requestId is required.');
@@ -433,13 +445,16 @@ export class SceanHost {
     const progress={runId,requestId,operationId,attemptId:null,stage:'memory',status:'pending',sequence:0,events:[]};this.progressByRun.set(runId,progress);
     try{
       await this.draftSave({runId,input,requestId,...(viewerId===undefined?{}:{viewerId})},controller);
-      const executeTurn=()=>this.engine.turn({runId,input,requestId,operationId,baseVersion,baseHead,timeConfirmation,resumeAttemptId,stageAttemptId,chapterContextEnabled:this.writerSummaryArmed.has(runId)?false:undefined,signal:signal?AbortSignal.any([controller.signal,signal]):controller.signal,onProgress:event=>{owner.attemptId=event.attemptId;const owned={...event,operationId};Object.assign(progress,owned);progress.events.push(owned);if(progress.events.length>100)progress.events.shift();}});
+      const executeTurn=()=>this.engine.turn({runId,input,requestId,operationId,baseVersion,baseHead,timeConfirmation,resumeAttemptId,stageAttemptId,stageCrashReconciled:job?stageCrashReconciled:undefined,stageRecoveryAction:job?stageRecoveryAction:undefined,chapterContextEnabled:this.writerSummaryArmed.has(runId)?false:undefined,signal:signal?AbortSignal.any([controller.signal,signal]):controller.signal,onProgress:event=>{owner.attemptId=event.attemptId;const owned={...event,operationId};Object.assign(progress,owned);progress.events.push(owned);if(progress.events.length>100)progress.events.shift();}});
       let result;const waits=[10,20,40,80,120,160,200,240,320,400,500,600,800,1000];let observedBackgroundCommit=this.worldRoutine.committing.has(runId)||this.worldRoutine.active?.has(runId)===true;for(let admission=0;;admission++){try{result=await executeTurn();break;}catch(e){observedBackgroundCommit||=this.worldRoutine.committing.has(runId)||this.worldRoutine.active?.has(runId)===true;if(e.code!=='RUN_BUSY'||e.sceanFailure||!observedBackgroundCommit||admission>=waits.length)throw e;await new Promise(r=>setTimeout(r,waits[admission]));}}
       Object.assign(progress,{stage:'commit',status:'committed',commitId:result.commitId});
       const summary=this.metadata.runs.find(row=>row.runId===runId);if(summary)Object.assign(summary,{version:result.version,turnCount:result.turn,updatedAt:new Date(this.now()).toISOString()});
       if(this.metadata.drafts[runId]?.requestId===requestId){delete this.metadata.drafts[runId];try{await this.persist();}catch{progress.draftCleanup='pending_restart_reconciliation';}}
       if(viewerId!==undefined&&this.metadata.pageDrafts[runId]?.[viewerId]?.requestId===requestId){delete this.metadata.pageDrafts[runId][viewerId];try{await this.persist();}catch{progress.draftCleanup='pending_restart_reconciliation';}}
-      const projected=publicTurnResult(result,result.storyClock?await this.engine.store.read(runId):undefined);
+      const committedRun=result.storyClock?await this.engine.store.read(runId):undefined;
+       const committedTurn=committedRun?.turns.find(t=>t.commitId===result.commitId);
+       if(committedTurn&&!admissionRun.turns.some(t=>t.commitId===result.commitId)){this.dialogueTags?.schedule(committedRun,committedTurn);this.illustration?.schedule(committedRun,committedTurn);}
+       const projected=publicTurnResult(result,committedRun);
       // Finish projection IO before arming the existing background callback:
       // finally must release the foreground owner before its next microtask.
       await this.ensureRequiredChapterSettlement(runId).catch(()=>{});
@@ -480,7 +495,10 @@ export class SceanHost {
   async runView(request){
     this.requireRun(request.runId);if(request.requestId!==undefined)safeId(request.requestId);
     const run=await this.engine.store.read(request.runId),progress=this.progressByRun.get(request.runId);
-    const view=this.presentations?await this.presentations.decorate(run,publicRunView(run,request)):publicRunView(run,request);
+    const last=run.turns.at(-1),tagging=this.dialogueTags?.pending(run,last)===true;
+    const withTags=last&&this.dialogueTags?await this.dialogueTags.decoratedRun(run,[last.commitId]):run;
+    const view=this.presentations?await this.presentations.decorate(run,publicRunView(withTags,request)):publicRunView(withTags,request);
+    if(tagging&&!view.lastTurn?.dialoguePresentation)view.dialogueTagsPending=last.commitId;
     if(run.author){
       const key=JSON.stringify([run.runId,run.snapshot.hash,run.version,run.head,run.updatedAt]);
       if(!this.capacityWarnings.has(key)){
@@ -532,12 +550,14 @@ export class SceanHost {
   }
   async playerIdeas(request,signal){
     this.requireRun(request.runId);if(this.closing)fail('HOST_CLOSING');
+    if(request.action==='playerIdeas'&&request.mode!==undefined&&request.mode!=='commission')fail('DRAFT_INPUT','不支援的想法操作。');
+    if(request.action==='playerIdeas'&&request.mode==='commission'&&request.savedOnly!==undefined)fail('DRAFT_INPUT','委託草稿不會寫入想法快取。');
     if(request.action==='playerIdeas'&&request.savedOnly===true)return this.readSavedPlayerIdeas(request,signal);
     if(this.ideaJobs.has(request.runId)||this.ideaJobs.size>=this.maxConcurrentOperations)fail('IDEAS_BUSY','正在取得想法，請等候這次結果。');
     const controller=new AbortController(),owner={controller,promise:null};this.ideaJobs.set(request.runId,owner);
     const joined=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
     try{
-      owner.promise=request.action==='compassGenerate'?compassAction(this.engine,request,joined):(async()=>{
+      owner.promise=request.action==='compassGenerate'?compassAction(this.engine,request,joined):request.mode==='commission'?generatePlayerCommission(this.engine,{...request,signal:joined}):(async()=>{
         const result=await generatePlayerIdeas(this.engine,{...request,signal:joined});
         await this.savePlayerIdeas(result,joined);return result;
       })();
@@ -547,7 +567,9 @@ export class SceanHost {
   }
   async historyReadAction(action,request){
     this.requireRun(request.runId);const run=await this.engine.store.read(request.runId);
-    return ({historySearch:searchHistory,historyRead:readHistory,historyPage:pageHistory}[action])(run,{...request,presentation:action==='historyPage'});
+    const opts={...request,presentation:action==='historyPage'};
+    if(action==='historyPage'&&this.dialogueTags){const page=pageHistory(run,opts);const tagged=await this.dialogueTags.decoratedRun(run,page.turns.map(t=>t.commitId));return pageHistory(tagged,opts);}
+    return ({historySearch:searchHistory,historyRead:readHistory,historyPage:pageHistory}[action])(run,opts);
   }
   async summaryStatus(runId){this.requireRun(runId);const run=await this.engine.store.read(runId),chapterMode=run.narrative?.chapterSettings?.autoEnabled===true&&!this.writerSummaryArmed.has(runId);return {...narrativeView(run),enabled:this.summaryEnabled,contextMode:chapterMode?'chapter_3_plus_8':'legacy_rolling',coverage:chapterMode?chapterContextSources(run).diagnostics:selectNarrative(run,{recentWindow:this.engine.recentWindow}).diagnostics,autoArmed:this.writerSummaryArmed.has(runId)};}
   async summaryStart(request,signal){
@@ -684,19 +706,20 @@ export class SceanHost {
     const eligible=chapterEligibility(run);
     return eligible.eligible?beginSettlement(this.engine.store,runId,{candidate:eligible,expectedHead:headOf(run)}):run;
   }
-  launchRequiredChapterSettlement(runId,{retryId}={}){
+  launchRequiredChapterSettlement(runId,{retryId,expectedCheckpointId}={}){
     if(this.closing||this.chapterRunning.has(runId))return null;
     const reserved=new Set([...this.running.keys(),...this.summaryRunning.keys(),...this.chapterRunning.keys(),...this.auxRunning.keys(),...this.jobs.active.keys()]);
     if(!reserved.has(runId)&&reserved.size>=this.maxConcurrentOperations)return null;
     const controller=new AbortController(),owner={controller,operationId:retryId??'required-chapter',requiredSettlement:true,fingerprint:null,promise:null};
     this.chapterRunning.set(runId,owner);
     const work=(async()=>{
+      let chapterOperationId=null,chapterStarted=null;const started=performance.now();
       try{
         const cognitive=await import('../core/character-workspace.mjs');
-        return await executeSettlement(this.engine.store,runId,{
-          signal:controller.signal,retryId,concurrency:this.chapterConcurrency,
+        const saved=await executeSettlement(this.engine.store,runId,{
+          signal:controller.signal,retryId,expectedCheckpointId,concurrency:this.chapterConcurrency,
           summarize:async(run,active)=>{
-            const operationId=active.summary.operationId;
+            const operationId=active.summary.operationId;chapterOperationId=operationId;chapterStarted=active.id;
             const previous=run.narrative?.operations?.[operationId];
             if(previous?.status==='completed'&&previous.result?.created)return previous.result;
             if(!this.chapterModelsEnabled)fail('CHAPTER_MODELS_DISABLED','Chapter models are unavailable; settlement remains required.');
@@ -719,7 +742,21 @@ export class SceanHost {
           maintain:args=>cognitive.maintainChapterCognition({...args,model:this.engine.model,limits:this.characterWorkspaceLimits}),
           apply:cognitive.applyChapterWorkspaceResults,
         });
-      }catch(error){return {error:error.code??'CHAPTER_SETTLEMENT_FAILED'};}
+        const settled=saved.chapterSettlement?.active??saved.chapterSettlement?.last;
+        const result=settlementStatus(saved),operationId=settled?.summary?.operationId??chapterOperationId??settled?.summary?.result?.operationId;
+        const analysis=saved.narrative?.operations?.[operationId]?.stages?.[0];
+        if(settled?.id&&operationId)this.performanceReceipts.add('chapter',{runId,operationId,kind:'required_chapter'},
+          {clock:'host_monotonic_ms',start:started,end:performance.now(),lifecycle:saved.recycle?.revision??0,
+           chapterId:settled.id,status:result.status,analysis:analysis?.stage==='chapter_analysis'?(analysis.error?'failed':analysis.status):null,
+           analysisError:analysis?.error?.code??null,boundaryFallback:saved.narrative?.chapters?.find(c=>c.id===result.chapter?.id)?.boundary?.reason??null,
+           summary:result.summary.status,characterStates:result.characters.reduce((counts,c)=>(counts[c.status]=(counts[c.status]??0)+1,counts),{}),inputUnblocked:!result.blocked});
+        return saved;
+      }catch(error){
+        const code=/^[A-Z0-9_]{1,64}$/.test(error.code??'')?error.code:'CHAPTER_SETTLEMENT_FAILED';
+        if(chapterOperationId)this.performanceReceipts.add('chapter',{runId,operationId:chapterOperationId,kind:'required_chapter'},
+          {clock:'host_monotonic_ms',start:started,end:performance.now(),chapterId:chapterStarted,status:'failed',code,inputUnblocked:false});
+        return {error:error.code??'CHAPTER_SETTLEMENT_FAILED'};
+      }
       finally{if(this.chapterRunning.get(runId)===owner)this.chapterRunning.delete(runId);await this.refreshRuns().catch(()=>{});void this.scheduleAutomaticSettlementRetry(runId).catch(()=>{});}
     })();
     owner.promise=work;this.chapterBackground??=new Set();this.chapterBackground.add(work);work.finally(()=>this.chapterBackground.delete(work));return work;
@@ -822,7 +859,8 @@ export class SceanHost {
     const run=await this.ensureRequiredChapterSettlement(request.runId);
     if(run.chapterSettlement?.last?.retryIds.includes(request.operationId))return settlementStatus(run);
     if(!run.chapterSettlement?.active)fail('CHAPTER_SETTLEMENT_NOT_PENDING','No chapter work needs recovery.');
-    this.launchRequiredChapterSettlement(request.runId,{retryId:request.operationId});
+    if(request.expectedCheckpointId!==undefined&&settlementStatus(run).expectedCheckpointId!==request.expectedCheckpointId)fail('CHAPTER_CHECKPOINT_CHANGED','結章續跑資料已改變，請重新整理。');
+    this.launchRequiredChapterSettlement(request.runId,{retryId:request.operationId,expectedCheckpointId:request.expectedCheckpointId});
     return settlementStatus(await this.engine.store.read(request.runId));
   }
   scheduleChapterAfterTurn(runId,commitId){
@@ -897,7 +935,8 @@ export class SceanHost {
     try{
       const result=await this.engine[action]({...request,chapterContextEnabled:undefined,signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,onProgress:event=>{owner.attemptId=event.attemptId;Object.assign(progress,event,{operationId:request.operationId});progress.events.push({...event,provisional:true});if(progress.events.length>100)progress.events.shift();}});
       Object.assign(progress,{status:result.status,stage:action,version:result.version});
-      if(action==='regenerate'&&result.status==='committed'){await this.ensureRequiredChapterSettlement(request.runId).catch(()=>{});this.scheduleChapterAfterTurn(request.runId,result.commitId);}
+      if(this.illustration&&['regenerate','rollback'].includes(action)){void this.engine.store.read(request.runId).then(run=>this.illustration.retire(run)).catch(()=>{});}
+      if(action==='regenerate'&&result.status==='committed'){const fresh=await this.engine.store.read(request.runId);const turn=fresh.turns.find(t=>t.commitId===result.commitId);if(turn){this.dialogueTags?.schedule(fresh,turn);this.illustration?.schedule(fresh,turn);}await this.ensureRequiredChapterSettlement(request.runId).catch(()=>{});this.scheduleChapterAfterTurn(request.runId,result.commitId);}
       await this.refreshRuns();await this.persist().catch(()=>{});
       return {...publicTurnResult(result,result.storyClock?await this.engine.store.read(request.runId):undefined),...Object.fromEntries(['kind','operationId','head','retiredCommitId','retiredBy','retiredAtVersion'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]))};
     }catch(error){Object.assign(progress,{status:controller.signal.aborted?'cancelled':'failed',lastFailure:safeFailure(error,action)});throw error;}
@@ -972,7 +1011,28 @@ export class SceanHost {
   }
   async diagnosticsRead(request,authority,signal){
     signal?.throwIfAborted();
-    const row=this.diagnosticGrantRow(request,authority),run=await this.engine.inspect(request.runId);
+    const row=this.diagnosticGrantRow(request,authority);
+    if(request.view==='character-cognition'){
+      const canonical=await this.engine.store.read(request.runId);
+      signal?.throwIfAborted();
+      this.diagnosticGrantRow(request,authority);
+      const scope={scope:'operator-private',expiresAt:row.expiresAt,sharedExportAllowed:false};
+      const enabled=canonical.snapshot.characterCognitionSeeds?.performanceVersion===1;
+      const actors=canonical.snapshot.characters.filter(a=>a.id!=='player');
+      const actor=request.characterId===undefined?null:actors.find(a=>a.id===request.characterId);
+      if(request.characterId!==undefined&&!actor)fail('UNKNOWN_CHARACTER','Character does not belong to this Run.');
+      if(!actor)return {runId:canonical.runId,enabled,actors:actors.map(({id,name})=>({id,name})),diagnostics:scope};
+      const {characterWorkspaceFor}=await import('../core/character-workspace.mjs');
+      signal?.throwIfAborted();
+      this.diagnosticGrantRow(request,authority);
+      const view=characterWorkspaceFor(canonical,actor.id);
+      const latest=canonical.characterWorkspaces?.[actor.id]?.revisions?.find(r=>r.id===view.revision);
+      return {runId:canonical.runId,enabled,actor:{id:actor.id,name:actor.name},selfDescription:view.selfDescription,
+        currentCognition:view.currentCognition??null,coverage:view.coverage,revision:view.revision,
+        lastMaintenance:latest?{source:latest.source,previousRevision:latest.parent,delta:latest.cognitionDelta??null}:null,
+        diagnostics:scope};
+    }
+    const run=await this.engine.inspect(request.runId);
     signal?.throwIfAborted();
     this.diagnosticGrantRow(request,authority);
     const canonical=await this.engine.store.read(request.runId);this.diagnosticGrantRow(request,authority);
@@ -989,22 +1049,32 @@ export class SceanHost {
     return backstageView(await this.engine.store.read(runId));
   }
   diagnosticsRevoke(request,authority){this.diagnosticGrantRow(request,authority);this.diagnosticGrants.delete(request.grantToken);return {runId:request.runId,revoked:true};}
-  async startFromStudio({snapshot,authoringSessionId,generation,initialState,playerName,requestId,signal}){
+  async startFromStudio({snapshot,authoringSessionId,generation,initialState,playerName,requestId,artwork,signal}){
     signal?.throwIfAborted();this.validateOwner(authoringSessionId,generation);
+    const reviewedStoryHash=snapshot.hash;
     snapshot=normalizeStudioHandoffSnapshot(snapshot);
-    if(playerName===undefined&&snapshot.card?.data&&snapshotCardScope(snapshot))return this.openings.prepare({snapshot,authoringSessionId,generation,initialState,requestId,signal});
+    const illustrationPin=artwork?this.prepareIllustrationPublication(snapshot,artwork,'draft-art-'+hash({snapshot:snapshot.hash,expectedHash:artwork.expectedHash}),reviewedStoryHash):null;
+    if(playerName===undefined&&snapshot.card?.data&&snapshotCardScope(snapshot))return this.openings.prepare({snapshot,authoringSessionId,generation,initialState,requestId,illustrationPin,signal});
     const created=await this.createRun({snapshot,initialState,...(playerName!==undefined?{playerName}:{})});
+    if(illustrationPin)this.illustration.service().pinRun(created.runId,illustrationPin);
     const binding=this.issueBinding(created.runId,authoringSessionId,generation);
     await this.persist();return {runId:created.runId,binding};
   }
-  async publishFromStudio({snapshot,authoringSessionId,generation,requestId,review,signal}){
+  prepareIllustrationPublication(snapshot,artwork,publicationId,reviewedStoryHash=snapshot.hash){
+    const svc=this.illustration?.service();if(!svc)fail('ILLUSTRATION_NOT_CONFIGURED');
+    if(!artwork||artwork.workId!==snapshot.cardId||!(/^[a-f0-9]{64}$/.test(artwork.expectedHash??'')))fail('ILLUSTRATION_SOURCE_INVALID');
+    if(reviewedStoryHash!==snapshot.hash&&reviewedStoryHash!==snapshot.source?.nativeHandoffCompatibility?.providerSnapshotHash)fail('ILLUSTRATION_PUBLICATION_STALE');
+    const pub=svc.publish(artwork.workId,{publicationId,storyHash:reviewedStoryHash,expectedHash:artwork.expectedHash});
+    return {publicationId,storyHash:reviewedStoryHash,expectedHash:pub.hash};
+  }
+  async publishFromStudio({snapshot,authoringSessionId,generation,requestId,review,artwork,signal}){
     signal?.throwIfAborted();this.validateOwner(authoringSessionId,generation);if(this.closing)fail('HOST_CLOSING');
     const fixed=normalizeStudioHandoffSnapshot(snapshot);if(!snapshotCardScope(fixed))fail('SCRIPT_CARD_SCOPE');
     validateInitialTemporal(fixed,materializeInitialState(fixed.stateBlueprint,fixed.initialState,fixed.characters).state);
     if(review!==undefined){
+      assertFormalReadiness(fixed);
       if(!review||typeof review!=='object'||Array.isArray(review)||review.snapshotHash!==snapshot.hash||review.documentId!==fixed.cardId||review.revision!==fixed.revision||!['pending','completed','not_recorded'].includes(review.status))fail('SCRIPT_REVIEW_MISMATCH');
       if(review.status==='completed'&&(review.coverage!=='complete'||!['pass','needs_changes'].includes(review.verdict)||typeof review.receiptId!=='string'||!/^[a-f0-9]{64}$/.test(review.evidenceFingerprint??'')))fail('SCRIPT_REVIEW_MISMATCH');
-      assertFormalReadiness(fixed);
       if(review.status!=='completed'||review.verdict!=='pass')fail('SCEAN_REVIEW_PENDING','目前版本沒有通過作品審閱。');
       // Compatibility promotion is deterministic and preserves the reviewed
       // provider hash. A different card/Preset/opening cannot reuse its review.
@@ -1012,15 +1082,17 @@ export class SceanHost {
       if(reviewedHash!==review.snapshotHash)fail('SCRIPT_REVIEW_MISMATCH');
       review={...plain(review),publicationBinding:{reviewedSnapshotHash:review.snapshotHash,publishedSnapshotHash:fixed.hash,transform:fixed.source?.nativeHandoffCompatibility?.kind??'none'}};
     }
+    if(artwork)this.prepareIllustrationPublication(fixed,artwork,this.scripts.identity(authoringSessionId,requestId),snapshot.hash);
     const work=this.scripts.publish({snapshot:fixed,authoringSessionId,generation,requestId,review,now:this.now(),signal});this.scriptSaves.add(work);
     try{return scriptSummary(await work);}finally{this.scriptSaves.delete(work);}
   }
-  async publishedSnapshotFromStudio({authoringSessionId,generation,cardScope,snapshotHash,signal}){
+  async publishedSnapshotFromStudio({authoringSessionId,generation,cardScope,snapshotHash,artworkHash,signal}){
     signal?.throwIfAborted();this.validateOwner(authoringSessionId,generation);
     if(!/^[a-f0-9]{64}$/.test(snapshotHash))fail('SCRIPT_REVIEW_MISMATCH');
     const rows=await this.scripts.list();signal?.throwIfAborted();this.validateOwner(authoringSessionId,generation);
     const row=rows.find(r=>r.sourceSessionId===authoringSessionId&&sameCardScope(cardScope,snapshotCardScope(r.snapshot))&&
-      r.review?.publicationBinding?.reviewedSnapshotHash===snapshotHash&&r.review?.publicationBinding?.publishedSnapshotHash===r.snapshot.hash);
+      r.review?.publicationBinding?.reviewedSnapshotHash===snapshotHash&&r.review?.publicationBinding?.publishedSnapshotHash===r.snapshot.hash&&
+      (artworkHash===undefined||this.illustration?.service()?.readPublication(r.scriptId)?.hash===artworkHash));
     return row?scriptSummary(row):null;
   }
   async scriptStatusFromStudio({authoringSessionId,generation,requestId,cardScope,signal}){
@@ -1045,7 +1117,10 @@ export class SceanHost {
     const snapshot=plain(row.snapshot);delete snapshot.hash;
     snapshot.source={...snapshot.source,script:{scriptId,scriptHash,sourceSessionId:row.sourceSessionId},authoring:{sessionId:authoringSessionId,generation}};
     const requestId='script-'+hash({authoringSessionId,operationId});
-    const result=await this.openings.prepare({snapshot,authoringSessionId,generation,requestId,script:{scriptId,scriptHash,operationId},signal});
+    const art=this.illustration?.service()?.readPublication(scriptId);
+    if(art&&art.manifest.storyHash!==row.snapshot.hash&&art.manifest.storyHash!==row.snapshot.source?.nativeHandoffCompatibility?.providerSnapshotHash)fail('ILLUSTRATION_PUBLICATION_STALE');
+    const illustrationPin=art?{publicationId:scriptId,storyHash:art.manifest.storyHash,expectedHash:art.hash}:null;
+    const result=await this.openings.prepare({snapshot,authoringSessionId,generation,requestId,script:{scriptId,scriptHash,operationId},illustrationPin,signal});
     return {...result,scriptId,scriptHash};
   }
   async scriptAction(request,scope,authority,signal){
@@ -1144,6 +1219,26 @@ export class SceanHost {
           catch(error){fail(/^INSPIRATION_[A-Z_]+$/.test(error.message)?error.message:'INSPIRATION_SETTINGS_FAILED');}
           break;
         }
+        case 'readerPerformance':{
+          requireReaderAuthority('settlementBody',authority);
+          const row=this.jobs.ledger.records.findLast(r=>r.runId===request.runId&&r.operationId===request.operationId&&r.requestId===request.requestId);
+          const live=this.progressByRun.get(request.runId);
+          const attempt=row?.attemptId??(live?.operationId===row?.operationId?live?.attemptId:null);
+          const metrics=readerMetrics(request.metrics);
+          const admissionOnly=metrics&&request.attemptId==null&&Object.entries(metrics).every(([k,v])=>v==null||['sent','receipt','failed','cancelled','retryRequested'].includes(k));
+          if(!row||!scopedRun||request.lifecycle!==(scopedRun.recycle?.revision??0)||!metrics||(!admissionOnly&&(!attempt||attempt!==request.attemptId)))fail('PERFORMANCE_BINDING');
+          const page=typeof request.pageId==='string'&&/^[a-f0-9-]{36}$/.test(request.pageId)?request.pageId:null;
+          const milestone=metrics.chapterReleased!=null?'unlocked':metrics.failed!=null?'failed':metrics.cancelled!=null?'cancelled':metrics.retryRequested!=null?'retry':metrics.canonicalDisplayed!=null||metrics.inputReady!=null||metrics.chapterWaiting!=null?'canonical':metrics.previewDisplayed!=null?'preview':'submit';
+          const reportedAttempt=admissionOnly?null:attempt;
+          const key=[row.operationId,reportedAttempt,request.lifecycle,page,milestone].join('/');
+          if(!this.readerPerformanceSeen.has(key)){
+            this.readerPerformanceSeen.set(key,true);
+            if(this.readerPerformanceSeen.size>1024)this.readerPerformanceSeen.delete(this.readerPerformanceSeen.keys().next().value);
+            const headTurn=scopedRun.turns.at(-1);
+            this.performanceReceipts.add('reader',{...row,attemptId:reportedAttempt},{clock:'page_relative_ms',page,lifecycle:request.lifecycle,milestone,turn:headTurn?.requestId===row.requestId?headTurn.turn:null,...metrics});
+          }
+          value={received:true};break;
+        }
         case 'settlementBody':value=await this.savedSettlementBody(request);break;
         case 'worldRoutineRead':this.requireRun(request.runId);value=await this.worldRoutine.read(request,authority);break;
         case 'playerNotes':case 'playerNoteAdd':case 'playerNoteDelete':{this.requireRun(request.runId);
@@ -1157,7 +1252,7 @@ export class SceanHost {
         case 'worldFeed':case 'worldFeedSeen':{this.requireRun(request.runId);if(!authority?.principal||authority.allowGlobalSettings!==true)fail('ROUTINE_READER_DENIED');
           if(request.action==='worldFeedSeen'){value=await markFeedSeen(this.engine.store,request.runId,{forumSequence:request.forumSequence,ids:request.ids??[],expectedLifecycleRevision:request.expectedLifecycleRevision});break;}
           const run=await this.engine.store.read(request.runId);value=worldFeed(run,await readFeedCursor(this.engine.store,request.runId));break;}
-        case 'worldRoutinePulse':case 'worldRoutineRetry':case 'diaryRequest':{if(!authority.principal||authority.allowGlobalSettings!==true||request.action==='diaryRequest'&&authority.allowPrivateDiagnostics!==true)fail('WORLD_ROUTINE_DENIED');this.requireRun(request.runId);value=request.action==='worldRoutinePulse'?await this.worldRoutine.drain({...request,signal}):request.action==='worldRoutineRetry'?await this.worldRoutine.retry(request):await this.worldRoutine.diaryRequest(request);break;}
+        case 'worldRoutinePulse':case 'worldRoutineRetry':case 'worldRoutineCancel':case 'diaryRequest':{if(!authority.principal||authority.allowGlobalSettings!==true||request.action==='diaryRequest'&&authority.allowPrivateDiagnostics!==true)fail('WORLD_ROUTINE_DENIED');this.requireRun(request.runId);value=request.action==='worldRoutinePulse'?await this.worldRoutine.drain({...request,signal}):request.action==='worldRoutineRetry'?await this.worldRoutine.retry(request,authority):request.action==='worldRoutineCancel'?await this.worldRoutine.cancelPending(request,authority):await this.worldRoutine.diaryRequest(request);break;}
         case 'scriptList':case 'scriptGet':case 'scriptStart':case 'scriptStatus':value=await this.scriptAction(request,scope,authority,signal);break;
         case 'playerCollaboration':case 'architectRead':case 'ownerWorldbook':value=await this.playerReaders.read(request,signal,authority,scope);break;
         case 'runRecycleList':case 'runLifecycleStatus':case 'runTrash':case 'runRestore':{const work=this.runLifecycleAction(request,signal,authority,scope);this.lifecycleSaves??=new Set();this.lifecycleSaves.add(work);try{value=await work;}finally{this.lifecycleSaves.delete(work);}break;}
@@ -1215,13 +1310,32 @@ export class SceanHost {
         case 'draftSave':value=await this.draftSave(request);break;
         case 'draftGet':value=await this.draftGet(request.runId,request.viewerId);break;
         case 'create':value=await this.createRun(request);break;
-        case 'turn':value=await this.turn({...request,signal});break;
+        case 'turn':if(request.stageAttemptId!==undefined||request.resumeAttemptId!==undefined||request.stageCrashReconciled!==undefined||request.stageRecoveryAction!==undefined)fail('STAGE_RESUME_REQUIRED');value=await this.turn({...request,signal});break;
         case 'rollback':value=await this.historyMutation('rollback',request,signal);break;
         case 'regenerate':value=await this.historyMutation('regenerate',request,signal);break;
         case 'portableExport':value=await this.exportPortableRun(request,authority,signal);break;
         case 'exportRun':value=await this.exportRun(request,authority,signal);break;
         case 'importRun':value=await this.importRun(request,authority,signal);break;
-        case 'cancel':value=this.cancel(request);break;
+        case 'cancel':value=request.sourceAttemptId===undefined?this.cancel(request):await this.jobs.declineStageResume(request);break;
+        case 'illustrationView':case 'illustrationImage':case 'illustrationSettings':case 'illustrationRequest':case 'illustrationRetry':case 'illustrationRemove':case 'illustrationOverride':{
+          if(!authority.principal||authority.requireCardScope!==true||authority.allowGlobalSettings!==true)fail('ILLUSTRATION_DENIED');
+          this.requireRun(request.runId);
+          const run=scopedRun?.runId===request.runId?scopedRun:await this.engine.store.read(request.runId);
+          const illustration=this.illustration;
+          if(request.action==='illustrationView'){
+            if(!illustration){value={settings:{mode:'off'},available:false,rows:[]};break;}
+            const ids=request.commitIds??[];if(!Array.isArray(ids)||ids.length>100)fail('ILLUSTRATION_PAGE_LIMIT');
+            const want=new Set(ids.map(safeId));value=await illustration.projection(run,run.turns.filter(t=>want.has(t.commitId)));break;
+          }
+          if(!illustration)fail('ILLUSTRATION_NOT_CONFIGURED');
+          if(request.action==='illustrationImage'){value=await illustration.image(run,request.id);break;}
+          if(request.action==='illustrationRemove'){value=await illustration.remove(run,request.id);break;}
+          if(request.action==='illustrationSettings'){value=await illustration.setSettings(run.runId,request);break;}
+          if(request.action==='illustrationOverride'){value=await illustration.override(run,request);break;}
+          if(this.mutationBusy(run.runId))fail('RUN_BUSY');
+          if(request.action==='illustrationRetry'){value=await illustration.retry(run,request);break;}
+          value=await illustration.start(run,illustration.check(run,request),'manual',request.requestId);break;
+        }
         case 'runView':value=await this.runView(request);break;
         case 'historySearch':case 'historyRead':case 'historyPage':value=await this.historyReadAction(request.action,request);break;
         case 'summaryStatus':value=await this.summaryStatus(request.runId);break;
@@ -1291,5 +1405,5 @@ export class SceanHost {
       return {ok:true,value};
     }catch(e){const failure=signal?.aborted?safeFailure({code:'CANCELLED'},'request'):e.sceanFailure??safeFailure(e,'request','SCEAN_ERROR');return {ok:false,error:failure,lastFailure:failure};}
   }
-  async close(){this.closing=true;for(const timer of this.chapterAutoRetries.values())clearTimeout(timer);this.chapterAutoRetries.clear();for(const row of this.chapterDeferred.values())clearTimeout(row.timer);this.chapterDeferred.clear();await this.worldRoutine.close();await Promise.allSettled([...this.routingSaves,...this.scriptSaves,...[...this.openings.rows.values()].map(row=>row.promise).filter(Boolean),...(this.lifecycleSaves??[])]);for(const row of this.ideaJobs.values())row.controller.abort();await Promise.allSettled([...this.ideaJobs.values()].map(row=>row.promise));this.presentations?.close();await Promise.allSettled([...this.presentationSaves,...(this.proseStyleSaves??[]),...(this.writingModeSaves??[]),...(this.writingMethodSaves??[])]);this.chapterProviderSettings?.close();this.chapterAutoArmed.clear();this.writerSummaryArmed.clear();this.chapterContextArmed.clear();const chapterTasks=[...this.chapterRunning.values()].map(o=>o.promise);for(const {controller} of this.chapterRunning.values())controller.abort(Object.assign(new Error('Host closed.'),{code:'CANCELLED'}));for(const {controller} of this.summaryRunning.values())controller.abort();this.agentDiagnostics.rows.clear();this.diagnosticGrants.clear();for(const c of this.running.values())c.abort(Object.assign(new Error('SCEAN plugin unloaded.'),{code:'CANCELLED'}));await this.jobs.close();await Promise.allSettled([...chapterTasks,...(this.chapterBackground??[])]);}
+  async close(){this.closing=true;await this.illustration?.close();for(const timer of this.chapterAutoRetries.values())clearTimeout(timer);this.chapterAutoRetries.clear();for(const row of this.chapterDeferred.values())clearTimeout(row.timer);this.chapterDeferred.clear();await this.worldRoutine.close();await Promise.allSettled([...this.routingSaves,...this.scriptSaves,...[...this.openings.rows.values()].map(row=>row.promise).filter(Boolean),...(this.lifecycleSaves??[])]);for(const row of this.ideaJobs.values())row.controller.abort();await Promise.allSettled([...this.ideaJobs.values()].map(row=>row.promise));this.presentations?.close();await Promise.allSettled([...this.presentationSaves,...(this.proseStyleSaves??[]),...(this.writingModeSaves??[]),...(this.writingMethodSaves??[])]);this.chapterProviderSettings?.close();this.chapterAutoArmed.clear();this.writerSummaryArmed.clear();this.chapterContextArmed.clear();const chapterTasks=[...this.chapterRunning.values()].map(o=>o.promise);for(const {controller} of this.chapterRunning.values())controller.abort(Object.assign(new Error('Host closed.'),{code:'CANCELLED'}));for(const {controller} of this.summaryRunning.values())controller.abort();this.agentDiagnostics.rows.clear();this.diagnosticGrants.clear();for(const c of this.running.values())c.abort(Object.assign(new Error('SCEAN plugin unloaded.'),{code:'CANCELLED'}));await this.jobs.close();await Promise.allSettled([...chapterTasks,...(this.chapterBackground??[])]);}
 }

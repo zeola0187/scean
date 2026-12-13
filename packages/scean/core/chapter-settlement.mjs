@@ -1,5 +1,6 @@
 import {checkAbort,clone,hash,json,safeId,SceanError} from './contracts.mjs';
 
+import {characterChapterCheckpoint} from './chapter-work-checkpoint.mjs';
 import {chapterWorkers, transactionQueue} from './chapter-workers.mjs';
 
 const now=()=>new Date().toISOString(), head=r=>r.head??r.turns.at(-1)?.commitId??null;
@@ -38,7 +39,7 @@ export function validateSettlementState(state,run){
     const a=state.active;fields(a,['id','runId','head','target','chapter','mode','title','status','failure','summary','characters','retryIds','createdAt','boundary']);
     safeId(a.id);if(a.runId!==run.runId||a.head!==head(run)||!activeSource(run,a.target)||
        !['automatic','manual','backfill'].includes(a.mode)||!['pending','running','failed','interrupted'].includes(a.status)||
-       !object(a.characters)||!Array.isArray(a.retryIds)||a.retryIds.length>32||new Set(a.retryIds).size!==a.retryIds.length||
+       !object(a.characters)||!Array.isArray(a.retryIds)||new Set(a.retryIds).size!==a.retryIds.length||
        !Number.isFinite(Date.parse(a.createdAt)))fail('CHAPTER_SETTLEMENT_SOURCE_CHANGED');
     a.retryIds.forEach(safeId);
     if(a.boundary){
@@ -71,6 +72,11 @@ export function invalidateSettlementForHistory(run){
   return run;
 }
 export const settlementBlocks=run=>!!run.chapterSettlement?.active;
+// Approval refers to exactly this settlement attempt and source, not a similarly named chapter.
+export function settlementCheckpointId(a){
+ if(!a||!['pending','failed','interrupted'].includes(a.status))return null;
+ return 'chapter-check-'+hash([a.id,a.runId,a.head,a.target?.sourceHash??null,a.boundary?.chapterId??null,a.status,a.failure??null,a.summary.attempts,a.retryIds.length,Object.entries(a.characters).map(([id,w])=>[id,w.status,w.attempts,w.resultHash])]).slice(0,48);
+}
 export function settlementStatus(run){
  const s=run.chapterSettlement,a=s?.active??s?.last;
  const c=a?.chapter??null,range=c?.source??a?.target;
@@ -79,7 +85,7 @@ export function settlementStatus(run){
    Object.entries(a.characters).map(([characterId,w])=>({characterId,status:w.status,
     compactionStatus:w.result?.compactionStatus??(w.dispatches.at(-1)?.jobKind==='compaction'&&w.dispatches.at(-1)?.status==='running'?'running':null)}));
  const failure=a.failure?{code:a.failure}:null;
- return {required:true,blocked:!!s.active,status:a.status,chapter:range?{id:c?.id??a.boundary?.chapterId??a.id,startTurn:range.startTurn,endTurn:a.boundary?.endTurn??range.endTurn}:null,
+ return {required:true,blocked:!!s.active,expectedCheckpointId:settlementCheckpointId(s.active),status:a.status,chapter:range?{id:c?.id??a.boundary?.chapterId??a.id,startTurn:range.startTurn,endTurn:a.boundary?.endTurn??range.endTurn}:null,
    boundaryConfirmed:!!c||!!a.boundary,summary:{status:a.summary.status},characters:clone(characterRows),failure,retryable:!!s.active&&['pending','failed','interrupted'].includes(a.status)};
 }
 
@@ -127,13 +133,14 @@ export async function recoverSettlement(store,runId){
    }
  });
 }
-export async function executeSettlement(store,runId,{summarize,requiredActors,maintain,apply,signal,retryId,concurrency=2}={}){
+export async function executeSettlement(store,runId,{summarize,requiredActors,maintain,apply,signal,retryId,expectedCheckpointId,concurrency=2}={}){
  let acquired=false;
  const start=await update(store,runId,r=>{
    const a=r.chapterSettlement.active;if(!a)return false;
    if(retryId!==undefined){
      safeId(retryId);if(a.retryIds.includes(retryId))return false;if(!['failed','interrupted','pending'].includes(a.status))return false;
-     if(a.retryIds.length>=32)fail('CHAPTER_SETTLEMENT_RETRY_LIMIT');a.retryIds.push(retryId);
+     if(expectedCheckpointId!==undefined && expectedCheckpointId!==settlementCheckpointId(a))fail('CHAPTER_CHECKPOINT_CHANGED');
+     a.retryIds.push(retryId);
    } else if(a.status!=='pending')return false;
    a.status='running';a.failure=null;acquired=true;
  },signal);
@@ -211,7 +218,7 @@ export async function executeSettlement(store,runId,{summarize,requiredActors,ma
            return value;
          }catch(e){await save(a=>{const d=a.characters[characterId].dispatches.find(d=>d.id===row.id);if(d?.status==='running')Object.assign(d,{status:'failed',finishedAt:now(),code:failureCode(e)});return !!d;},null).catch(()=>{});throw e;}
        };
-       const result=await maintain({run:sourceSnapshot,chapter,turns,characterId,signal,dispatchHook,serializeRoutePin,workOperationId});
+       const result=await maintain({run:sourceSnapshot,chapter,turns,characterId,signal,dispatchHook,serializeRoutePin,workOperationId,workCheckpoint:characterChapterCheckpoint({store,run:sourceSnapshot,settlementId:id,characterId,signal})});
        checkAbort(signal);
        if(!result?.workspace||!result.receipt)fail('CHAPTER_CHARACTER_WORK_INCOMPLETE');
        await save(a=>{

@@ -5,7 +5,7 @@
 | ID | 分類 | 契約與限制 | 證據 |
 |---|---|---|---|
 | snapshot | runtime_executable | 固定 revision/hash；新 Run 凍結，舊 Run 不熱更新 | `core/contracts.mjs:41` / `tests/studio-bridge.test.mjs` |
-| pipeline | runtime_executable | Director→Draft→Prose→Post-Stat 單一提交；CR/前 Stat 按需 | `core/engine.mjs:184` / `tests/core.test.mjs` |
+| pipeline | runtime_executable | 預設 Director→Single Writer→PostStat 原子提交；另有分段 Draft／Prose；有實質互動的已設角色席原則先諮詢，前 Stat 按需求 | `core/engine.mjs:184` / `tests/core.test.mjs` |
 | owner-context | runtime_executable | 本人完整背景、ownState、owner recall；其他人僅身分 | `core/engine.mjs:330` / `tests/a1-character-context.test.mjs` |
 | cr-projection | runtime_executable | 刪除 withheld/internal，保留公開意圖與發言；非語義防洩密 | `core/character-advice.mjs:22` / `tests/a1-character-context.test.mjs` |
 | memory-acl | runtime_executable | ACL 先於 embedding/DF/ranking；known_event/private 僅 owner | `core/memory.mjs:197` / `tests/a1-memory.test.mjs` |

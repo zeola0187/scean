@@ -6,9 +6,9 @@ import {derivedFactsPackage} from './w01/core/derived-facts.mjs';
 import {frontendPackage} from './w01/core/frontend.mjs';
 import { canonical, sha, fail } from './codec.js';
 import { validateCharacterSources } from './character-sources.js';
-import { validateRoster, validateCharacterCognitionSeeds } from './w01/core/contracts.mjs';
+import { assertCharacterPerformanceSnapshotIsolation,validateCharacterCognitionSeeds } from './w01/core/contracts.mjs';
 import {createWorkReview} from './work-review.js';
-import {workReadiness} from './work-readiness.js';
+import {effectiveStudioRoutineDefinition,resolveRoster,workReadiness} from './work-readiness.js';
 import {inspectFrontend} from './frontend-authoring.js';
 import {createPresetStore} from './preset-store.js';
 import {DEFAULT_PRESET} from './preset-default.js';
@@ -18,6 +18,19 @@ const copy = value => structuredClone(value);
 const digest = value => sha(Buffer.from(canonical(value)));
 const reviewBlockers=audit=>audit?.reviewBlockers??[];
 const hasOtherHardFailures=audit=>audit.items?.some(item=>item.status==='FAIL'&&!reviewBlockers(audit).some(blocker=>blocker.itemID===item.itemID));
+
+// Only classify deterministic entry exclusions, not misses, disabled entries,
+// warnings about optional fields, or semantic review conclusions.
+export function worldbookPublicationWarning(snapshot, audit) {
+  const affected = (audit?.items ?? []).filter(item=>
+    item.status==='UNSUPPORTED' && /^A\.entry\.worldbook:\d+:entry:\d+$/.test(item.itemID) &&
+    ['unsupported_regex','unsupported_selective_logic'].includes(item.reason)
+  ).map(item=>({ref:item.itemID.slice(8),entryId:String(item.observed?.entryId??''),reason:item.reason}));
+  if(!affected.length)return null;
+  return {count:affected.length,entries:affected.slice(0,24),
+    acknowledgement:digest(['studio-worldbook-publication-v1',snapshot.cardId,snapshot.revision,snapshot.hash,affected])};
+}
+
 
 function portableBytes(value,max){
   if(typeof value!=='string'||!value.length||value.length>Math.ceil(max/3)*4||value.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))fail('PORTABLE_BYTES','檔案內容不完整或超過容量限制。');
@@ -103,21 +116,7 @@ export async function resolveSceanFrontendSource(loader,sessionId,expectedScope)
   return {frontend:copy(frontend),source:{documentId:before.cardId,revision:saved.revision,label:before.title.slice(0,160)}};
 }
 /** A card title or natural-language description cannot prove a single actor. */
-export function resolveRoster(card, characters) {
-  const roster=characters??card?.data?.extensions?.scean?.characters;
-  if(!Array.isArray(roster)||!roster.length||roster.length>100)fail('SCEAN_ROSTER_REQUIRED','請設定角色名冊：至少一位角色的穩定 ID、名稱與專屬背景；不會以卡名猜測 main。');
-  const ids=new Set();
-  for(const actor of roster){
-    if(!actor||typeof actor!=='object'||Array.isArray(actor)||typeof actor.id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(actor.id)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]|constructor|prototype)$/i.test(actor.id)||typeof actor.name!=='string'||!actor.name.trim()||actor.name.length>500||typeof actor.description!=='string'||!actor.description.trim()||actor.description.length>100000)fail('SCEAN_CHARACTERS','每位角色需要合法穩定 ID、非空名稱與專屬背景；背景未知時請明示未知，不得杜撰。');
-    if(actor.id==='player')fail('RESERVED_ACTOR_ID','player is not an NPC ID.');
-    if(ids.has(actor.id))fail('SCEAN_CHARACTERS','角色 ID 不可重複；同名角色請使用不同 ID 與可辨識的背景。');
-    ids.add(actor.id);
-  }
-  // The same portable core contract used at Runtime creation also validates
-  // identity/relationships/JSON before the dedicated binding tool can save.
-  try{validateRoster(roster);}catch(error){fail(error.code,error.message);}
-  return copy(roster);
-}
+export {resolveRoster} from './work-readiness.js';
 import {publishedAuthorBaseline} from './architect-workspace.js';
 
 /** Only an already-authorized saved read result may enter this pure conversion. */
@@ -144,7 +143,7 @@ export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,wor
   }
   const native=saved.card.data.extensions?.scean;
   // Pin the default in newly built script snapshots, never when loading old Runs.
-  snapshot.worldRoutineDefinition=copy(native?.worldRoutineDefinition===undefined?{schemaVersion:1,calendar:true,forum:true}:native.worldRoutineDefinition);
+  snapshot.worldRoutineDefinition=copy(effectiveStudioRoutineDefinition(saved));
   if(native?.storyTimeDefinition!==undefined)snapshot.storyTimeDefinition=storyTimeDefinition(native.storyTimeDefinition);
   if(native?.publicEvents!==undefined)snapshot.publicEvents=validatePublicEvents(native.publicEvents,storyTimeDefinition(snapshot.storyTimeDefinition));
   if(native?.frontend||native?.derivedFacts||authorBaseline&&native?.stateBlueprint){
@@ -160,16 +159,30 @@ export function buildSavedSnapshot(saved,{preset=DEFAULT_PRESET,presetSource,wor
   if(lineage?.worldbook)snapshot.source.worldbook.documentId=lineage.worldbook;
   if(lineage?.differentRevision&&snapshot.source.worldbook.revision===saved.revision)snapshot.source.worldbook.revision=saved.revision===0?1:0;
   if(saved.portableBaseline?.effective){
-    for(const key of ['worldbooks','worldbookSelection','chapterSummary','worldRoutineDefinition','storyTimeDefinition','publicEvents','stateBlueprint','initialState','derivedFacts','frontend']){
+    for(const key of ['worldbooks','worldbookSelection','chapterSummary','storyTimeDefinition','publicEvents','stateBlueprint','initialState','derivedFacts','frontend']){
       if(Object.hasOwn(saved.portableBaseline.effective,key))snapshot[key]=copy(saved.portableBaseline.effective[key]);
     }
   }
   if(Buffer.byteLength(canonical(snapshot))>8*1024*1024)fail('SCEAN_SNAPSHOT_SIZE','Saved snapshot exceeds the 8 MiB handoff limit.');
+  assertCharacterPerformanceSnapshotIsolation(snapshot);
   snapshot.hash=digest(snapshot);return snapshot;
 }
 
+// Only the trusted portable-import lineage can resolve this attached source.
+// Keep the caller's existing binding/lease check at the read boundary.
+async function readPortableWorldbook(saved,service,check){
+  const id=saved.portableBaseline?.worldbookDocumentId;
+  if(!id)return {};
+  await check();
+  let worldbook;
+  try{worldbook=await service.read(id);}
+  catch(error){if(error?.code!=='ENOENT')throw error;}
+  await check();
+  return worldbook?.type==='worldbook'&&worldbook.card?.data?.character_book?{worldbook}:{sourceMissing:true};
+}
+
 /** Human-only bridge. Keeps all original workspace/session/lease checks. */
-export function createSceanControl(loader,getService,workReview=createWorkReview(loader)) {
+export function createSceanControl(loader,getService,workReview=createWorkReview(loader),getArtwork=()=>null) {
   const presets=createPresetStore({root:loader.root,defaultPreset:DEFAULT_PRESET});
   return async (agent,request,signal)=>{
     const r=loader.records.get(agent?.id);
@@ -256,8 +269,9 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
           if(!cognition.ok)fail(cognition.error.code,cognition.error.message);
           seeds=cognition.value.seeds??null;
         }
+        const source=await readPortableWorldbook(read.value,loader.workspace.service,presetCheck);
         await loader.validate(agent,r,request.claim);
-        return {documentId:read.value.id,revision:read.value.revision,readiness:workReadiness(read.value,{seeds})};
+        return {documentId:read.value.id,revision:read.value.revision,readiness:workReadiness(read.value,{seeds,...source})};
       }
       const service=getService();
       if(!service?.startFromStudio||!service?.inspectFromStudio)fail('SCEAN_UNAVAILABLE','SCEAN is not enabled. Card Studio authoring, save and export remain available.');
@@ -306,11 +320,8 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         await loader.validate(agent,r,request.claim);combined.throwIfAborted();
         if(worldbook.revision!==request.worldbook_revision)fail('SCEAN_REVISION','Saved worldbook changed. Refresh its selected revision.');
       }
-      if(!worldbook&&read.value.portableBaseline?.worldbookDocumentId){
-        worldbook=await loader.workspace.service.read(read.value.portableBaseline.worldbookDocumentId);
-        combined.throwIfAborted();await loader.validate(agent,r,request.claim);
-        if(worldbook.type!=='worldbook')fail('SCEAN_WORLDBOOK','劇本的附屬世界書無法讀取，沒有使用空白資料替代。');
-      }
+      const source=worldbook?{worldbook}:await readPortableWorldbook(read.value,loader.workspace.service,presetCheck);
+      worldbook=source.worldbook;
       const storedPreset=await presets.read({documentId:request.document_id,signal:combined,check:presetCheck});
       if(request.expected_preset_revision!==undefined&&request.expected_preset_revision!==storedPreset.revision)fail('PRESET_REVISION','Preset 已在另一對話更新，請讀取並比較已保存版本。');
       if(request.preset!==undefined&&digest(request.preset)!==digest(storedPreset.preset))fail('PRESET_UNSAVED','請先獨立保存完整 Preset，再檢查與送往舞台。');
@@ -329,19 +340,44 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
       // R1: the same deterministic readiness contract the Agent tool reads. A
       // preparation with gaps reports them instead of failing on the first one;
       // publishing still runs every original validation below.
-      const actualRoster=request.characters??read.value.portableBaseline?.characters;
-      const readinessSource=actualRoster===undefined?read.value:{...read.value,card:{...read.value.card,data:{...read.value.card.data,extensions:{...read.value.card.data.extensions,scean:{...read.value.card.data.extensions?.scean,characters:actualRoster}}}}};
-      const readiness=workReadiness(readinessSource,{seeds:characterCognitionSeeds??null});
-      if(['prepare','inspectPreparation'].includes(request.mode)&&!readiness.ready)return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
+      const readiness=['prepare','inspectPreparation'].includes(request.mode)?
+        workReadiness(read.value,{seeds:characterCognitionSeeds??null,characters:request.characters,...source}):undefined;
+      if(readiness?.workflow.trial==='blocked')return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
+      if(source.sourceMissing)fail('SCEAN_WORLDBOOK','劇本的附屬世界書無法讀取，沒有使用空白資料替代。');
       const snapshot=buildSavedSnapshot(read.value,{authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision},worldbook,characters:request.characters});
       await loader.validate(agent,r,request.claim);combined.throwIfAborted();
       if((await loader.workspace.service.selectedDocument(agent.id))?.document_id!==request.document_id)fail('SCEAN_SELECTION','Selected card changed during handoff. Refresh before opening a Run.');
+      const artService=getArtwork();
+      const currentArt=artService?.preview(snapshot.cardId,snapshot.hash);
+      const artPreview=currentArt?{hash:currentArt.hash,count:Object.values(currentArt.manifest?.bindings??{}).length}:null;
+      const artPreviews=r.artworkPreviews??=new Map();
+      const priorArt=artPreviews.get(request.illustration_manifest_hash);
+      if(currentArt){artPreviews.set(currentArt.hash,currentArt.manifest);if(artPreviews.size>8)artPreviews.delete(artPreviews.keys().next().value);}
+      let artwork;
+      if(currentArt&&(request.mode==='publish'||request.mode==='start')){
+        if(request.illustration_manifest_hash!==currentArt.hash){
+          let changed=[];
+          if(priorArt?.workId===snapshot.cardId&&priorArt.storyHash===snapshot.hash){
+            const key=row=>JSON.stringify([row.subjectId,row.appearanceId]),by=rows=>new Map(rows.map(row=>[key(row),row]));
+            const previous=by(priorArt.bindings),next=by(currentArt.manifest.bindings);
+            changed=[...new Set([...previous.keys(),...next.keys()])].filter(k=>JSON.stringify(previous.get(k))!==JSON.stringify(next.get(k))).slice(0,10).map(k=>{
+              const row=next.get(k)??previous.get(k);
+              return row.publicLabel??snapshot.characters.find(actor=>actor.id===row.subjectId)?.name??'玩家主角';
+            });
+            if(priorArt.style!==currentArt.manifest.style)changed.unshift('作品美術風格');
+          }
+          const message=!request.illustration_manifest_hash?'此作品的素材發布清單已準備好。請核對 '+artPreview.count+' 張參考圖後，再確認一次。':
+            '預覽後的素材有變更'+(changed.length?'：'+changed.join('、'):'')+'。已更新資料；重按即可用新的素材發布，不需要重做故事審閱。';
+          return {published:false,artworkChanged:true,artworkPreview:artPreview,message};
+        }
+        artwork={workId:snapshot.cardId,expectedHash:currentArt.hash};
+      }
       if(request.mode==='inspectPreparation'){
         const previous=await workReview.inspect(agent,r,{snapshot},request.claim,combined);
-        const published=previous&&service.publishedSnapshotFromStudio?await service.publishedSnapshotFromStudio({...identity,cardScope,snapshotHash:snapshot.hash,signal:combined}):null;
+        const published=previous&&service.publishedSnapshotFromStudio?await service.publishedSnapshotFromStudio({...identity,cardScope,snapshotHash:snapshot.hash,artworkHash:currentArt?.hash,signal:combined}):null;
         await presetCheck();
         const review=previous?.review;
-        return {documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,readiness,...previous,reviewBlockers:reviewBlockers(previous?.checks?.audit),prepared:!reviewBlockers(previous?.checks?.audit).length&&review?.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete',published};
+        return {documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,artworkPreview:artPreview,readiness,...previous,reviewBlockers:reviewBlockers(previous?.checks?.audit),worldbookWarning:worldbookPublicationWarning(snapshot,previous?.checks?.audit),prepared:!reviewBlockers(previous?.checks?.audit).length&&review?.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete',published};
       }
       if(request.mode==='prepare'||request.mode==='publish'){
         if(!service.auditSavedSnapshot||!service.publishFromStudio)fail('SCEAN_UNSUPPORTED','Work preparation requires saved script and compatibility audit services.');
@@ -357,14 +393,17 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
         const review=await workReview.prepare(agent,r,{snapshot,checks},request.claim,combined);
         const blockers=reviewBlockers(audit);
         const prepared=!blockers.length&&review.status==='completed'&&review.verdict==='pass'&&review.coverage==='complete';
-        if(request.mode==='prepare')return {prepared,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,review,checks,readiness,reviewBlockers:blockers};
+        const worldbookWarning=worldbookPublicationWarning(snapshot,audit);
+        if(request.mode==='prepare')return {prepared,documentId:snapshot.cardId,revision:snapshot.revision,snapshotHash:snapshot.hash,artworkPreview:artPreview,review,checks,readiness,worldbookWarning,reviewBlockers:blockers};
         if(blockers.length)fail('SCEAN_FORMAL_READINESS_BLOCKED',blockers[0].message,{reviewBlockers:blockers});
         if(!prepared)fail('SCEAN_REVIEW_PENDING','Current Agent semantic review is incomplete or requests changes. Return to the conversation to finish this exact review.');
+        // Recompute against the effective saved snapshot on every publish. A semantic pass is not acknowledgement.
+        if(worldbookWarning&&request.worldbook_acknowledgement!==worldbookWarning.acknowledgement)return {published:false,worldbookWarning};
         // The persisted receipt is looked up by the Host; no UI review claim is trusted.
-        return service.publishFromStudio({...identity,snapshot,requestId:request.request_id,review,signal:combined});
+        return service.publishFromStudio({...identity,snapshot,...artwork?{artwork}:{},requestId:request.request_id,review,signal:combined});
       }
       // RP ownership is SCEAN's. This signal covers only handoff, never later RP turns.
-      return service.startFromStudio({...identity,snapshot,requestId:request.request_id,signal:combined});
+      return service.startFromStudio({...identity,snapshot,...artwork?{artwork}:{},requestId:request.request_id,signal:combined});
     })();
     r.jobs.add(job);try{return await job;}finally{r.jobs.delete(job);}
   };
@@ -379,7 +418,7 @@ export function createSceanControl(loader,getService,workReview=createWorkReview
  * fingerprint, so the author's 準備開演 reuses this review instead of asking
  * for another one.
  */
-export function createAgentStagePrepare(loader,getService,workReview=createWorkReview(loader)){
+export function createAgentStagePrepare(loader,getService,workReview=createWorkReview(loader),getArtwork=()=>null){
   const presets=createPresetStore({root:loader.root,defaultPreset:DEFAULT_PRESET});
   return async (agent,r,args,signal)=>{
     if(!args||typeof args.document_id!=='string'||!Number.isSafeInteger(args.expected_revision)||Object.keys(args).some(k=>!['document_id','expected_revision'].includes(k)))fail('STAGE_PREPARE_ARGUMENT','Provide the selected card document_id and its exact saved expected_revision.');
@@ -391,6 +430,11 @@ export function createAgentStagePrepare(loader,getService,workReview=createWorkR
     if(!read.ok)fail(read.error.code,read.error.message);
     if(read.value.revision!==args.expected_revision)fail('SCEAN_REVISION','The saved card changed. Read it again and prepare the newest revision.');
     const check=()=>loader.validate(agent,r,null);
+    const checkAttachment=async()=>{
+      combined.throwIfAborted();await check();
+      if((await loader.workspace.service.selectedDocument(agent.id))?.document_id!==args.document_id||r.selected?.document_id!==args.document_id)fail('SCEAN_SELECTION','Selected card changed during preparation.');
+      combined.throwIfAborted();
+    };
     const storedPreset=await presets.read({documentId:args.document_id,signal:combined,check});
     let authorBaseline;
     if(read.value.architect?.enabled){
@@ -404,14 +448,10 @@ export function createAgentStagePrepare(loader,getService,workReview=createWorkR
       if(!cognition.ok)fail(cognition.error.code,cognition.error.message);
       characterCognitionSeeds=cognition.value.seeds;
     }
-    const readiness=workReadiness(read.value,{seeds:characterCognitionSeeds??null});
-    if(!readiness.ready)return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
-    let worldbook;
-    if(read.value.portableBaseline?.worldbookDocumentId){
-      worldbook=await loader.workspace.service.read(read.value.portableBaseline.worldbookDocumentId);
-      combined.throwIfAborted();await check();
-      if(worldbook.type!=='worldbook')fail('SCEAN_WORLDBOOK','劇本的附屬世界書無法讀取，沒有使用空白資料替代。');
-    }
+    const source=await readPortableWorldbook(read.value,loader.workspace.service,checkAttachment);
+    const readiness=workReadiness(read.value,{seeds:characterCognitionSeeds??null,...source});
+    if(readiness.workflow.trial==='blocked')return {prepared:false,documentId:read.value.id,revision:read.value.revision,readiness};
+    const {worldbook}=source;
     const snapshot=buildSavedSnapshot(read.value,{worldbook,authorBaseline,characterCognitionSeeds,preset:storedPreset.preset,presetSource:{kind:'working_card_preset',documentId:read.value.id,revision:storedPreset.revision}});
     const service=getService();
     if(!service?.auditSavedSnapshot)fail('SCEAN_UNAVAILABLE','The stage is not available; Card Studio authoring still works.');

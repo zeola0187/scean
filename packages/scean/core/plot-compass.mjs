@@ -1,3 +1,4 @@
+import {optionalSlot,readPrepared,stagePrepared} from './optional-generation-checkpoint.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SceanError, safeId, hash } from './contracts.mjs';
@@ -45,6 +46,8 @@ export async function compassAction(engine,q,signal){
   const initial=await read(store,id);
   if(q.action==='compassView')return project(run,initial);
   if(q.action==='compassReveal'){safeId(q.routeId);return project(run,initial,q.routeId);}
+  const requestBasis=q.action==='compassGenerate'?hash([q.requestId,q.direction??'',q.tags??null,q.expectedHead,q.expectedVersion,q.expectedLifecycleRevision??0,q.expectedRevision,run.snapshot.hash,run.storyEpoch??null]):null;
+  if(q.action==='compassGenerate'&&initial.batch?.id===q.requestId&&initial.batch.requestBasis===requestBasis&&initial.revision===q.expectedRevision+1&&matches(run,initial.batch.anchor,true))return project(run,initial);
   if(q.expectedRevision!==initial.revision)error('COMPASS_STALE');
   let batch;
   if(q.action==='compassGenerate'){
@@ -64,9 +67,10 @@ export async function compassAction(engine,q,signal){
     const input={direction,tags,turns,worldReferences:lore,...(typeof opening==='string'&&opening.trim()?{opening:opening.slice(0,2200)}:{}),...(scene&&!scene.stale?{scene:{turn:scene.turn,actors:scene.actors}}:{})};
     if(caps.contextWindow&&estimateContextTokens(input)+estimateContextTokens(system)+(caps.outputLimit??1536)+1024>caps.contextWindow){input.worldReferences=[];delete input.scene;delete input.opening;while(input.turns.length>1&&estimateContextTokens(input)+estimateContextTokens(system)+(caps.outputLimit??1536)+1024>caps.contextWindow)input.turns.shift();if(estimateContextTokens(input)+estimateContextTokens(system)+(caps.outputLimit??1536)+1024>caps.contextWindow)error('COMPASS_CONTEXT');}
     const current=await store.read(id);expected(current,q);if(!matches(current,anchor(run),true))error('COMPASS_STALE');signal?.throwIfAborted();
-    const reply=await model.generate({stage:'ideas',system,input,tools:[],context:ctx,signal});
+    const slot=optionalSlot(store,id,'compass'),basis=hash([requestBasis,system,input,ctx.routePin?.hash??null,ctx.modelSelection??null,ctx.stageModelSelections??null]);batch=await readPrepared(slot,q.requestId,basis);
+    if(!batch){const reply=await model.generate({stage:'ideas',system,input,tools:[],context:ctx,signal});
     signal?.throwIfAborted();if(reply?.toolCalls?.length||reply?.finishReason&&!['stop','end_turn'].includes(reply.finishReason))error('COMPASS_INVALID');
-    batch={id:q.requestId,anchor:anchor(run),routes:parse(reply?.text).map((r,i)=>({...r,id:'route-'+hash([q.requestId,i]).slice(0,24)}))};
+    batch=await stagePrepared(store,slot,q.requestId,basis,{id:q.requestId,requestBasis,anchor:anchor(run),routes:parse(reply?.text).map((r,i)=>({...r,id:'route-'+hash([q.requestId,i]).slice(0,24)}))},signal);}
   }
   return store.withRunLock(id,async()=>{
     signal?.throwIfAborted();

@@ -126,7 +126,7 @@ export function createSettingsCenter({h,call,store,actions,friendly,uuid,renderF
     {key:'appearance',group:'遊玩',title:'外觀',icon:'◐',desc:'介面明暗、閱讀主題與字級。舞台、書架與創作頁共用。',terms:'外觀 主題 字級 大字 深色 淺色 底色 配色 森林綠 theme size dark'},
     {key:'agents',group:'AI 與模型',title:'Agent 中心',icon:'✦',desc:'每個 Agent 使用的模型、推理強度、輸出格式與職責參數。',terms:'Agent 模型 供應商 Director Writer Character PostStat 結算 裁定 Architect 架構師 推理 Reasoning effort Structured Outputs JSON Schema 輸出格式 靈感 想法 查書 世界書 Ideas 摘要模型'},
     {key:'memory',group:'AI 與模型',title:'記憶與摘要',icon:'≡',desc:'自動章節摘要、分章 Token 門檻、保留近期回合與詳細程度。',terms:'記憶 摘要 章節 Token 門檻 分章 保留 回合 詳細 歸檔 滾動摘要 3+8 新演出 預設 chapter summary threshold'},
-    {key:'writing',group:'AI 與模型',title:'寫作規則',icon:'✎',desc:'寫作流程、文風 Preset、寫作方法與禁用詞。',terms:'寫作 文風 Preset Skill 禁用詞 BanList 單一 Writer 寫作方式 寫作方法 敘事節拍 style method'},
+    {key:'writing',group:'AI 與模型',title:'寫作規則',icon:'✎',desc:'寫作方式、文風 Preset 與禁用詞。',terms:'寫作 文風 Preset Skill 禁用詞 BanList 單一 Writer 寫作方式 style'},
     {key:'services',group:'AI 與模型',title:'記憶檢索服務',icon:'⌁',desc:'章節回憶使用的向量模型、排序模型與服務金鑰。',terms:'向量 Embedding 排序 Rerank 金鑰 API Key OpenRouter 服務 摘要服務 檢索'},
     {key:'panel',group:'這場演出',title:'狀態面板',icon:'▣',desc:'套用、預覽或還原這場演出的狀態面板。',terms:'面板 狀態面板 前端 frontend 工作卡 套用 還原'},
     {key:'backup',group:'這場演出',title:'備份與匯入',icon:'⇅',desc:'完整演出備份檔的匯出與匯入。',terms:'備份 匯出 匯入 JSON 存檔 backup import export'},
@@ -593,9 +593,52 @@ export function createSettingsCenter({h,call,store,actions,friendly,uuid,renderF
     const priv=h('div',{'data-sc-anchor':'private'});
     if(r){const consent=h('input',{type:'checkbox'}),out=h('pre',{class:'sc-pre',hidden:true}),msg=h('p',{class:'sc-inline-status',role:'status'});
       const read=h('button',{type:'button',class:'ghost small',onclick:async()=>{if(!consent.checked){msg.textContent='請先勾選授權。';return;}read.disabled=true;msg.textContent='正在取得本機授權…';const viewerId=s.viewerId??'settings-'+uuid();try{const grant=await call('diagnosticsGrant',{runId:r.runId,viewerId,acknowledgement:'show-private-character-context-for-this-run'});const detailed=await call('diagnosticsRead',{runId:r.runId,viewerId,grantToken:grant.grantToken});out.textContent=JSON.stringify(detailed,null,2);out.hidden=false;msg.textContent='已讀取（不會自動更新）。關閉設定或切換演出時會清除。';setTimeout(()=>{out.textContent='';out.hidden=true;msg.textContent='授權已到期，內容已清除。';void call('diagnosticsRevoke',{runId:r.runId,viewerId,grantToken:grant.grantToken}).catch(()=>{});},Math.max(1000,(grant.expiresAt??Date.now()+600000)-Date.now()));}catch(error){msg.textContent=friendly(error);}finally{read.disabled=false;}}},'讀取詳細診斷');
+      const cognition=h('div',{class:'sc-stack'}),message=h('p',{class:'sc-inline-status',role:'status'});
+      const lookup=async(characterId)=>{
+        if(!consent.checked){message.textContent='請先勾選授權。';return null;}
+        const viewerId=s.viewerId??'settings-'+uuid();let access;
+        try{
+          const grant=await call('diagnosticsGrant',{runId:r.runId,viewerId,acknowledgement:'show-private-character-context-for-this-run'});
+          access={runId:r.runId,viewerId,grantToken:grant.grantToken};
+          if(!live(token))return null;
+          const value=await call('diagnosticsRead',{...access,view:'character-cognition',...(characterId?{characterId}:{})});
+          return live(token)?value:null;
+        }catch(error){if(live(token))message.textContent=friendly(error);return null;}
+        finally{if(access)await call('diagnosticsRevoke',access).catch(()=>{});}
+      };
+      const openCognition=h('button',{type:'button',class:'ghost small',onclick:async()=>{
+        openCognition.disabled=true;cognition.replaceChildren();message.textContent='';
+        try{
+          const list=await lookup();if(!list||!live(token))return;
+          if(!list.actors.length){message.textContent='這場演出沒有角色可查看。';return;}
+          const pick=h('select',{'aria-label':'查看角色'},...list.actors.map(a=>h('option',{value:a.id},a.name)));
+          const content=h('div',{class:'sc-stack'});let displayGeneration=0;
+          const show=h('button',{type:'button',class:'ghost small',onclick:async()=>{
+            const id=pick.value,generation=++displayGeneration;show.disabled=true;content.replaceChildren();message.textContent='';
+            try{
+              const v=await lookup(id);if(!v||!live(token)||id!==pick.value)return;
+              const x=v.currentCognition;
+              const block=(name,value)=>h('div',{class:'sc-stack'},h('strong',null,name),h('p',null,value||'未設定'));
+              const series=(name,rows)=>h('div',{class:'sc-stack'},h('strong',null,name),
+                ...(rows?.length?rows.map(item=>h('p',null,(item.label??item.key)+'：'+item.text)): [h('p',null,'沒有目前條目')]));
+              content.append(block('我是誰',v.selfDescription),series('人際認知',x?.social),series('世界認知',x?.world),
+                block('持續意圖',x?.intentions));
+              if(v.lastMaintenance){const src=v.lastMaintenance.source;content.append(h('details',null,
+                h('summary',null,'最近一次結章修訂'),
+                h('p',null,'正式來源：第 '+src.startTurn+' 至 '+src.endTurn+' 輪'),
+                h('pre',{class:'sc-pre'},JSON.stringify(v.lastMaintenance.delta??{},null,2))));}
+              else content.append(h('p',{class:'sc-muted'},'目前為初始設定，尚無已提交的角色結章修訂。'));
+              setTimeout(()=>{if(generation===displayGeneration)content.replaceChildren();},Math.max(1000,v.diagnostics.expiresAt-Date.now()));
+            }finally{show.disabled=false;}
+          }},'讀取所選角色');
+          pick.addEventListener('change',()=>content.replaceChildren());
+          cognition.append(h('p',{class:'sc-muted'},list.enabled?'僅供幕後檢視，不等於角色或玩家知情。':'這是舊版演出，未啟用當前認知；仍可查看原有自我描述。'),
+            h('div',{class:'sc-stack'},pick,show),content);
+        }finally{openCognition.disabled=false;}
+      }},'查看人物與認知');
       const pub=h('button',{type:'button',class:'ghost small',onclick:async()=>{try{const v=await call('inspect',{runId:r.runId});pubOut.textContent=JSON.stringify(v,null,2);pubOut.hidden=false;}catch(error){pubMsg.textContent=friendly(error);}}},'顯示公開診斷資料'),pubOut=h('pre',{class:'sc-pre',hidden:true}),pubMsg=h('p',{class:'sc-inline-status'});
       priv.append(row('公開診斷資料',h('div',{class:'sc-stack'},pub,pubMsg),{hint:'只含已公開的投影；restricted 表示內容受限，不是沒有記錄。'}),pubOut,
-        row('詳細診斷（含角色秘密）',h('div',{class:'sc-stack'},h('label',{class:'sc-check'},consent,' 我允許在這台電腦查看此演出的角色私密上下文'),read),{hint:'授權限這場演出、最長 10 分鐘，不會寫入一般診斷、分享或匯出。'}),msg,out);}
+        row('詳細診斷（含角色秘密）',h('div',{class:'sc-stack'},h('label',{class:'sc-check'},consent,' 我允許在這台電腦查看此演出的角色私密上下文'),read,openCognition),{hint:'授權限這場演出、最長 10 分鐘，不會寫入一般診斷、分享或匯出。'}),msg,out,message,cognition);}
     else priv.append(h('p',{class:'sc-muted'},'開啟一場演出後，可以查看公開與詳細診斷。'));
     parts.push(group('診斷資料（開發者）',priv));
     body.append(...parts);

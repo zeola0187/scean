@@ -5,7 +5,10 @@ export function nativeClientFactory(React,sharedHTML,createNativeBridge,createNo
   return {name:'scean-client',apply(ctx){ctx.inject(['remote','typert'],async scope=>{
     await scope.remote.$mount(remote);
     scope.inject(['remote.scean','slots','layout','sessions','uiWorkspace'],child=>{
-      let selected=null,sessionId=null;const selections=new Set(),panels=new Set(),viewers=new Map();
+      let selected=null,sessionId=null,gap=false,gapTimer=null;const selections=new Set(),panels=new Set(),viewers=new Map(),readerRuns=new Map();
+      const validId=v=>typeof v==='string'&&/^[\w-]{1,160}$/.test(v),readerKey='scean.reader-selection.v1';
+      try{const raw=sessionStorage.getItem(readerKey);if(raw&&raw.length<24000){const rows=JSON.parse(raw);if(Array.isArray(rows))for(const r of rows.slice(-64))if(Array.isArray(r)&&r.length===2&&r.every(validId))readerRuns.set(...r);}}catch{}
+      const remember=(id,runId)=>{if(!validId(id)||!(runId===null||validId(runId)))return;readerRuns.delete(id);if(runId)readerRuns.set(id,runId);while(readerRuns.size>64)readerRuns.delete(readerRuns.keys().next().value);try{sessionStorage.setItem(readerKey,JSON.stringify([...readerRuns]));}catch{}};
       const viewerKey='scean.page-viewers.v1';
       try{if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){const raw=sessionStorage.getItem(viewerKey);if(raw&&raw.length<24000){const rows=JSON.parse(raw);if(Array.isArray(rows))for(const row of rows.slice(-64))if(Array.isArray(row)&&row.length===2&&row.every(v=>typeof v==='string'&&/^[\w-]{1,160}$/.test(v)))viewers.set(row[0],row[1]);}}}catch{}
       const getViewerId=id=>{if(!id)return null;if(!viewers.has(id)){viewers.set(id,crypto.randomUUID());while(viewers.size>64)viewers.delete(viewers.keys().next().value);try{sessionStorage.setItem(viewerKey,JSON.stringify([...viewers]));}catch{}}return viewers.get(id);};
@@ -18,13 +21,30 @@ export function nativeClientFactory(React,sharedHTML,createNativeBridge,createNo
         try{if(child.layout.panelInfo.getSnapshot().activePanelId==='local-scean'&&readUi()==='next'&&document.visibilityState==='visible')return;}catch{}
         showNotificationToast?.({...value,placement:'top'});},onTarget:async target=>{notificationTarget=target;reset(target.runId);child.layout.selectPanel('local-scean');}});
       const enableNotifications=()=>{showNotificationToast?.({placement:'top',message:'背景桌面通知預設關閉。請按啟用以要求此裝置的通知權限。',openLabel:'啟用',open:async()=>{const value=await notifications?.enable();showNotificationToast?.({placement:'top',message:value?.backgroundEnabled?'背景桌面通知已開啟；僅限頁面持續執行時。':'背景桌面通知未開啟；保留頁內保存提示。'});for(const panel of panels)panel.port.postMessage({kind:'notification-settings',value});}});return {...notifications?.capabilities(),status:'confirm_in_parent'};};
-      const reset=runId=>{selected=runId??null;showNotificationToast?.({clear:true});for(const notify of selections)notify(selected);};
+      const reset=runId=>{selected=runId??null;remember(sessionId,selected);showNotificationToast?.({clear:true});for(const notify of selections)notify(selected);};
       // R2: a shelf open may arrive before the host finishes switching to the work's own
       // conversation; keep it briefly and apply it when that conversation becomes current.
       let pendingOpen=null;
-      const sync=()=>{const next=currentSession();if(next!==sessionId){sessionId=next;notificationTarget=null;const p=pendingOpen;pendingOpen=null;if(p&&p.sessionId===next&&Date.now()-p.at<15000){reset(p.runId);child.layout.selectPanel('local-scean');}else reset();notifications?.scopeChanged();}};
-      const unsubscribe=child.sessions.list.subscribe(sync);sync();
-      const context=event=>{if(event.detail?.authoringSessionId===sessionId){notificationTarget=null;reset();notifications?.scopeChanged();}};
+      const sync=(expired=false)=>{
+        const next=currentSession();
+        if(!next&&sessionId&&!expired){
+          // A temporarily unretained Session (background/reconnect) is not a home navigation.
+          if(!gap){gap=true;for(const panel of panels)panel.bridge.clearContext();}
+          if(document.visibilityState!=='hidden'&&!gapTimer)gapTimer=setTimeout(()=>{gapTimer=null;sync(document.visibilityState!=='hidden');},1800);
+          return;
+        }
+        if(gapTimer){clearTimeout(gapTimer);gapTimer=null;}gap=false;
+        if(next!==sessionId){sessionId=next;notificationTarget=null;const p=pendingOpen;pendingOpen=null;
+          if(p&&p.sessionId===next&&Date.now()-p.at<15000){reset(p.runId);child.layout.selectPanel('local-scean');}
+          else {selected=readerRuns.get(next)??null;for(const notify of selections)notify(selected);}
+          notifications?.scopeChanged();
+        }
+      };
+      const syncRetained=()=>sync();const unsubscribe=child.sessions.list.subscribe(syncRetained);sync();
+      document.addEventListener('visibilitychange',syncRetained);window.addEventListener('focus',syncRetained);window.addEventListener('pageshow',syncRetained);
+      const context=event=>{if(sessionId&&event.detail?.authoringSessionId===sessionId){notificationTarget=null;
+        // Studio emits this on lease acquisition too; reauthorize the run, do not navigate home first.
+        for(const notify of selections)notify(selected);notifications?.scopeChanged();}};
       const open=event=>{sync();const target=event.detail?.authoringSessionId,runId=typeof event.detail?.runId==='string'&&event.detail.runId.length<=160?event.detail.runId:null;if(typeof target!=='string'||!target)return;if(target!==sessionId||!sessionId){pendingOpen={sessionId:target,runId,at:Date.now()};return;}pendingOpen=null;reset(runId);child.layout.selectPanel('local-scean');};
       window.addEventListener('scean:open',open);
       window.addEventListener('scean:context',context);
@@ -64,7 +84,7 @@ export function nativeClientFactory(React,sharedHTML,createNativeBridge,createNo
         },[]);
         const connect=()=>{
           close();if(!frame.current?.contentWindow)return;
-          const channel=new MessageChannel(),bridge=createNativeBridge({call,selectPanel:key=>child.layout.selectPanel(key),openSession:id=>child.uiWorkspace.openSession(id),getSessionId:()=>sessionId,getViewerId,notifications,enableNotifications,onRunRecycled:({runId})=>{if(selected===runId)selected=null;},onStageUi:(value,runId)=>switchUi(value,runId),getStageUi:()=>ui,ensureStudioLease:()=>leaseTick.current?.(),onDiagnose:detail=>window.dispatchEvent(new CustomEvent('scean:diagnose',{detail})),onOpeningStarted:({request,value})=>{if(request.sessionId!==sessionId)return;window.dispatchEvent(new CustomEvent('scean:started',{detail:{schema:1,authoringSessionId:request.sessionId,documentId:request.cardId,generation:request.cardScope?.generation,revision:request.revision,offerId:request.offerId,runId:value.runId,binding:value.binding}}));}});
+          const channel=new MessageChannel(),bridge=createNativeBridge({call,selectPanel:key=>child.layout.selectPanel(key),openSession:id=>child.uiWorkspace.openSession(id),getSessionId:()=>currentSession()===sessionId?sessionId:null,getViewerId,onReaderSelection:runId=>{if(!sessionId||currentSession()!==sessionId)return false;selected=runId;notificationTarget=null;remember(sessionId,runId);return true;},notifications,enableNotifications,onRunRecycled:({runId})=>{if(selected===runId){selected=null;remember(sessionId,null);}},onStageUi:(value,runId)=>switchUi(value,runId),getStageUi:()=>ui,ensureStudioLease:()=>leaseTick.current?.(),onDiagnose:detail=>window.dispatchEvent(new CustomEvent('scean:diagnose',{detail})),onOpeningStarted:({request,value})=>{if(request.sessionId!==sessionId)return;window.dispatchEvent(new CustomEvent('scean:started',{detail:{schema:1,authoringSessionId:request.sessionId,documentId:request.cardId,generation:request.cardScope?.generation,revision:request.revision,offerId:request.offerId,runId:value.runId,binding:value.binding}}));}});
           const current={port:channel.port1,bridge,notify:runId=>{bridge.clearContext();channel.port1.postMessage({kind:'context',runId,...(notificationTarget?.runId===runId?{notificationTarget}:{})});}};session.current=current;panels.add(current);selections.add(current.notify);
           channel.port1.onmessage=async event=>{
             const message=event.data;if(session.current!==current||!message||message.kind!=='request'||typeof message.id!=='string'||message.id.length>100)return;
@@ -94,7 +114,7 @@ export function nativeClientFactory(React,sharedHTML,createNativeBridge,createNo
         return h('button',{type:'button','data-scean-stage-entry':true,style:{display:'block',boxSizing:'border-box',width:'calc(100% - var(--dsh-composer-side-clearance,16px) - var(--dsh-composer-side-clearance,16px))',maxWidth:'var(--dsh-composer-card-max-width,952px)',margin:'0 auto',flex:'none',minWidth:0,minHeight:44,whiteSpace:'normal',overflowWrap:'anywhere'},onClick:()=>{sync();reset();child.layout.selectPanel('local-scean');}},'舞臺');
       }
       const disposers=[child.slots.inject('main',()=>child.slots.register({name:'main',key:'local-scean'},Panel)),child.slots.inject('conversation.input.dock',()=>child.slots.register({name:'conversation.input.dock',id:'local-scean-entry',order:18},Entry))];
-      child.effect(()=>()=>{notifications?.dispose();unsubscribe();window.removeEventListener('scean:open',open);window.removeEventListener('scean:context',context);for(const panel of panels){panel.stopPresentation?.();panel.port.onmessage=null;panel.port.close();void panel.bridge.dispose();}panels.clear();selections.clear();disposers.reverse().forEach(fn=>fn());},'scean shared player cleanup');
+      child.effect(()=>()=>{notifications?.dispose();unsubscribe();if(gapTimer)clearTimeout(gapTimer);document.removeEventListener('visibilitychange',syncRetained);window.removeEventListener('focus',syncRetained);window.removeEventListener('pageshow',syncRetained);window.removeEventListener('scean:open',open);window.removeEventListener('scean:context',context);for(const panel of panels){panel.stopPresentation?.();panel.port.onmessage=null;panel.port.close();void panel.bridge.dispose();}panels.clear();selections.clear();disposers.reverse().forEach(fn=>fn());},'scean shared player cleanup');
     });
   });}};
 }

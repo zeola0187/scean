@@ -39,7 +39,7 @@ export class WorkspaceLoader {
     this.archiveTask=job;return job;
   }
   scopeInfo(r){return {mode:r.scope.mode,epoch:r.scope.epoch,boundary:'Card Studio controlled tools and UI only; generic DSH filesystem/shell are outside this policy.'};}
-  methodInfo(r){return methodInfo(r,this.skills);}
+  methodInfo(r){return {...methodInfo(r,this.skills),lastDelivered:r.methodReadReceipt??null};}
   methodSkills(r){return methodSkills(r,this.skills);}
   async readAuthoringScope(sessionId){
     const relative='.cardstudio-scean/authoring-scopes/'+sha(Buffer.from(sessionId))+'.json';
@@ -86,7 +86,13 @@ export class WorkspaceLoader {
       catch(error){row.unavailable=true;for(const record of this.records.values())record.methodInvalidate?.();fail('CHARACTER_METHOD_UNAVAILABLE','所選角色方法或 reference 缺失／無效，請修復後重新啟動 Card Studio。');}
       signal?.throwIfAborted();await this.validate(agent,r,null);
       if(!r.method.locked){const previous=r.method;r.method={...previous,locked:true,reason:'read'};try{await this.writeSessionSettings(r);}catch(error){r.method=previous;throw error;}r.methodInvalidate?.();}
-      signal?.throwIfAborted();await this.validate(agent,r,null);return definition;
+      signal?.throwIfAborted();await this.validate(agent,r,null);
+      if(typeof definition?.content==='string'&&definition.content.trim()){
+        const receipt={name:definition.name,epoch:r.method.epoch,contentHash:sha(Buffer.from(definition.content)),at:new Date().toISOString()};
+        r.methodReadReceipt=receipt;
+        this.lifecycle(r,{event:'character_authoring_skill_delivered',...receipt});
+      }
+      return definition;
     });
   }
   scopePolicy(agent,r,claim,action,args){
@@ -234,7 +240,7 @@ export class WorkspaceLoader {
     const {claim,expected_epoch,...review}=request;
     return this.call(agent,r,claim,'material',review,signal,true);
   }
-  async call(agent,r,claim,action,args,signal,humanReview=false) {
+  async call(agent,r,claim,action,args,signal,humanReview=false,nativeCallId) {
     try{
       await this.archiveTask;
       await this.validate(agent,r,claim);if(r.scopeTask)await r.scopeTask;
@@ -261,13 +267,19 @@ export class WorkspaceLoader {
         if(claim&&args.document_id&&args.expected_revision!==undefined&&!['open','read','history','diff'].includes(action)){
           const selected=await service.selectedDocument?.(agent.id);if(selected&&selected.document_id!==args.document_id)fail('STUDIO_SELECTION_CHANGED','This Session selected another working copy on a different page. Keep this draft and refresh the selection before writing.');
         }
-        const context={sessionId:agent.id,uploadOwner:this.uploadOwner(agent,claim)};
+        // The invocation identity comes only from the native DSH executor, never tool arguments or page RPC.
+        const context={sessionId:agent.id,uploadOwner:this.uploadOwner(agent,claim),...(!claim&&nativeCallId?{nativeCallId}:{})};
         const invoke=async()=>humanReview?{ok:true,value:await service.humanMaterials(args,combined,context)}:service.operation(action,args,combined,context);
         const result=typeof service.withAuthoringScope==='function'?await service.withAuthoringScope(policy,invoke):await invoke();await this.validate(agent,r,claim,{task});
         if(result.ok&&['import','upload_finish','open','create','library_copy'].includes(action)){r.selected=await service.selectedDocument?.(agent.id)??null;if(claim)r.pages.get(claim.page_id).selection=r.selected?.document_id??null;}
         if(result.ok&&!claim&&r.diagnosis?.approval&&args.document_id===r.diagnosis.approval.documentId&&result.value?.revision!==undefined&&args.expected_revision===r.diagnosis.approval.revision)r.diagnosis.approval.revision=result.value.revision;
         if(result.ok&&action==='material' &&args.action==='select')r.materialSelection=result.value.selection;
         if(result.ok){
+          if(!claim&&((action==='character_cognition'&&args.action==='save')||action==='scean_character')){
+            result.authoringSkillDelivery=r.methodReadReceipt??null;
+            this.lifecycle(r,{event:'character_authoring_write',operation:action,revision:result.value?.revision??null,
+              skillContentHash:r.methodReadReceipt?.contentHash??null});
+          }
           result.authoring_scope=this.scopeInfo(r);
           if(claim){
             const selection=await this.selectionStatus(r,claim),observedId=result.value?.id??result.value?.document_id;

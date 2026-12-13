@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "skill": "scean-frontend-authoring",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "authorship": "SCEAN-native original instructions authored for this repository from implemented contracts and tests",
   "baselineCommit": "32f8630fbb0f3ecfa0a393bd9be8004ac3759082",
   "authoringRecord": {
@@ -150,5 +150,11 @@
       "isolated/web/app.mjs"
     ],
     "scope": "Explain platform-owned single iframe after the latest committed prose, older-history visibility, and unchanged inner W01 CSS/security and srcdoc lifetime limits; no new placement field or action authority."
+  },
+  "currentFileSha256": {
+    "SKILL.md": "f214ff76e137ba5a18c48e7bee892c9aa9dc342f24bc4e6578178402e4594253",
+    "references/contracts.md": "dfd47e44fba2f922a40f357ce1759d42e108e9c2d399e7d9d5d804dbed6e51e6",
+    "references/tools-and-lifecycle.md": "b8efd9e16bf1f2f3c285faf38eba15cf54c3d53161de0a195ca1812fe5dbe437",
+    "references/synthetic-acceptance.md": "ba42fea934e0ba38c2fbb3b275168d2773589bc5b517e65ebf5e70438580a8d8"
   }
 }

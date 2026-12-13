@@ -134,7 +134,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-worldbook-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "ec8695f86d3fcf7c225c38fbf9f608ed8ddb746d46713d161e8b0da172338ccd",
+    "version": "1.0.1",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-worldbook-authoring",
@@ -143,7 +146,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-worldbook-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "fcc5844502afcaa6b097f1c47f649bcd8aa49b8872e8775a4843b238800420f9",
+    "version": "1.0.1",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-dialogue-authoring",
@@ -152,7 +158,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-dialogue-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "d15897228361df029892d326d7080f0e248120ec96352d09fe75b2a0626a609e",
+    "version": "1.1.0",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-dialogue-authoring",
@@ -161,7 +170,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-dialogue-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "302cad6a28f19d11ec70e91f76159f31acd18cae623ebd04f8bbff91c03a2d67",
+    "version": "1.1.0",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-dialogue-authoring",
@@ -170,7 +182,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-dialogue-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "0d2b80f3e18918e53d7f0265c9b9332b410f4f93d4acfb7378540379c526aded",
+    "version": "1.1.0",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-dialogue-authoring",
@@ -179,7 +194,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-dialogue-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "f87383e20b63b3b3b8ea8c0efa1a2d70130b0e4065f1dc53b2c939fae73f4e8d",
+    "version": "1.1.0",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-frontend-authoring",
@@ -215,7 +233,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-frontend-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "f214ff76e137ba5a18c48e7bee892c9aa9dc342f24bc4e6578178402e4594253",
+    "version": "1.0.3",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-frontend-authoring",
@@ -224,7 +245,10 @@
     "role": "independently-authored",
     "status": "active",
     "source": "SCEAN implementation contracts at 32f8630fbb0f3ecfa0a393bd9be8004ac3759082; see scean-frontend-authoring/SOURCE.json",
-    "authorship": "Original instructions, examples and organization; no retired foreign text ported."
+    "authorship": "Original instructions, examples and organization; no retired foreign text ported.",
+    "currentSha256": "c6f6cba4c994143948c2fa067fd2e024d50fe201130e643037505676827fa386",
+    "version": "1.0.3",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-opening-authoring",
@@ -233,8 +257,9 @@
     "source": "User-provided opening-authoring specification",
     "specificationSha256": "f08bf582c42483e6d0883a6df13f635afdc6d7fe4479e436478c9a7da9ac9e23",
     "status": "active-native",
-    "version": "1.0.1",
-    "currentSha256": "adccfc901c3619122aa4a0781ec5ee2da7db3e585f9a5541e2d92df4d4d5c9eb"
+    "version": "1.0.2",
+    "currentSha256": "c666492c4cb38393e8273f3c81ddc48020645a58f11456ab8dc4f8309926e64f",
+    "adaptation": "Private creative methodology integration; original provenance and retained history unchanged."
   },
   {
     "skill": "scean-story-architect",
@@ -245,5 +270,70 @@
     "status": "opt-in-working-card",
     "version": "1.0.1",
     "currentSha256": "8bab8e615bd8bc1c9a39b3841f71b19b430e2e18568ef608ef49d9cf8cf19e95"
+  },
+  {
+    "skill": "scean-native-authoring",
+    "destination": "references/creative-authoring-guide.zh-TW.md",
+    "role": "native-guidance",
+    "status": "active-native",
+    "version": "1.2.0",
+    "source": "Authorized SCEAN creative methodology integration; private cases summarized without source identifiers",
+    "currentSha256": "5870f998370fdf377fc95910a41b03b0b14208103a235f21e088077df045f1a3"
+  },
+  {
+    "skill": "scean-native-authoring",
+    "destination": "references/creative-case-address.zh-TW.md",
+    "role": "private-creative-case",
+    "status": "active-native",
+    "version": "1.2.0",
+    "source": "Authorized SCEAN creative methodology integration; private cases summarized without source identifiers",
+    "currentSha256": "4d59776e55fc806edac51587fb56ed01124402d12862b90048e21ecacc1e2657"
+  },
+  {
+    "skill": "scean-native-authoring",
+    "destination": "references/creative-case-lamp.zh-TW.md",
+    "role": "private-creative-case",
+    "status": "active-native",
+    "version": "1.2.0",
+    "source": "Authorized SCEAN creative methodology integration; private cases summarized without source identifiers",
+    "currentSha256": "6031d07e698ce1a364f9b8f742f71a953fcf4f9fb493f46a5cd0a2f6f1d02bf4"
+  },
+  {
+    "skill": "scean-native-authoring",
+    "destination": "references/creative-case-rent.zh-TW.md",
+    "role": "private-creative-case",
+    "status": "active-native",
+    "version": "1.2.0",
+    "source": "Authorized SCEAN creative methodology integration; private cases summarized without source identifiers",
+    "currentSha256": "fe1e2ac6f9d2be6a4a61cb4e1fe023b6dfbacb8e3406d459ad8c40fff31587e9"
+  },
+  {
+    "skill": "scean-native-authoring",
+    "destination": "references/creative-casebook-index.zh-TW.md",
+    "role": "private-creative-case",
+    "status": "active-native",
+    "version": "1.2.0",
+    "source": "Authorized SCEAN creative methodology integration; private cases summarized without source identifiers",
+    "currentSha256": "9a00f5bde4edcfaea21b6fbc1fd84115bf254144e87cd68a5017fca34ccbfe1d"
+  },
+  {
+    "skill": "character-authoring",
+    "destination": "SKILL.md",
+    "role": "native-guidance",
+    "status": "active-native",
+    "version": "1.0.1",
+    "source": "Existing active Studio method plus authorized creative methodology integration",
+    "originalSha256": "94024f30c54001d9e26210f825af81457e393fc1fc01dc7e2a615e214f7d7a58",
+    "currentSha256": "be3d829866fc08ece25ae03c22d077800c53784c6ec9f0d45f788d98a43f7c8c"
+  },
+  {
+    "skill": "scean-native-authoring",
+    "destination": "SKILL.md",
+    "role": "native-guidance",
+    "status": "active-native",
+    "version": "1.2.0",
+    "source": "Existing active Studio method plus authorized creative methodology integration",
+    "originalSha256": "a02c483f6a748cd70d6a7441a8a0bdb75d742b06b8136214aac882b328a375b4",
+    "currentSha256": "388c74f8ef90f880729934cd1f9223a549f4e35841c24ee8d58c96a7c5817698"
   }
 ]

@@ -35,7 +35,7 @@ export class AgentModelRouting {
     const rerank=await this.chapterSelection?.()??{mode:'legacy',revision:0};
     let plan;try{plan=await this.plan(scope==='@global'?null:await this.store.read(scope));}catch{}const effectivePin=plan??{outputModes:{...global.outputModes,...settings.outputModes}};
     const effectiveOutputModes=Object.fromEntries(MODEL_OUTPUT_WORK_KINDS.map(kind=>[kind,resolveWorkOutputMode(effectivePin,kind)]));
-    const outputModeSources=Object.fromEntries(MODEL_OUTPUT_WORK_KINDS.map(kind=>[kind,scope!=='@global'&&settings.outputModes?.[kind]?'run':global.outputModes?.[kind]||effectivePin.outputModes?.[kind]?'global':'default']));
+    const outputModeSources=Object.fromEntries(MODEL_OUTPUT_WORK_KINDS.map(kind=>[kind,kind==='writer'?'default':scope!=='@global'&&settings.outputModes?.[kind]?'run':global.outputModes?.[kind]||effectivePin.outputModes?.[kind]?'global':'default']));
     const outputModeOptions=Object.fromEntries(MODEL_OUTPUT_WORK_KINDS.map(kind=>[kind,generationKinds.has(kind)?[...MODEL_OUTPUT_MODES]:['prompt_only']]));
     const result={settings,global,outputModeOptions,outputModeKinds:[...MODEL_OUTPUT_WORK_KINDS],effectiveOutputModes,outputModeSources,architectPolicy:{...DEFAULT_ARCHITECT_POLICY,...global.architectPolicy,...settings.architectPolicy},rerank:{mode:rerank.mode,revision:rerank.revision??0,...rerank.mode==='dsh_model'?{provider:rerank.provider,model:rerank.model}:{}},dshSelection:null};
     try{result.dshSelection=modelSelection(await this.agentDefaultModel.currentSelection());}catch{}

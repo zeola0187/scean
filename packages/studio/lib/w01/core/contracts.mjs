@@ -1,3 +1,4 @@
+import {assertCurrentCognitionSeed} from './character-cognition.mjs';
 import {routinePolicy} from './world-routine.mjs';
 import {storyTimeDefinition} from './story-clock.mjs';
 import {validatePublicEvents} from './state-operations.mjs';
@@ -60,28 +61,70 @@ export function validateSnapshot(snapshot) {
   if (snapshot.hash && snapshot.hash !== actualHash) throw new SceanError('SNAPSHOT_HASH_MISMATCH');
   return { ...copy, hash: actualHash };
 }
-/** Private authored initialization, not a public role description or world fact. */
+/** Private authored initialization; v1 performance is an explicit publication decision. */
 export function validateCharacterCognitionSeeds(seeds, roster) {
   const fail = () => { throw new SceanError('CHARACTER_COGNITION_SEED_INVALID'); };
-  const exact = (r, keys) => r && typeof r === 'object' && !Array.isArray(r) &&
-    Object.keys(r).length===keys.length && keys.every(k=>Object.hasOwn(r,k));
+  const fields = (r, required, optional=[]) => r && typeof r === 'object' && !Array.isArray(r) &&
+    required.every(k=>Object.hasOwn(r,k)) && Object.keys(r).every(k=>required.includes(k)||optional.includes(k));
   const prose = (v,n,allowEmpty=false) => typeof v==='string' && v.length<=n && (allowEmpty || !!v.trim());
   const kinds = new Set(['experience','knowledge','secret','relationship','impression','belief','uncertainty']);
-  if (!exact(seeds,['version','characters']) || seeds.version!==1 || !Array.isArray(seeds.characters) ||
+  if (!fields(seeds,['version','characters'],['performanceVersion']) || seeds.version!==1 ||
+      (Object.hasOwn(seeds,'performanceVersion')&&seeds.performanceVersion!==1) || !Array.isArray(seeds.characters) ||
       seeds.characters.length>100 || json(seeds).length>320000) fail();
-  const ids=new Set();
+  const modern=seeds.performanceVersion===1,ids=new Set();
+  // When merely reading an old work revision the roster can be unavailable.
+  // New writes/publications pass the actual roster, never infer it from prose.
+  const runtimeRoster=roster??seeds.characters.map(s=>({id:s?.characterId}));
   for(const seed of seeds.characters){
-    if(!exact(seed,['characterId','identity','entries','selfDescription']) || !prose(seed.identity,8000) ||
+    if(!fields(seed,['characterId','identity','entries','selfDescription'],modern?['currentCognition','isolatedBlocks']:[]) || !prose(seed.identity,8000) ||
        !prose(seed.selfDescription,8000,true) || !Array.isArray(seed.entries) || seed.entries.length>48) fail();
     safeId(seed.characterId);
     if(seed.characterId==='player'||ids.has(seed.characterId)) fail();
     ids.add(seed.characterId);
-    for(const entry of seed.entries) if(!exact(entry,['kind','text'])||!kinds.has(entry.kind)||!prose(entry.text,2200)) fail();
+    for(const entry of seed.entries) if(!fields(entry,['kind','text'])||!kinds.has(entry.kind)||!prose(entry.text,2200)) fail();
+    if(Object.hasOwn(seed,'currentCognition'))assertCurrentCognitionSeed(seed.currentCognition,{characters:runtimeRoster});
+    if(Object.hasOwn(seed,'isolatedBlocks')){
+      if(!Array.isArray(seed.isolatedBlocks)||seed.isolatedBlocks.length>32)fail();
+      const blockIds=new Set();
+      for(const block of seed.isolatedBlocks){
+        if(!fields(block,['id','text','audience'])||!prose(block.text,8000)||!block.text.isWellFormed()||
+          !Array.isArray(block.audience)||!block.audience.length||new Set(block.audience).size!==block.audience.length||
+          block.audience.some(seat=>!['director','writer','character'].includes(seat)))fail();
+        safeId(block.id);
+        if(blockIds.has(block.id))fail();
+        blockIds.add(block.id);
+      }
+    }
   }
   if (roster && (ids.size!==roster.length || roster.some(actor=>!ids.has(actor.id)))) {
     throw new SceanError('CHARACTER_COGNITION_ROSTER_MISMATCH','Seed every roster character by its exact stable ID before publication.');
   }
   return clone(seeds);
+}
+/** A hard-isolated source must have exactly one physical author-time location.
+ * This rejects verbatim copies (including Unicode-width/line-ending aliases).
+ * It is not a classifier for paraphrases, implication, encodings or guesses. */
+export function assertCharacterPerformanceSnapshotIsolation(snapshot){
+  const seeds=snapshot?.characterCognitionSeeds;
+  if(seeds?.performanceVersion!==1)return;
+  const blocks=seeds.characters.flatMap(seed=>(seed.isolatedBlocks??[]).map(b=>b.text.normalize('NFKC').replace(/\s+/gu,' ').trim()));
+  if(!blocks.length)return;
+  const fail=()=>{throw new SceanError('CHARACTER_ISOLATION_SOURCE_DUPLICATE','Move the isolated text out of other card, worldbook, profile, or cognition fields. Keep only its authorized compartment.');};
+  if(new Set(blocks).size!==blocks.length)fail();
+  const {characterCognitionSeeds:_seeds,hash:_hash,...outside}=snapshot;
+  const cleanSeeds=seeds.characters.map(({isolatedBlocks:_blocks,...seed})=>seed);
+  const visit=(node)=>{
+    if(typeof node==='string'){
+      const s=node.normalize('NFKC').replace(/\s+/gu,' ').trim();
+      if(blocks.some(text=>s===text||(text.length>=8&&s.includes(text))))fail();
+      if(/^\s*[\[{]/.test(node)){
+        let decoded;
+        try{decoded=JSON.parse(node);}catch{}
+        if(decoded&&typeof decoded==='object')visit(decoded);
+      }
+    }else if(node&&typeof node==='object')for(const [key,child] of Object.entries(node)){visit(key);visit(child);}
+  };
+  visit(outside);visit(cleanSeeds);
 }
 /** Creation-time contract only: existing frozen runs are never rewritten. */
 export function validateRoster(characters) {

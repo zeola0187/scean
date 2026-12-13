@@ -2,6 +2,7 @@ import {createSceanDiagnosis,diagnosisGuidance} from './lib/scean-diagnosis.js';
 import {readFileSync} from 'node:fs';
 const STUDIO_VERSION=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version;
 import { portableScriptDownload, createSceanControl, createAgentStagePrepare, resolveSceanCardContext,resolveSceanFrontendSource,resolveSceanSourceSession,resolveSceanPlaybackStatus } from './lib/scean-integration.js';
+import {createStudioReferences} from './lib/illustration-studio.js';
 import { createSceanAuditControl } from './lib/scean-audit-control.js';
 import {createWorkReview} from './lib/work-review.js';
 import { CardStudioBridge } from './lib/bridge.js';
@@ -15,13 +16,25 @@ import { observeSessionArchives } from './lib/archive-observer.js';
 import { prepareWorkspace, loadSkills,readSkill,bundledSkillsRoot } from './lib/workspace-setup.js';
 import { methodSkillNames } from './lib/character-method.js';
 import { observeGeneratedAssets } from './lib/generated-assets.js';
+import { creativeEntry, registerCreativeReferences } from './lib/creative-methodology.js';
 
 export const inject = ['agents','tools','skills','commands','typert','workspaceRegistry','systemPrompt'];
 export async function apply(ctx,config = {}) {
   const {root,skillsRoot}=await prepareWorkspace(config,ctx.workspaceRegistry);
   const architectSkill=await readSkill(bundledSkillsRoot,{name:'scean-story-architect',description:'為已啟用故事架構師的工作卡創作、預演、保存並發布世界。'});
-  const skills=await loadSkills(skillsRoot,{includeAuthoring:true,tolerantMethods:true});
-  const loader=new WorkspaceLoader({root,skills,onLifecycle:event=>ctx.logger.info('Card Studio lifecycle %s',JSON.stringify(event)),readMethodSkill:row=>readSkill(skillsRoot,row),agentLookup:id=>ctx.agents.get(id),activateAddon:async(r)=>{
+  const available=await loadSkills(skillsRoot,{includeAuthoring:true,tolerantMethods:true});
+  // The actor contract ships together with the native tools. Retained legacy
+  // editor roots do not pin the old built-in method; no local Skill is edited.
+  const method=(await loadSkills(bundledSkillsRoot)).find(skill=>skill.name==='character-authoring');
+  if(!method)fail('SKILL','Bundled character-authoring guidance is missing.');
+  const skills=available.map(skill=>skill.name===method.name&&!skill.unavailable?method:skill);
+  if(!skills.some(skill=>skill.name==='scean-reference-art'))skills.push(await readSkill(bundledSkillsRoot,{name:'scean-reference-art',description:'製作與管理可重用的作品參考圖。'}));
+  const loader=new WorkspaceLoader({root,skills,onLifecycle:event=>ctx.logger.info('Card Studio lifecycle %s',JSON.stringify(event)),readMethodSkill:async row=>{
+    // Retained explicit roots keep their fail-closed availability contract:
+    // missing/unsafe local resources cannot silently activate a fallback.
+    if(skillsRoot!==bundledSkillsRoot)await readSkill(skillsRoot,row);
+    return readSkill(bundledSkillsRoot,row);
+  },agentLookup:id=>ctx.agents.get(id),activateAddon:async(r)=>{
     const addon={name:'cardstudio-scean-session-'+r.generation,inject:['tools','skills','systemPrompt'],apply(addonCtx){
       addonCtx.systemPrompt.context({name:'cardstudio-diagnosis',order:9006,text:()=>r.closing?'':diagnosisGuidance(r)});
       addonCtx.systemPrompt.context({name:'cardstudio-selection',order:9000,text:()=>r.selected&&!r.closing
@@ -46,8 +59,11 @@ export async function apply(ctx,config = {}) {
       addonCtx.systemPrompt.context({name:'cardstudio-character-method',order:9005,text:()=>r.closing?'':[
         'Card Studio 角色設計方法（只作用於本對話）：'+JSON.stringify(loader.methodInfo(r))+'.',
         'Only the human UI chooses this fixed method. Use only its discoverable Skills; never switch methods or ask generic tools to load the excluded method. character-authoring is the only supplied character method. Removed methods are not a fallback. Retired Skill bodies are not available; source hashes and Git history are retained.',
+        'For designing, deepening, or substantially revising a named character, use the native Skill loader to read character-authoring before writing the roster or cognition. A Skill being listed is not a read. Then preserve independently authored settings, actor-only material and player disclosure boundaries.',
         'A dialogue already started or a method already read stays pinned. Opening/reacquiring/restarting does not erase earlier Skill content. To use another method, the human must open a new empty conversation and choose before starting. Method selection does not change Content/Full scope or grant writes.'
       ].join('\n')});
+      addonCtx.systemPrompt.context({name:'cardstudio-creative-entry',order:9009,text:()=>r.closing?'':creativeEntry});
+      registerCreativeReferences(addonCtx.skills,loader,r);
       addonCtx.systemPrompt.context({name:'cardstudio-story-architect',order:9008,text:()=>r.selected?.architectEnabled&&!r.closing?architectSkill?.content??'':''});
       addonCtx.skills.registerProvider(control=>{
         const provider='cardstudio-story-architect';
@@ -67,6 +83,12 @@ export async function apply(ctx,config = {}) {
         return {name:provider,list:async()=>loader.methodSkills(r).filter(s=>methodSkillNames.has(s.name)).map(s=>({name:s.name,description:s.description,source:'runtime',provider,rank:200,path:s.path,resourceBase:s.resourceBase,invocation:{modelInvocable:true,userInvocable:true},locator:{name:s.name,epoch:r.method.epoch}})),
           get:async(candidate,options)=>{const definition=await loader.readCharacterSkill(r.agent,r,candidate.locator,options.signal);return definition?{...definition,provider,invocation:{modelInvocable:true,userInvocable:true}}:undefined;}};
       });
+      if(studioReferences.artwork())addonCtx.tools.register(defineTool({
+        name:'studio_reference',description:'Inspect or prepare references for the current saved Card Studio work. Use list or subject to inspect art and IDs; generate consumes only the currently approved batch slot; status checks the returned job. View requires a separate provider-specific visual transfer grant. Never infer appearance from metadata.',
+        parameters:studioReferences.parameters(['list','subject','generate','status','view']),isConcurrencySafe:()=>false,
+        output:{schema:{type:'json'},render:studioReferences.output},
+        execute(args,exec){return studioReferences.tool(exec.agent,r,args,exec.signal,exec.callId);}
+      }));
       for(const [name,description,operation,parameters] of toolSpecs){
         addonCtx.tools.register(defineTool({name,description,parameters,isConcurrencySafe:()=>false,
           // output.render is model-facing in the official SDK; retain bounded raw diagnostics.
@@ -74,7 +96,7 @@ export async function apply(ctx,config = {}) {
           async execute(args,exec){
             const action=operation==='document'?args.action:operation;
             if(operation==='document' && !['check','repair','history','diff','rollback','export','export_bundle','export_target','export_backup'].includes(action))return {ok:false,error:{code:'ACTION',message:'Choose check/repair/history/diff/rollback/export/export_bundle/export_target/export_backup.'}};
-            const result=operation==='scean_review' ? await workReview.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_stage_prepare' ? await agentStagePrepare(exec.agent,r,args,exec.signal).then(value=>({ok:true,value}),error=>errorResult(error)) : operation==='scean_diagnose' ? await sceanDiagnosis.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_audit' ? await sceanAudit(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : await loader.call(exec.agent,r,null,action,args,exec.signal);
+            const result=operation==='scean_review' ? await workReview.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_stage_prepare' ? await agentStagePrepare(exec.agent,r,args,exec.signal).then(value=>({ok:true,value}),error=>errorResult(error)) : operation==='scean_diagnose' ? await sceanDiagnosis.call(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : operation==='scean_audit' ? await sceanAudit(exec.agent,r,args,exec.signal).catch(error=>errorResult(error)) : await loader.call(exec.agent,r,null,action,args,exec.signal,false,exec.callId);
             if(!result.ok&&result.error.code==='ENOENT'&&r.selected?.document_id&&args.document_id&&args.document_id!==r.selected.document_id){
               // Diagnostic only: never redirect a read/write or turn a native failure into success.
               return {...result,error:{...result.error,details:{...result.error.details,selected_document_id:r.selected.document_id,selection_hint:'If the human meant the selected working copy, copy this exact ID and read again once. The failed operation was not redirected or applied.'}}};
@@ -87,12 +109,13 @@ export async function apply(ctx,config = {}) {
     }};
     const fiber=r.agent.ctx.plugin(addon);await fiber;return fiber;
   }});
+  const studioReferences=createStudioReferences(loader,{ctx,modelPolicy:config.illustrationPolicy});
   await loader.init();
   let sceanService=null;
   ctx.inject(['scean'],scope=>{sceanService=scope.scean;scope.effect(()=>()=>{sceanService=null;},'scean optional consumer');});
   const sceanDiagnosis=createSceanDiagnosis(loader,()=>sceanService);
   const workReview=createWorkReview(loader);
-  const sceanControl=createSceanControl(loader,()=>sceanService,workReview);
+  const sceanControl=createSceanControl(loader,()=>sceanService,workReview,studioReferences.artwork);
   const agentStagePrepare=createAgentStagePrepare(loader,()=>sceanService,workReview);
   const sceanAudit=createSceanAuditControl(loader,()=>sceanService);
   observeGeneratedAssets(ctx,loader);
@@ -121,7 +144,7 @@ export async function apply(ctx,config = {}) {
           clientCapabilityRequestAt=new Date().toISOString();await writeStatus('ready');
           value={library_settings:loader.workspace.service.librarySettings(),skills:loader.methodSkills(r).map(({name,description})=>({name,description})),tools:toolSpecs.map(([name,description])=>({name,description})),archiveRecycle,authoring_scope:loader.scopeInfo(r),character_method:loader.methodInfo(r)};
         }else{
-          if(!['material','library','library_copy','library_folder','library_image','check','repair','imports','documents','import','upload_begin','upload_chunk','upload_finish','upload_abort','open','read','patch','patch_text','book_list','book_search','book_read','book_patch','book_upsert','book_delete','book_config','book_patch_config','history','diff','rollback','export','export_folder','create','frontend','fixture','visual_contract','asset','preview','export_bundle','target','target_source','gating','export_target','export_backup','asset_upload_begin','asset_upload_chunk','asset_upload_finish','asset_upload_abort'].includes(request.action))fail('ACTION','Unknown operation.');
+          if(!['material','library','library_copy','library_folder','library_image','check','repair','imports','documents','import','upload_begin','upload_chunk','upload_finish','upload_abort','open','read','patch','patch_text','book_list','book_search','book_read','book_patch','book_upsert','book_delete','book_config','book_patch_config','history','diff','rollback','export','export_folder','create','frontend','fixture','visual_contract','asset','preview','export_bundle','target','target_source','gating','export_target','export_backup','asset_upload_begin','asset_upload_chunk','asset_upload_finish','asset_upload_abort','character_cognition'].includes(request.action))fail('ACTION','Unknown operation.');
           const result=await loader.call(agent,loader.records.get(agent.id),request.claim,request.action,request.args??{},signal);
           return result;
         }
@@ -136,7 +159,7 @@ export async function apply(ctx,config = {}) {
   bridge.resolveSceanFrontendSource=(sessionId,scope)=>resolveSceanFrontendSource(loader,sessionId,scope);
   bridge.humanDownload=async(agent,request,signal)=>{try{return {ok:true,value:await loader.downloadExport(agent,request,signal)};}catch(error){return errorResult(error);}};
   bridge.humanPanelPreview=async(agent,request,signal)=>{try{return {ok:true,value:await loader.resolveSavedPanel(agent,request,signal)};}catch(error){return errorResult(error);}};
-  bridge.humanScean=async(agent,request,signal)=>{try{return {ok:true,value:await (request.mode?.startsWith('diagnosis_')?sceanDiagnosis.human(agent,request,signal):sceanControl(agent,request,signal))};}catch(error){return errorResult(error);}};
+  bridge.humanScean=async(agent,request,signal)=>{try{return {ok:true,value:await (request.mode?.startsWith('diagnosis_')?sceanDiagnosis.human(agent,request,signal):request.mode?.startsWith('art_')?studioReferences.human(agent,request,signal):sceanControl(agent,request,signal))};}catch(error){return errorResult(error);}};
   // Keep the explicit human command for compatibility, but background/UI RPCs
   // use CardStudioBridge and never append command/run or command/done events.
   ctx.commands.register({name:'cardstudio-scean',description:'Explicit Card Studio workspace command.',input:{hint:'JSON request'},recordInput:false,

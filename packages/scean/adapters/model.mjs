@@ -44,10 +44,11 @@ function boundedDispatchBudget({signal,timeoutMs=180000,onReserve=async()=>{},li
     close(){if(closed)return;closed=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);controller.abort(safeError('CANCELLED'));controller.signal.removeEventListener('abort',onAbort);},
   };
 }
-export const createDispatchBudget=options=>boundedDispatchBudget(options,2);
+export const createDispatchBudget=options=>boundedDispatchBudget(options,3);
+export const createSettlementDispatchBudget=options=>boundedDispatchBudget(options,3);
 // Three optional read-only recalls plus one final answer and one format repair.
 // Physical retries draw from this same limit, not from a fresh budget per model request.
-export const createCharacterDispatchBudget=options=>boundedDispatchBudget({...options,limit:5},5);
+export const createCharacterDispatchBudget=options=>boundedDispatchBudget({...options,limit:options?.limit??5},6);
 export const createArchitectDispatchBudget=options=>boundedDispatchBudget({...options,limit:6},6);
 // Five Director rounds, at most two physical SDK dispatches per round. One
 // A Director round can refresh its clock without resetting dispatch count or pinned route.

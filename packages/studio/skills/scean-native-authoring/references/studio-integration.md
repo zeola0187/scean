@@ -14,3 +14,6 @@ handoff 是 CardStudioBridge.sceanControl(mode='start') 的人類入口：選中
 
 ## 1.1.0 角色來源保存
 使用 card_bind_scean_character 在 Full scope 建立／修正單一角色，工具計算來源 hash，詳見 [角色工作區](character-workspace.md)。原生資料仍保存在既有 extensions.scean；card_read 可檢視，原有 revision／Session／lease 規則不變。新版工具必須由整合候選提供，不是只安裝 Skill 即可使用。
+## 製卡創作方法入口
+
+Card Studio 有效 Session 的 cardstudio-creative-entry 提供短入口，無須工作卡已選定或啟用 Architect。透過 DSH 的既有 skill 工具取得 scean-creative-authoring-guide、scean-creative-casebook 及其列出的獨立案例；名稱即索引，不需猜絕對路徑。讀取成功才寫 creative_reference_delivered，記教材名稱、內容 hash 與位元組數，不含正文或劇本識別。離開 Studio Session 不可使用。這是參考資料，不會增加固定模型派送或替製卡工作開設 Host 硬性前置條件。

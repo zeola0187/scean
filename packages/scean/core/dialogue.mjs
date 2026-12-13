@@ -70,9 +70,9 @@ const intersects=(a,b)=>a[0]<b[1]&&b[0]<a[1];
 function boundaries(body){const result=new Set([0,body.length]);for(const row of new Intl.Segmenter('und',{granularity:'grapheme'}).segment(body))result.add(row.index);return result;}
 function occurrence(body,text,n){let start=0,positions=[];while(positions.length<=256){const i=body.indexOf(text,start);if(i<0)break;positions.push(i);start=i+text.length;}if(positions.length>256||!positions.length||n===undefined&&positions.length!==1)return null;const at=n??1;return Number.isSafeInteger(at)&&at>=1&&at<=positions.length?positions[at-1]:null;}
 export function makeDialoguePresentation({body,entries,runId,snapshotHash,commitId,bodyHash,actors=[]}){
- if(!Array.isArray(entries)||!entries.length||entries.length>64||JSON.stringify(entries).length>48000)return null;
+ if(!Array.isArray(entries)||!entries.length)return null;
  const ids=new Set(['player',...actors.map(a=>a.id)]),edges=boundaries(body),blocked=codeRanges(body),nested=nestedQuotes(body,blocked),candidates=[];
- for(const row of entries){
+ for(const row of entries.slice(0,512)){
   if(!own(row,['kind','speakerId','text','occurrence'])||row.kind!=='speech'||!validId(row.speakerId)||!ids.has(row.speakerId)||typeof row.text!=='string'||!row.text.length||row.text.length>12000||!row.text.isWellFormed()||/[<>]/.test(row.text))continue;
   const start=occurrence(body,row.text,row.occurrence);if(start===null)continue;const end=start+row.text.length,range=[start,end];
   if(!edges.has(start)||!edges.has(end)||blocked.some(b=>intersects(range,b)))continue;
@@ -80,8 +80,11 @@ export function makeDialoguePresentation({body,entries,runId,snapshotHash,commit
  }
  const safe=candidates.filter((a,i)=>!candidates.some((b,j)=>i!==j&&intersects([a.start,a.end],[b.start,b.end]))),spans=[];
  for(const row of safe){let parts=[[row.start,row.end]];for(const cut of nested)parts=parts.flatMap(p=>!intersects(p,cut)?[p]:[[p[0],Math.min(p[1],cut[0])],[Math.max(p[0],cut[1]),p[1]]].filter(([a,b])=>b>a));for(const [start,end]of parts)spans.push({start,end,speakerId:row.speakerId,text:body.slice(start,end)});}
- spans.sort((a,b)=>a.start-b.start);if(!spans.length||spans.length>256)return null;
- return {schemaVersion:1,runId,snapshotHash,commitId,bodyHash,spans};
+ spans.sort((a,b)=>a.start-b.start);
+ const accepted=[];let serialized=2;
+ for(const span of spans){if(accepted.length===256)break;const len=JSON.stringify(span).length+(accepted.length?1:0);if(serialized+len>48000)continue;accepted.push(span);serialized+=len;}
+ if(!accepted.length)return null;
+ return {schemaVersion:1,runId,snapshotHash,commitId,bodyHash,spans:accepted};
 }
 export function validDialoguePresentation(value,{body,bodyHash,runId,snapshotHash,commitId,actors=[]}){
  if(!own(value,['schemaVersion','runId','snapshotHash','commitId','bodyHash','spans'])||value.schemaVersion!==1||value.runId!==runId||value.snapshotHash!==snapshotHash||value.commitId!==commitId||value.bodyHash!==bodyHash||!Array.isArray(value.spans)||!value.spans.length||value.spans.length>256)return null;

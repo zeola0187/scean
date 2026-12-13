@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {safeId} from '../core/contracts.mjs';
 
 export const JOB_PENDING=new Set(['accepted','running','cancel-requested']);
+export const CHAPTER_HANDOFF_KINDS=new Set(['chapterClose','chapterAuto','chapterSummarize']);
 const STATUSES=new Set([...JOB_PENDING,'committed','completed','retired','failed','cancelled','interrupted','stale','unknown']);
 /** Admission evidence only. Canonical Run receipts remain the publication authority.
  * Records never contain prompts, provider output, tokens or replayable inputs.
@@ -17,7 +18,14 @@ export class JobLedger {
       const data=JSON.parse(await readFile(join(this.root,'operations.json'),'utf8'));
       if(![1,2].includes(data.schemaVersion)||!Array.isArray(data.records)||data.records.length>this.capacity)throw new Error('Invalid operation journal.');
       const ids=new Set();
-      for(const row of data.records){safeId(row.runId);safeId(row.operationId);if(row.requestId!==null)safeId(row.requestId);const key=`${row.runId}:${row.operationId}`;if(ids.has(key)||!STATUSES.has(row.status)||row.timeConfirmationHash!==undefined&&!/^[a-f0-9]{64}$/.test(row.timeConfirmationHash)||!/^[a-f0-9]{64}$/.test(row.fingerprint))throw new Error('Invalid operation record.');ids.add(key);}
+      for(const row of data.records){safeId(row.runId);safeId(row.operationId);if(row.requestId!==null)safeId(row.requestId);const key=`${row.runId}:${row.operationId}`;
+        // Old chapter handoff rows persisted the nested settlement's 'pending'
+        // status. Only admit that historical shape and recheck canonical proof.
+        const splitPending=row.status==='pending'&&CHAPTER_HANDOFF_KINDS.has(row.kind)&&row.requestId===null&&typeof row.finishedAt==='string'&&Number.isFinite(Date.parse(row.finishedAt))&&/^[a-f0-9]{64}$/.test(row.canonicalFingerprint);
+        if(ids.has(key)||(!STATUSES.has(row.status)&&!splitPending)||row.timeConfirmationHash!==undefined&&!/^[a-f0-9]{64}$/.test(row.timeConfirmationHash)||!/^[a-f0-9]{64}$/.test(row.fingerprint))throw new Error('Invalid operation record.');
+        if(splitPending)row.status='accepted';
+        ids.add(key);
+      }
       this.records=data.records;
     }catch(error){if(error.code!=='ENOENT')throw Object.assign(new Error('Operation journal cannot be read safely.'),{code:'HOST_JOB_LEDGER'});}
     return this;

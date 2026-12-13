@@ -131,7 +131,7 @@ function bookCandidates(snapshot) {
 export const snapshotWorldbookSources = snapshot => bookCandidates(snapshot).map(c=>({...c,book:unwrap(c.raw)}));
 
 const entryFields = new Set(['id', 'uid', 'name', 'comment', 'content', 'keys', 'key', 'secondary_keys', 'keysecondary', 'enabled', 'disable', 'constant', 'selective', 'selectiveLogic', 'selective_logic', 'insertion_order', 'order', 'priority', 'displayIndex', 'position', 'case_sensitive', 'caseSensitive', 'match_whole_words', 'matchWholeWords', 'use_regex', 'useRegex', 'extensions', 'visibility', 'access', 'scope', 'contextScope']);
-const extensionFields = new Set(['position', 'selectiveLogic', 'selective_logic', 'case_sensitive', 'caseSensitive', 'match_whole_words', 'matchWholeWords', 'use_regex', 'useRegex', 'priority']);
+const extensionFields = new Set(['position', 'selectiveLogic', 'selective_logic', 'case_sensitive', 'caseSensitive', 'match_whole_words', 'matchWholeWords', 'use_regex', 'useRegex', 'priority', 'sceanRequiredDelivery']);
 const bookFields = new Set(['id', 'name', 'description', 'entries', 'version', 'revision', 'scan_depth', 'case_sensitive', 'match_whole_words', 'extensions', 'visibility', 'access', 'contextScope', 'scope']);
 const warning = (code, extra = {}) => ({ code, ...extra });
 function settings(entry, book, config) {
@@ -152,7 +152,7 @@ function settings(entry, book, config) {
  * order; diagnostics.selectionOrder is the independent admission priority order.
  * A selected entry is context, never an event or a state update.
  */
-export function selectWorldbooks(snapshot, { playerInput = '', recentDialogue = [], config = {}, playerName, onLookupEligible, onCatalogEligible, worldView, audience } = {}) {
+export function selectWorldbooks(snapshot, { playerInput = '', recentDialogue = [], config = {}, playerName, onLookupEligible, onCatalogEligible, worldView, audience, literalFlagRepair, entryContentCorrection } = {}) {
   const requestedWindow = config.scanWindow;
   if (typeof playerInput !== 'string' || !object(config) || requestedWindow && (!['messages', 'player_turns'].includes(requestedWindow.unit) || !Number.isSafeInteger(requestedWindow.count) || requestedWindow.count < 0 || requestedWindow.count > 1000) || config.maxEntries !== undefined && (!Number.isSafeInteger(config.maxEntries) || config.maxEntries < 0 || config.maxEntries > 10000)) throw new SceanError('INVALID_WORLDBOOK_CONFIG');
   const diagnostics = { schemaVersion: 1, status: 'selected', books: [], entries: [], warnings: [], selectionOrder: [], presentationOrder: [], scan: [], stageUse: 'pending' };
@@ -217,6 +217,7 @@ export function selectWorldbooks(snapshot, { playerInput = '', recentDialogue = 
       if (overlay?.revision > 1 && !candidate.authored) {
         entry = {...entry, name:overlay.title, content:overlay.text, keys:overlay.keys ?? entry.keys ?? entry.key};
       }
+      if(entryContentCorrection){const corrected=entryContentCorrection(candidate.path,entryId,entry.content);if(corrected!==entry.content)entry={...entry,content:corrected};}
       for (const field of Object.keys(entry)) if (!entryFields.has(field)) diagnostics.warnings.push(warning('UNSUPPORTED_ENTRY_FIELD', { ref, field }));
       for (const field of Object.keys(entry.extensions ?? {})) if (!extensionFields.has(field)) diagnostics.warnings.push(warning('UNSUPPORTED_ENTRY_EXTENSION', { ref, field }));
       const options = settings(entry, book, config);
@@ -228,7 +229,8 @@ export function selectWorldbooks(snapshot, { playerInput = '', recentDialogue = 
       if (!entry.content.trim()) { state.reason = 'empty_content'; continue; }
       const rawPrimary=strings(entry.keys??entry.key),rawSecondary=strings(entry.secondary_keys??entry.keysecondary);
       const primary=rawPrimary.map(key=>resolvePlayerText(key,playerName)),secondary=rawSecondary.map(key=>resolvePlayerText(key,playerName));
-      if (options.regex || [...rawPrimary,...rawSecondary].some(regexLike)) { state.reason = 'unsupported_regex'; diagnostics.warnings.push(warning('REGEX_UNSUPPORTED', { ref })); continue; }
+      const repairedLiteral = literalFlagRepair?.path === candidate.path && literalFlagRepair.contentHash === provenance.contentHash && literalFlagRepair.entryIds.has(entryId);
+      if ((options.regex && !repairedLiteral) || [...rawPrimary,...rawSecondary].some(regexLike)) { state.reason = 'unsupported_regex'; diagnostics.warnings.push(warning('REGEX_UNSUPPORTED', { ref })); continue; }
       // Publication identity and source text must survive player-name substitution.
       // Admit the supported literal macro but never an unresolved template or executable field.
       const rawTitle = [entry.name,entry.comment].find(v=>typeof v==='string'&&v.trim()) ?? '';
@@ -241,7 +243,9 @@ export function selectWorldbooks(snapshot, { playerInput = '', recentDialogue = 
         ref, stableId, revision, title: resolvePlayerText(rawTitle, playerName),
         keys: [...primary,...secondary], content: projectTemplateText(entry.content, playerName)
       });
-      if (entry.constant === true) state.reason = 'constant';
+      const requiredDelivery=entry.extensions?.sceanRequiredDelivery===true;
+      if (requiredDelivery) state.reason='explicit_required_delivery';
+      else if (entry.constant === true) state.reason = 'constant';
       else {
         const hits = keys => keys.filter(key => material.some(row => literal(row.text, key, options))).map(key => ({ key, sources: material.filter(row => literal(row.text, key, options)).map(row => row.source) }));
         state.primaryHits = hits(primary); state.secondaryHits = hits(secondary);
@@ -256,11 +260,14 @@ export function selectWorldbooks(snapshot, { playerInput = '', recentDialogue = 
         state.reason = 'key_match';
       }
       state.status = 'candidate';
-      candidates.push({ ref, ...provenance, entryId, ...source, content: projectTemplateText(entry.content,playerName), priority: options.priority, placement, visibility: 'public', displayIndex: finite(entry.displayIndex, index), bookIndex, entryIndex: index });
+      candidates.push({ ref, ...provenance, entryId, ...source, content: projectTemplateText(entry.content,playerName), priority: options.priority, placement, visibility: 'public', ...(requiredDelivery?{requiredDelivery:true}:{}), displayIndex: finite(entry.displayIndex, index), bookIndex, entryIndex: index });
     }
   }
   const ordered = candidates.sort((a, b) => b.priority - a.priority || a.displayIndex - b.displayIndex || a.bookIndex - b.bookIndex || a.entryIndex - b.entryIndex);
-  const admitted = ordered.slice(0, config.maxEntries ?? ordered.length);
+  const indispensable=ordered.filter(entry=>entry.requiredDelivery);
+  const optionalLimit=Math.max(0,(config.maxEntries??ordered.length)-indispensable.length);
+  let optionalCount=0;
+  const admitted=ordered.filter(entry=>entry.requiredDelivery||optionalCount++<optionalLimit);
   const admittedSet = new Set(admitted.map(e => e.ref));
   for (const row of diagnostics.entries) if (row.status === 'candidate') { row.status = admittedSet.has(row.ref) ? 'selected' : 'excluded'; if (row.status === 'excluded') row.reason = 'entry_limit'; }
   admitted.forEach((entry, rank) => { entry.selectionRank = rank; });

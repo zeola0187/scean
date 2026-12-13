@@ -132,7 +132,7 @@ export async function executeChapterBatches(plan,{call,validatePayload,assertCur
   const result=await abortableCall(call,{stage:'chapter_summary',phase,index,total:plan.totalCalls,input:clone(input),source:clone(plan.source),signal},signal);
   await current(assertCurrent,plan.source,signal);const payload=await validatePayload(result?.value??result);checkAbort(signal);
   if(phase==='map'&&json(payload).length>plan.mapOutputChars)fail('CHAPTER_BATCH_OUTPUT_LIMIT');
-  if(phase==='map')await result?.checkpoint?.(payload);
+  await result?.checkpoint?.(payload);
   completed++;usages[index-1]=usageOf(result);await onProgress?.({phase,index,mapBatches:plan.maps.length,totalCalls:plan.totalCalls,completedCalls:completed,sourceHash:plan.source.sourceHash,usage:usageOf(result)});return clone(payload);
  };
  if(plan.mode==='single'){const payload=await dispatch(plan.single.input,'single',1);return{payload,diagnostics:{mode:'single',mapBatches:0,totalCalls:1,completedCalls:completed,sourceBytes:plan.sourceBytes,sourceHash:plan.source.sourceHash,sourceTurnsHash:plan.sourceTurnsHash,usages}};}

@@ -22,7 +22,7 @@ import { preflight,repairLoop } from './preflight-check.js';
 import {savedPanelArtifact,renderSavedPanel,boundPanelWriteReceipt} from './saved-panel.js';
 
 import {emptyArchitectWorkspace,checkArchitectWorkspace,workspaceDigest,editArchitectWorkspace,ownerTerms} from './architect-workspace.js';
-import {validateCharacterCognitionSeeds} from './w01/core/contracts.mjs';
+import {assertCharacterPerformanceSnapshotIsolation,validateCharacterCognitionSeeds,validateRoster} from './w01/core/contracts.mjs';
 import {workReadiness} from './work-readiness.js';
 
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -116,6 +116,7 @@ export class AuthoringCardService extends CardService {
       if(this.scopePolicy()?.mode==='content'&&canonical(composition??null)!==canonical(record.composition??null))fail('AUTHORING_SCOPE','Material provenance changes require Full mode.');
       return {...extra,authoring:authored,authoringSha256,jointSha256:jointHash(sha(bytes),authoringSha256),...(composition||record.composition?compositionFields(composition,sha(bytes),authoringSha256):{}),...(options.savedPanelSession?{savedPanelReceipt:{schemaVersion:1,id:randomUUID(),revision,sessionId:options.savedPanelSession}}:{})};
     }});
+    if(result.recovery==='already_applied'){const {record}=await this.load(id,result.revision);if(record.authoring){result.authoring_revision=result.revision;result.authoring_sha256=record.authoringSha256;}}
     if(enabled){result.authoring_revision=result.revision;result.authoring_sha256=sha(Buffer.from(canonical(authored)));}
     return result;
   }
@@ -489,13 +490,13 @@ export class AuthoringCardService extends CardService {
     await this.lifecycle.assertReady(context.sessionId);
     await this.assertBoundDocument(context.sessionId,args.document_id);
     const {record}=await this.load(args.document_id);
-    if(record.type!=='card'||record.revision!==args.expected_revision)fail('REVISION_CONFLICT','工作卡版本已變更，請重新讀取作者工作區。');
+    if(record.type!=='card'||(record.revision!==args.expected_revision && !(args.action==='save'&&context.nativeCallId&&operation==='architect_workspace')))fail('REVISION_CONFLICT','工作卡版本已變更，請重新讀取作者工作區。');
     const workspace=record.architectWorkspace??emptyArchitectWorkspace();
     const human=operation==='architect_owner';
     if(human&&!this.scopePolicy()?.human)fail('ARCHITECT_AUTHORITY','需要目前製卡頁面的有效授權。');
     if(!human&&!workspace.enabled)fail('ARCHITECT_DISABLED','工作卡未啟用故事架構師。');
     if(args.action==='read')return {ok:true,value:{id:record.id,revision:record.revision,workspace:clone(workspace)}};
-    const value=await this.commit(record.id,record.revision,()=>{},'architect workspace',signal,{architectEdit:before=>editArchitectWorkspace(before,args.changes,human)});
+    const value=await this.commit(record.id,args.expected_revision,()=>{},'architect workspace',signal,{architectEdit:before=>editArchitectWorkspace(before,args.changes,human)});
     return {ok:true,value};
   }
   async performOperation(action,args,signal,context={}){
@@ -503,18 +504,32 @@ export class AuthoringCardService extends CardService {
       if(!object(args)||Object.keys(args).some(k=>!['action','document_id'].includes(k))||typeof args.document_id!=='string')fail('READINESS_ARGUMENT','Provide the selected card document_id.');
       aborted(signal);await this.lifecycle.assertReady(context.sessionId);
       await this.assertBoundDocument(context.sessionId,args.document_id);
-      const saved=await this.read(args.document_id),{record}=await this.load(args.document_id);
+      const saved=await this.read(args.document_id),{record}=await this.load(args.document_id,saved.revision);
       return {ok:true,value:workReadiness(saved,{seeds:record.characterCognitionSeeds??null})};
     }
     if(action==='character_cognition'){
-      if(!object(args)||!['read','save'].includes(args.action)||Object.keys(args).some(k=>!['action','document_id','expected_revision','seeds'].includes(k))||!Number.isSafeInteger(args.expected_revision))fail('CHARACTER_COGNITION_ARGUMENT','Provide selected card and exact expected revision.');
+      if(!object(args)||!['read','save'].includes(args.action)||Object.keys(args).some(k=>!['action','document_id','expected_revision','seeds','characters'].includes(k))||!Number.isSafeInteger(args.expected_revision))fail('CHARACTER_COGNITION_ARGUMENT','Provide selected card and exact expected revision.');
       aborted(signal);await this.lifecycle.assertReady(context.sessionId);
       await this.assertBoundDocument(context.sessionId,args.document_id);
-      const {record}=await this.load(args.document_id);
-      if(record.type!=='card'||record.revision!==args.expected_revision)fail('REVISION_CONFLICT','Read the current card revision before working on private seeds.');
-      if(args.action==='read')return {ok:true,value:{id:record.id,revision:record.revision,seeds:clone(record.characterCognitionSeeds??null)}};
-      const seeds=validateCharacterCognitionSeeds(args.seeds);
-      const value=await this.commit(record.id,record.revision,()=>{},'character cognition',signal,{cognitionSeeds:seeds});
+      const {record,decoded}=await this.load(args.document_id);
+      if(record.type!=='card'||(record.revision!==args.expected_revision && !(args.action==='save'&&context.nativeCallId)))fail('REVISION_CONFLICT','Read the current card revision before working on private seeds.');
+      if(args.action==='read'){
+        if(Object.hasOwn(args,'characters')||Object.hasOwn(args,'seeds'))fail('CHARACTER_COGNITION_ARGUMENT','Read does not take a replacement.');
+        return {ok:true,value:{id:record.id,revision:record.revision,seeds:clone(record.characterCognitionSeeds??null)}};
+      }
+      const replaceRoster=Object.hasOwn(args,'characters');
+      if(replaceRoster&&!this.scopePolicy()?.human)fail('CHARACTER_COGNITION_ARGUMENT','Use the human editor or bind each character through the roster tool.');
+      const saved=replaceRoster?null:await this.read(record.id);
+      const roster=replaceRoster?validateRoster(args.characters):saved.portableBaseline?.characters??decoded.card.data.extensions?.scean?.characters;
+      if(args.seeds?.performanceVersion===1&&!Array.isArray(roster))fail('SCEAN_ROSTER_REQUIRED','Save or bind the complete character roster first.');
+      const seeds=validateCharacterCognitionSeeds(args.seeds,args.seeds?.performanceVersion===1||replaceRoster?roster:undefined);
+      const value=await this.commit(record.id,args.expected_revision,card=>{
+        if(replaceRoster){
+          card.data.extensions??={};card.data.extensions.scean??={};
+          card.data.extensions.scean.characters=clone(roster);
+        }
+        assertCharacterPerformanceSnapshotIsolation({card,characters:roster,characterCognitionSeeds:seeds});
+      },'character cognition',signal,{cognitionSeeds:seeds});
       return {ok:true,value};
     }
     if(action==='architect_workspace'||action==='architect_owner')return this.architectOperation(action,args,signal,context);

@@ -90,23 +90,31 @@ export function parsePostBodyTransport(raw) {
 const recoverable=new Set(['INVALID_MODEL_JSON','POST_STATE_FORMAT','POST_TIME_INVALID','INVALID_STAT_FIELDS','INVALID_STATE_CHANGES','INVALID_STATE_OPERATION','DUPLICATE_STATE_TARGET','INVALID_STAT_JSON','INVALID_MEMORY_TEXT','INVALID_MEMORY_QUOTES','QUOTE_NOT_IN_FINAL_BODY','INVALID_PLAYER_HISTORY','INVALID_PLAYER_HISTORY_TEXT','INVALID_PLAYER_HISTORY_EPISTEMIC','STAT_CONTRACT_VERSION']);
 export function postBodyArgumentRecovery(error){if(error?.category&&['persistence','cancelled'].includes(error.category)||!recoverable.has(error?.code))return null;return {code:error.code,path:error.validation?.path??'/',reason:error.validation?.reason??'invalid_shape',effects:'none',instruction:'Correct this public PostStat output once. Keep the exact frozen body, player request and valid decisions. Never replace a valid time with unchanged to conceal a formatting error. No proof or citation is required. Do not request private access. Return one valid JSON replacement and no prose. A named period requires dayOrdinal; if the precise minute is not established, give dayOrdinal with one valid periodId and omit minuteOfDay.'+(error.validation?.reason==='invalid_position'?' The time endpoint must have dayOrdinal and at most ONE of periodId or minuteOfDay; remove the redundant precision field.':'')+(['QUOTE_NOT_IN_FINAL_BODY','INVALID_MEMORY_QUOTES'].includes(error.code)?' Remove the optional quotes arrays that failed validation. Keep the grounded memory text and other fields. Do not guess, paraphrase, or reconstruct a quote.':'')};}
 
+const settlementBlocksDispatch=new Set(['NEEDS_TIME_PRECISION','SETTLEMENT_SOURCE_STALE','STAGE_SOURCE_STALE',
+  'COMMIT_OUTCOME_UNKNOWN','PERSISTENCE_READ_FAILED','SETTLEMENT_LEDGER_INVALID','SETTLEMENT_LEDGER_LIMIT','MODEL_CATALOG_CHANGED',
+  'MODEL_ROUTE_REQUEST_CHANGED','MODEL_ROUTE_PIN_CORRUPT','MODEL_SELECTION_REQUIRED','CONTEXT_PACKET_TOO_LARGE',
+  'INVALID_CREDENTIAL','MISSING_CREDENTIAL','AUTH','QUOTA','ACCOUNT_QUOTA','MODEL_OUTPUT_REFUSAL',
+  'OUTPUT_CONTROL_UNSUPPORTED','OUTPUT_CONTROL_PROVIDER_REJECTED','SCHEMA_KEYWORD_UNSUPPORTED']);
+export function canResumeFrozenSettlement(attempt){
+  if(!attempt?.bodyCheckpoint || attempt.bodyCheckpoint.saveRejection?.terminal ||
+      ['COMMIT_OUTCOME_UNKNOWN','PERSISTENCE_READ_FAILED'].includes(attempt.error?.code))return false;
+  return !!attempt.preparedPost || !!attempt.bodyCheckpoint.completePost || !settlementBlocksDispatch.has(attempt.error?.code);
+}
+
 export function frozenBodyPins(run,{input,policy=POST_BODY_POLICY,routeHash=null,writingModeHash,styleHash,writingMethodHash,authorHead,authorHash,rulesHash}={}){return {...(authorHash?{authorHead,authorHash}:{}),...(rulesHash?{rulesHash}:{}),policy,runId:run.runId,snapshotHash:run.snapshot.hash,version:run.version,head:run.head??null,epoch:run.storyEpoch,clockHash:hash(run.storyClock),stateHash:hash(run.state),activityHash:hash(run.worldActivity),inputHash:hash(input),calendarCut:run.worldRoutine?.currentCalendarCut??null,routeHash,writingModeHash,styleHash,...(writingMethodHash?{writingMethodHash}:{})};}
 export function validateFrozenBody(run,checkpoint,pins){
- if(checkpoint?.schemaVersion!==1||typeof checkpoint.body!=='string'||checkpoint.bodyHash!==hash(checkpoint.body)||checkpoint.pins?.policy!==POST_BODY_POLICY||json(checkpoint.pins)!==json(pins)||!integer(checkpoint.dispatchesUsed)||checkpoint.dispatchesUsed>2)fail('SETTLEMENT_SOURCE_STALE','/checkpoint','source_changed');
+ if(checkpoint?.schemaVersion!==1||typeof checkpoint.body!=='string'||checkpoint.bodyHash!==hash(checkpoint.body)||checkpoint.pins?.policy!==POST_BODY_POLICY||json(checkpoint.pins)!==json(pins)||!integer(checkpoint.dispatchesUsed))fail('SETTLEMENT_SOURCE_STALE','/checkpoint','source_changed');
  return true;
 }
 
-export function postBodySystems(systems, writingMode='single_writer'){
+export function postBodySystems(systems, writingMode='single_writer',{independentDialogueTagging=false}={}){
  const out={...systems};
  let director=out.director.split('\n').filter(l=>!l.startsWith('Temporal refinement policy:')).join('\n');
  const start=director.indexOf('The assembly.temporal packet is the sole current candidate.');
  if(start>=0){const end=director.indexOf('Optional worldRoutine',start);director=director.slice(0,start)+(end<0?'':director.slice(end));}
  director=director.replace('Each section is an array of {text,sourceRefs} objects, never strings.','Optional sections may contain strings or {text} objects.').replace('Source citations must use the supplied catalog. A citation is evidence, not automatic truth.','Public source metadata is supplied by Host; no per-statement citations or proof are required.');
  out.director=director+'\nPlan the scene using the current committed world and player request. No resolve_turn_time, time candidate, origin/basis or evidence table is required. Writer establishes new narrative events; your proposals are not events. '+(writingMode==='single_writer'?'When proceeding to prose, return the minimal handoff schema: sceneIntent is required, all five sections optional.':'Return the public brief for the Draft writer.')+' Do not rewrite established past world facts or causal rules just because they were not restated.';
- let writer=out.writer;const old='The context.temporal packet fixes the time precision and ordered public-event transitions before prose. Do not change those premises. Include its exact candidateRef in the JSON display envelope.';
- writer=writer.replace(old,'The context.temporal packet is the committed starting clock, not a settled endpoint. Compose the requested transition naturally; PostStat settles the final time and state. Do not produce a time or event proof table.');
- const guide=writer.indexOf('\nRequired display transport');if(guide>=0)writer=writer.slice(0,guide);
- out.writer=writer+'\nReturn one JSON object with finalBody first and dialogue last: {"finalBody":"the complete story","dialogue":[]}. No sceanWriter constant or candidateRef is required. Optional speech annotations use kind, speakerId, text and occurrence as in outputContract. Annotation errors never authorize rewriting the story.';
+ out.writer=out.writer.replace('The context.temporal packet fixes the time precision and ordered public-event transitions before prose. Do not change those premises.','The context.temporal packet is the committed starting clock. Compose the requested transition naturally; PostStat settles the final time and state.');
  out.prose=out.prose.replace('Host temporal fixes the candidate clock and public events. Never change its precision or settled transitions. The draft supplies narrative results within those preconditions.','The supplied temporal packet is the committed starting clock, not a settled endpoint. The draft supplies narrative results; PostStat adjudicates the resulting time after your final prose.');
  let post=out.post_stat;
  const firstEnd=post.indexOf('\nReturn JSON only');if(firstEnd>=0)post=post.slice(firstEnd);

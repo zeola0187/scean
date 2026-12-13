@@ -33,7 +33,8 @@ export function repairRanges(body, hits) {
   const merged = [];
   for (const range of ranges.sort((a, b) => a.start - b.start)) {
     const last = merged.at(-1);
-    if (last && range.start < last.end) last.end = Math.max(last.end, range.end);
+    // Touching ranges have no unchanged character to use as an anchor.
+    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
     else merged.push({ ...range });
   }
   return merged.map(range => ({ ...range, text: body.slice(range.start, range.end) }));

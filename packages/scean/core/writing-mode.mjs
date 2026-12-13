@@ -8,15 +8,15 @@ export const WRITING_SKILLS=Object.freeze([
   {
     "id": "scene-materials",
     "stage": "director",
-    "version": 1,
-    "sha256": "4eabc15fcd1b5d13cba351b0272271a802402860657ff4535f5529eec6d3f55b",
+    "version": 2,
+    "sha256": "abfd33910958a1ea778fa4ab2da3b13cb5a4715e90ec629fdb94cc68449941d3",
     "relative": "../runtime-skills/scene-materials/SKILL.md"
   },
   {
     "id": "scene-writing",
     "stage": "draft",
-    "version": 1,
-    "sha256": "f9e8500fdc43acf7817d93baf0398d6c650d3a61221b8c4f51b5d74362edfffa",
+    "version": 3,
+    "sha256": "de2a2272013772754d5709e82287562107524425839cac5f5baadee723f3aa5e",
     "relative": "../runtime-skills/scene-writing/SKILL.md"
   }
 ].map(row=>Object.freeze(row)));
@@ -27,7 +27,24 @@ const previousSingle = [
 ];
 function acceptedSkill(mode, stored, index) {
  const current=skillsForMode(mode)[index];
+ // Attempt checkpoints embed the exact text, so verify v1/v5 bytes by digest
+ // without loading these retired bodies for any new dispatch.
+ if(mode==='materials'&&stored.version===1)return {...current,version:1,sha256:[
+   '4eabc15fcd1b5d13cba351b0272271a802402860657ff4535f5529eec6d3f55b',
+   'f9e8500fdc43acf7817d93baf0398d6c650d3a61221b8c4f51b5d74362edfffa',
+ ][index]};
+ if(mode==='materials'&&index===1&&stored.version===2)return {...current,version:2,sha256:'5ee163775ede672cf0ff54e8a3b494b9bba5f297d80fb867a11bc30e45680003',relative:'../runtime-skills/scene-writing/v2.md'};
  if(mode!=='single_writer')return current;
+ if(index===1&&stored.version===8)return {...current,version:8,sha256:'e49c8e6ebf0cda151cc2582972eb3dcdba86e283580fc9ddea4e75ac50dc36be',relative:'../runtime-skills/single-writer/v8.md'};
+ if(stored.version===7)return {...current,...[
+  {version:7,sha256:'921b70eb9cfdef2c65ec3ae1b03921d63dcc34823825e654d0bfbd95bab2c9f6',relative:'../runtime-skills/single-director/v7.md'},
+  {version:7,sha256:'0eb7ea9b4b81351a5e8da59435ef469b717a76d7ef17d091e85b615daff4bb67',relative:'../runtime-skills/single-writer/v7.md'},
+ ][index]};
+ if(stored.version===6)return {...current,version:6,sha256:['4e4b0269c11346592752c0cd537532a0a76d20c748d7f6a656d825833ab072ca','cca44d67d2daef63cfd4e25b48a72374e007d2d17b06a390f94aa3441aacb6a3'][index]};
+ if(stored.version===5)return {...current,version:5,sha256:[
+   '615a4fe5842c34ea7aabffed5d96f8a52bfea0bf8e9171ceb66ba6c53cdafff4',
+   '19f934e603b957981bd52e1aeb27bdae0415103aea711cc4d9ecd1736a34b12e',
+ ][index]};
  if(index===0&&stored.version===4)return {...current,version:4,sha256:'e255a773c20cb4b7ba5b153b6f782b2c8d1e9aee4d3bddd0553ad9df1f5ffdef'};
  if(stored.version===2)return LEGACY_SINGLE_SKILLS[index];
  if(stored.version===previousSingle[index].version)return {...current,...previousSingle[index]};
@@ -81,7 +98,7 @@ export function writingModeReference(pin){const value=validateWritingModePin(pin
 export function validateWritingModeReference(value){
  if(!value||value.schemaVersion!==1||Object.keys(value).some(k=>!['schemaVersion','mode','revision','version','loading','hash','skills'].includes(k))||!Number.isSafeInteger(value.revision)||value.revision<0||value.version!==1||value.loading!=='host_whitelist_stage_delivery'||!Array.isArray(value.skills))fail('WRITING_MODE_PIN_CORRUPT');
  writingModeName(value.mode);if(value.skills.length!==(value.mode==='current'?0:2))fail('WRITING_MODE_PIN_CORRUPT');
- for(let i=0;i<value.skills.length;i++){const a=value.skills[i],b=acceptedSkill(value.mode,a,i);if(Object.keys(a).some(k=>!['id','stage','version','sha256','bytes','estimatedTokens'].includes(k))||a.id!==b.id||a.stage!==b.stage||a.version!==b.version||typeof a.sha256!=='string'||!/^[a-f0-9]{64}$/.test(a.sha256)||!Number.isSafeInteger(a.bytes)||a.bytes<1||!Number.isSafeInteger(a.estimatedTokens)||a.estimatedTokens<1)fail('WRITING_MODE_PIN_CORRUPT');}
+ for(let i=0;i<value.skills.length;i++){const a=value.skills[i],b=acceptedSkill(value.mode,a,i);if(Object.keys(a).some(k=>!['id','stage','version','sha256','bytes','estimatedTokens'].includes(k))||a.id!==b.id||a.stage!==b.stage||a.version!==b.version||a.sha256!==b.sha256||!Number.isSafeInteger(a.bytes)||a.bytes<1||!Number.isSafeInteger(a.estimatedTokens)||a.estimatedTokens<1)fail('WRITING_MODE_PIN_CORRUPT');}
  if(value.hash!==methodHash(value.mode,value.skills))fail('WRITING_MODE_PIN_CORRUPT');return value;
 }
 export async function saveRunWritingMode(store,{runId,mode,expectedRevision,operationId,signal}){

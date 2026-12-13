@@ -133,7 +133,13 @@ export async function readRunWritingMethod(store,run){
   const stored=await readDocument(store,methodFile(store,run.runId),MAX_TEXT*8,'WRITING_METHOD_CORRUPT');
   if(stored!==null)v=stored;
  }
- return validateWritingMethodConfig(v,run.runId);
+ const current=validateWritingMethodConfig(v,run.runId);
+ if(current.revision!==0||!store.root)return current;
+ const preference=await readDocument(store,path.join(store.root,"settings","writing-method-default.json"),1024,"WRITING_METHOD_DEFAULT_CORRUPT");
+ if(preference===null)return current;
+ if(!fields(preference,["schemaVersion","methodId","methodVersion","sha256"])||preference.schemaVersion!==1||preference.methodId!==BUILTIN_ID||preference.methodVersion!==1||preference.sha256!==BUILTIN_HASH)fail("WRITING_METHOD_DEFAULT_CORRUPT");
+ const method=await builtIn(),operationId="profile-default-narrative-beats-v1";
+ return validateWritingMethodConfig({schemaVersion:1,runId:run.runId,revision:1,selection:"library",method,operationId,fingerprint:configFingerprint(run.runId,1,"library",method,operationId)},run.runId);
 }
 function matches(current,request){
  const {selection,text,methodId,methodVersion,methodHash}=request;
@@ -184,7 +190,7 @@ export function writingMethodReference(pin){
  return {...v,method:ref};
 }
 export function applyWritingMethod(system,stage,payload,pin){
- if(stage!=='writer'||pin==null||typeof payload?.outputContract?.transportRecovery?.priorDraft==='string')return system;
+ if(stage!=='writer'||pin==null)return system;
  const v=validateWritingMethodPin(pin),text=v.method.text;
  return system+(v.method.id===BUILTIN_ID||text.startsWith('\n\n')?text:'\n\n'+text);
 }
