@@ -557,7 +557,7 @@ export class SceanEngine {
         const event = { stage, monoStart:performance.now(),dispatchKey:callKey??null, ...(stage === 'architect'||payload.characterPerformance&&stage!=='character'?{access:{kind:'author_private'}}:{}), ...(stage === 'character' ? { access: { kind: 'character_private', characterId: payload.character.id } } : {}), status: 'pending', startedAt: new Date().toISOString(), prompt: { system: systemFor(stage,payload), input: clone(payload) } };
         attempt.stages.push(event);captureEvent?.(event); await checkpoint(); progress(stage, 'pending');
         try {
-          const modelContext = { ...(routePin?{routePin}:{}),runId, attemptId: attempt.attemptId, requestId, ...(stage==='character'?{characterWorkKind:'consultation'}:{}), ...(operationId ? { operationId } : {}), ...(run.modelSelection ? { modelSelection: clone(run.modelSelection) } : {}), ...(run.stageModelSelections ? { stageModelSelections: clone(run.stageModelSelections) } : {}) };
+          const modelContext = { ...(routePin?{routePin}:{}),runId, attemptId: attempt.attemptId, requestId, ...(stage==='director'&&resumeSource?{directorPublicResume:true}:{}), ...(stage==='character'?{characterWorkKind:'consultation'}:{}), ...(operationId ? { operationId } : {}), ...(run.modelSelection ? { modelSelection: clone(run.modelSelection) } : {}), ...(run.stageModelSelections ? { stageModelSelections: clone(run.stageModelSelections) } : {}) };
           const description = this.model.describe ? await abortable(() => dispatchBudget?dispatchBudget.run(()=>this.model.describe({stage,context:modelContext,signal:dispatchBudget.signal,...(this.model.managesDispatchBudget?{dispatchBudget}:{})})):this.model.describe({ stage, context: modelContext, signal })) : null;
           checkAbort(signal);
           const capability = description?.capabilities ?? description ?? {};
@@ -612,7 +612,8 @@ export class SceanEngine {
             dispatchBudget=stageAllowance(dispatchBudget??ownedBudget,cp,cp.waiting,reserveStage,checkpoint);
             await checkpoint();
           }
-          const generate=async()=>{if(dispatchBudget&&!this.model.managesDispatchBudget)await dispatchBudget.take();return this.model.generate({stage,system:systemFor(stage,payload),input:clone(payload),context:modelContext,...(tools?{tools:clone(tools)}:{}),signal:dispatchBudget?.signal??signal,...(dispatchBudget&&this.model.managesDispatchBudget?{dispatchBudget}:{})});};
+          const directorWork=stage==='director'?directorAllowance:undefined;
+          const generate=async()=>{if(dispatchBudget&&!this.model.managesDispatchBudget)await dispatchBudget.take();return this.model.generate({stage,...(directorWork?{directorWork}:{}),system:systemFor(stage,payload),input:clone(payload),context:modelContext,...(tools?{tools:clone(tools)}:{}),signal:dispatchBudget?.signal??signal,...(dispatchBudget&&this.model.managesDispatchBudget?{dispatchBudget}:{})});};
           let response;try{response=await abortable(() => dispatchBudget?dispatchBudget.run(generate):generate());}finally{ownedBudget?.close();}
           checkAbort(signal);
           if (!response || typeof response.text !== 'string') throw new SceanError('INVALID_MODEL_RESPONSE');
@@ -846,7 +847,7 @@ export class SceanEngine {
                 attempt.handoffJsonRepair.status='completed';
               }
             }
-            directorAllowance?.close();directorAllowance=null;attempt.directorComplete=true;await checkpoint();break;
+            this.model.endDirectorWork?.(directorAllowance);directorAllowance?.close();directorAllowance=null;attempt.directorComplete=true;await checkpoint();break;
           }
           // Stop the completed round clock while tools run; the next call starts with its own budget.
           resumeDirectorRound=directorAllowance.suspend({fresh:true});
@@ -1450,7 +1451,7 @@ export class SceanEngine {
         if (attempt.commit) attempt.commit.status = attempt.status;
         progress(activeStage, attempt.status);
         await checkpoint().catch(() => {}); error.sceanFailure = { ...attempt.error, attemptId: attempt.attemptId, requestId, finishedAt: attempt.finishedAt,...stageFailure(attempt),...(attempt.bodyCheckpoint?{bodyAvailable:true,resumeAttemptId:attempt.attemptId,bodyHash:attempt.bodyCheckpoint.bodyHash,canResume:canResumeFrozenSettlement(attempt),approvalRequired:!attempt.preparedPost&&!attempt.bodyCheckpoint.completePost}: {}) }; throw error;
-      }finally{directorAllowance?.close();postAllowance?.close();try{this.recordPerformance?.(attempt);}catch{/* Observation never changes a turn's outcome. */}}
+      }finally{this.model.endDirectorWork?.(directorAllowance);directorAllowance?.close();postAllowance?.close();try{this.recordPerformance?.(attempt);}catch{/* Observation never changes a turn's outcome. */}}
     }, { signal });
   }
 }

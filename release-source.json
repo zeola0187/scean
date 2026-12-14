@@ -1,11 +1,10 @@
 {
   "schemaVersion": 1,
   "license": "AGPL-3.0-only",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "sourceRepository": "https://github.com/zeola0187/scean",
-  "sourceTag": "v2.0.3",
-  "sourceURL": "https://github.com/zeola0187/scean/tree/v2.0.3",
-  "distribution": "public-release",
-  "runtimeBasis": "2.0.3-rc.remediation.1",
+  "sourceURL": "https://github.com/zeola0187/scean/tree/main",
+  "distribution": "public-main",
+  "runtimeBasis": "Director native continuation + Attention Beats",
   "containsPrivateCreativeCasebook": false
 }

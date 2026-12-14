@@ -23,7 +23,8 @@ rows=[]
 for item in spec['runtime']:
  source=root/item['source'];target=root/item['path']
  if not source.is_file() or source.is_symlink():raise RuntimeError('Missing or linked source '+item['source'])
- target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
+ target.parent.mkdir(parents=True,exist_ok=True)
+ if source != target:shutil.copyfile(source,target)
  rows.append({**item,'sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'exact':source.read_bytes()==target.read_bytes()})
 expected={r['path'] for r in rows}
 actual={p.relative_to(root).as_posix() for p in (root/'packages').rglob('*') if p.is_file()}

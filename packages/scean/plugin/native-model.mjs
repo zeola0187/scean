@@ -8,6 +8,7 @@ import {inspectWorldbookSdk,assertWorldbookDelivery} from '../core/worldbook-del
 import {CHARACTER_RECALL_NAME} from '../core/character-recall.mjs';
 import {resolveWorkOutputMode} from '../core/model-routing.mjs';
 import {stageWorkOutputContract,checkStageWorkOutputStructure} from '../core/work-output-contract.mjs';
+import {directorSessions,collectNativeBlock} from './director-session.mjs';
 import {parsePromptCachePrefixRoute,serializeAuthorizedPrompt} from './prompt-cache-layout.mjs';
 const codes=new Set(['CLIENT_UPGRADE_REQUIRED','MODEL_UNSUPPORTED','NO_ADAPTER','UNKNOWN_MODEL','INVALID_CONFIG','INVALID_CATALOG','MODEL_CATALOG_UNAVAILABLE','MODEL_CATALOG_CHANGED','UNKNOWN','AUTH','QUOTA','ACCOUNT_QUOTA','RATE_LIMIT','SERVER','CONTEXT_WINDOW_EXCEEDED','TIMEOUT','TRANSPORT','ABORTED','INVALID_REQUEST','REQUEST_EXTENSION','EMPTY_RESPONSE','MALFORMED_RESPONSE','STREAM_CLOSED','MISSING_CREDENTIAL','INVALID_CREDENTIAL','UNSUPPORTED_CONTENT','INVALID_REPLAY_STATE','UNSUPPORTED_REASONING_EFFORT','INVALID_MODEL_INFO','INVALID_MODEL_CONTEXT','INVALID_MODEL_MAX_TOKENS','INVALID_MODEL_REASONING','OUTPUT_CONTROL_UNSUPPORTED','INVALID_OUTPUT_CONTROL','OUTPUT_CONTROL_INVALID','OUTPUT_CONTROL_PROVIDER_REJECTED','SCHEMA_KEYWORD_UNSUPPORTED','STRICT_TOOL_UNSUPPORTED','OUTPUT_SCHEMA_UNSUPPORTED','MODEL_OUTPUT_REFUSAL']);
 const retryable=code=>['MODEL_TIMEOUT','MODEL_TRANSPORT_ERROR','TIMEOUT','TRANSPORT','RATE_LIMIT','SERVER','HTTP_429'].includes(code)||/^HTTP_5\d\d$/.test(code);
@@ -91,13 +92,14 @@ function deadline(parent,timeoutMs){
   controller.signal.addEventListener('abort',notify,{once:true});if(controller.signal.aborted)notify();
   return {signal:controller.signal,run:task=>Promise.race([Promise.resolve().then(()=>{controller.signal.throwIfAborted();return task();}),aborted]),close(){clearTimeout(timer);parent?.removeEventListener('abort',cancel);controller.signal.removeEventListener('abort',notify);}};
 }
-export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usageLedger=budget,admission=new ModelAdmission(),generationGate,selection:configuredSelection,stageSelections={},maxTokens,stageMaxTokens,timeoutMs=180000,stageTimeoutMs={},technicalRetries=0,promptCachePrefixRoute,onTrace=async()=>{}}){
+export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usageLedger=budget,admission=new ModelAdmission(),generationGate,selection:configuredSelection,stageSelections={},maxTokens,stageMaxTokens,timeoutMs=180000,stageTimeoutMs={},technicalRetries=0,promptCachePrefixRoute,directorContinuation='json',onTrace=async()=>{}}){
   if(!llm?.stream||!llm?.resolveModelInfo||!usageLedger?.reserve||!usageLedger?.settle)throw new TypeError('DSH LLM capability service and durable usage journal are required.');
   if(generationGate&&(!generationGate.reserve||!generationGate.settle))throw new TypeError('Generation gate must support durable reserve/settle.');
   if(!Number.isInteger(technicalRetries)||technicalRetries<0||technicalRetries>1)throw new TypeError('At most one technical retry is allowed.');
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>600000)throw new TypeError('Invalid stage timeout.');
   if (!stageTimeoutMs || typeof stageTimeoutMs!=='object' || Array.isArray(stageTimeoutMs)) throw new TypeError('Invalid stage timeout overrides.');
   for(const [stage,limit] of Object.entries(stageTimeoutMs))if(!rpStage(stage)||!Number.isSafeInteger(limit)||limit<1||limit>600000)throw new TypeError('Invalid stage timeout override.');
+  const replay=directorSessions(directorContinuation);
   const prefixRoute=parsePromptCachePrefixRoute(promptCachePrefixRoute);
   const perStage=Object.freeze({...stageTimeoutMs});
   const stageDeadline=(stage,context)=>stage==='architect'&&context.routePin?.architectPolicy?context.routePin.architectPolicy.timeoutMs:perStage[stage]??timeoutMs;
@@ -112,14 +114,14 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
     return {requested:selection(chosen?chosen[0]:await agentDefaultModel?.currentSelection()),selectionSource:chosen?chosen[1]:'dsh_current_selection'};
   }
   return {
-    managesDispatchBudget:true,timeoutMs,
+    managesDispatchBudget:true,timeoutMs,endDirectorWork:key=>replay.end(key),
     ...(routing?{captureRoutes:args=>routing.captureRoutes(args)}:{}),
     async describe({stage='director',context={},signal,dispatchBudget,checkpointInput}={}){
       const scope=deadline(signal,stageDeadline(stage,context));
       try{return await scope.run(async()=>{const route=await (dispatchBudget?dispatchBudget.resolveSelection(()=>resolveSelection(stage,context)):resolveSelection(stage,context));const info=await llm.resolveModelInfo(route.requested.provider,route.requested.model,scope.signal);const prepared=routing&&llm.prepareCall?await llm.prepareCall({...dispatchBudget?.effectiveSelection??route.requested,...rpStage(stage)?{}:{maxTokens:limit(budgetKind(stage,context))}},scope.signal):null;if(prepared)preparations.set(context,{stage,workKind:outputWorkKind(stage,null,context),route,prepared,epoch:routing?.epoch});const outputLimit=rpStage(stage)?describedLimit(prepared?.config.maxTokens??info.defaultMaxTokens):limit(budgetKind(stage,context));return {...route,checkpointRoute:mapCheckpointRoute(prepared,routing,stage,context,checkpointInput),capabilities:{outputLimit,outputLimitSource:rpStage(stage)?outputLimit===null?'adapter_default_unknown':'dsh_model_default':backgroundSource(budgetKind(stage,context)),outputLimitPhase:'model_description',providerFinalOutputLimit:null,contextWindow:prepared?.context?.contextWindow??info.context?.contextWindow??null,defaultMaxTokens:info.defaultMaxTokens??null,reasoningEfforts:info.reasoning?.efforts?.map(x=>x.id)??[],defaultReasoningEffort:info.reasoning?.defaultEffort??null,toolUpdate:info.toolUpdate??null}};});}
       catch(e){throw normalizeFailure(e,scope.signal);}finally{scope.close();}
     },
-    async generate({stage,system,input,tools,signal,context={},dispatchBudget,beforeDispatch}){
+    async generate({stage,system,input,tools,signal,context={},dispatchBudget,beforeDispatch,directorWork}){
       if(signal?.aborted)throw normalizeFailure(signal.reason,signal);
       // Player inspiration is one explicit optional call. A lost/failed result
       // never silently dispatches another paid generation.
@@ -190,7 +192,9 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
             const inputBytes=layout?standardBytes+Buffer.byteLength(text)-Buffer.byteLength(normalText):standardBytes;
             const request={kind:'generation',caseId:`${context.requestId??'interactive'}:${stage}`,requestId,retry:attempt,meta:{...safeContext(context),provider:effective.provider,model:effective.model,stage,inputBytes,maxTokens:sdkLimit,...(context.routePin?{routePinHash:context.routePin.hash,globalRevision:context.routePin.globalRevision,runRevision:context.routePin.runRevision}:{})}};
             // Durable reservations are awaited before provider dispatch; pending counts survive a crash.
-            const options={...effective,system:String(system??''),messages:[{role:'user',content:[{type:'text',text}]}],signal:scope.signal,purpose:'scean',sessionId:effective.provider==='opencode-go'?stableGoSession:'scean-'+requestId,...toolDefinitions.length?{tools:toolDefinitions}:{},...(output.outputControl?{outputControl:output.outputControl}:{})};
+            const transport=replay.dispatch({key:directorWork,stage,input,system,tools:toolDefinitions,effective,context,text});
+            if(transport.receipt)route.directorReplay={...transport.receipt};
+            const options={...effective,system:String(system??''),messages:transport.messages,signal:scope.signal,purpose:'scean',sessionId:effective.provider==='opencode-go'?stableGoSession:'scean-'+requestId,...toolDefinitions.length?{tools:toolDefinitions}:{},...(output.outputControl?{outputControl:output.outputControl}:{})};
             const freeze=v=>{if(v&&typeof v==='object'&&v!==scope.signal){Object.values(v).forEach(freeze);Object.freeze(v);}};freeze(options);
             const delivery=context.worldbookDelivery?inspectWorldbookSdk(context.worldbookDelivery,stage,options):null;
             if(delivery?.blocked){route.worldbookDelivery=delivery;assertWorldbookDelivery(delivery);}
@@ -215,7 +219,8 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
               scope.signal.throwIfAborted();
               if(routing&&preparedEpoch!==routing.epoch)throw error('MODEL_CATALOG_CHANGED');
               if(context.routePin)Object.assign(route,{routePinHash:context.routePin.hash,globalRevision:context.routePin.globalRevision,runRevision:context.routePin.runRevision});
-              const blocks=new Map();let finish;
+              const blocks=new Map();let finish,rawReplay;
+              const capture=transport.receipt?.mode==='native'?new Map():null;
               const monotonic={queued:queuedAt,admitted,dispatch:performance.now()};
               const timing=route.timing={...admissionTiming,monotonic,dispatchAt:Date.now(),firstReasoningAt:null,firstTextAt:null,firstBodyAt:null,firstToolAt:null,usageAt:null,completeAt:null};
               let numericUsage;
@@ -223,6 +228,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
               for await(const chunk of (prepared?prepared.stream(options):llm.stream(options))){
                 scope.signal.throwIfAborted();
                 monotonic.firstEvent??=performance.now();
+                if(capture)collectNativeBlock(capture,chunk);
                 if(chunk.type==='reasoning-delta'&&chunk.text){timing.firstReasoningAt??=Date.now();monotonic.firstReasoning??=performance.now();}
                 if(chunk.type==='text-delta'&&chunk.text){
                   timing.firstTextAt??=Date.now();monotonic.firstText??=performance.now();
@@ -235,6 +241,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
                 else if(chunk.type==='usage'){timing.usageAt=Date.now();numericUsage=chunk.usage;route.tokenDetails=usageDetails(numericUsage);actualCostUsd=route.tokenDetails.costUsd;usage=safeUsage(chunk.usage);route.usageSource='dsh_sdk_usage';}
                 else if(chunk.type==='finish'){
                   finish=chunk.reason;
+                  if(capture)rawReplay=chunk.replayState;
                   const format=safeOutputReceipt(chunk.outputControl??chunk.reason?.outputControl,output.requestedMode,output.workKind,output.contract);
                   if(format)route.outputControl={...route.outputControl,...format,wireEvidence:true,modeEvidence:'sdk_finish_receipt'};
                   finishKind=finishKinds.has(finish?.kind)?finish.kind:'unknown';
@@ -273,10 +280,15 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
               }
               // Stage workflow remains the authority for application. In particular, its
               // normalizers and bounded repairs own terminal structure and optional views.
+              if(capture)transport.accept({captured:capture,rawReplay,toolCalls,finalText});
               return {text:finalText,...toolCalls.length?{toolCalls}:{},usage,model:effective.provider+'/'+effective.model,route};
             }).finally(()=>{if(route.admission.admittedAt===null)route.admission.queueMs=performance.now()-queuedAt;});
           });
         }catch(e){failure=normalizeFailure(e,scope.signal);}finally{finalizing=true;scope.close();}
+        if(stage==='director'&&directorWork&&failure&&(route?.directorReplay?.mode==='native'||failure.code?.startsWith('DIRECTOR_REPLAY_'))){
+          replay.end(directorWork);
+          if(route)route.directorReplay={...route.directorReplay,mode:route.directorReplay?.mode??'refused',failure:failure.code,recovery:'public_checkpoint_only'};
+        }
         const status=failure?(failure.code==='CANCELLED'?'cancelled':'failed'):'completed';
         const receipt={requestId,attempt,reservationId:reservationId??null,stage,status,...failure?{code:failure.code}:{},...(reservationPending?{reservationPending:true}:{}),finishKind,route:route??null,usage,actualCostUsd};
         attempts.push(receipt);
@@ -288,7 +300,7 @@ export function createNativeModelPort({llm,agentDefaultModel,routing,budget,usag
         observe({...safeContext(context),...receipt});
         if(signal?.aborted)failure=normalizeFailure(signal.reason,signal);
         if(!failure)return {...result,attempts};
-        if(scope.signal.aborted||attempt===retries||failure.category!=='model'||!retryable(failure.code)||dispatchBudget?.remaining===0){failure.attempts=attempts;throw failure;}
+        if(route?.directorReplay?.mode==='native'||scope.signal.aborted||attempt===retries||failure.category!=='model'||!retryable(failure.code)||dispatchBudget?.remaining===0){failure.attempts=attempts;throw failure;}
       }
     }
   };

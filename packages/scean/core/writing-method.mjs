@@ -11,15 +11,20 @@ const idPattern=/^local-[a-z0-9][a-z0-9_-]{0,95}$/;
 const BUILTIN_ID='builtin-narrative-beats', CUSTOM_ID='custom';
 const BUILTIN_HASH='0c608cd23980578abf54e32f158aadf5bcc3a44daf2139705fde5ab160f18ef2';
 const BUILTIN_LABEL='敘事節拍寫作法';
-const BUILTIN_URL=new URL('../runtime-skills/narrative-beats.v1.txt',import.meta.url);
+const ATTENTION_ID='builtin-attention-beats';
+const BUILTINS=new Map([
+ [BUILTIN_ID,{label:BUILTIN_LABEL,sha256:BUILTIN_HASH,bytes:1061,chars:357,file:'narrative-beats.v1.txt'}],
+ [ATTENTION_ID,{label:'注意力節拍寫作法',sha256:'986904d89976d21f829f0febd51fb2d3db49d1d2c94106103250ddc89f87bcb5',bytes:2325,chars:783,file:'attention-beats.v1.txt'}],
+]);
 export const WRITING_METHOD_APPEND_VERSION=1;
 const MAX_DOCUMENT=1024*1024, MAX_TEXT=48000, MAX_LABEL=100, MAX_METHODS=48;
 const validId=id=>typeof id==='string'&&idPattern.test(id);
 const validLabel=v=>typeof v==='string'&&v.length<=MAX_LABEL&&v.trim()===v&&!!v&&!/[\p{Surrogate}\p{Cc}]/u.test(v);
 const validText=v=>typeof v==='string'&&!!v.trim()&&v.length<=12000&&Buffer.byteLength(v,'utf8')<=MAX_TEXT&&v[0]!=='\uFEFF'&&!/[\p{Surrogate}\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(v);
 function reference(row,{custom=false}={}){
- if(!fields(row,['id','label','version','sha256'])||!(validId(row.id)||row.id===BUILTIN_ID||custom&&row.id===CUSTOM_ID)||!validLabel(row.label)||!sequence(row.version)||row.version<1||!digest(row.sha256))fail('WRITING_METHOD_CORRUPT');
- if(row.id===BUILTIN_ID&&(row.label!==BUILTIN_LABEL||row.version!==1||row.sha256!==BUILTIN_HASH))fail('WRITING_METHOD_CORRUPT');
+ if(!fields(row,['id','label','version','sha256'])||!(validId(row.id)||BUILTINS.has(row.id)||custom&&row.id===CUSTOM_ID)||!validLabel(row.label)||!sequence(row.version)||row.version<1||!digest(row.sha256))fail('WRITING_METHOD_CORRUPT');
+ const builtin=BUILTINS.get(row.id);
+ if(builtin&&(row.label!==builtin.label||row.version!==1||row.sha256!==builtin.sha256))fail('WRITING_METHOD_CORRUPT');
  if(row.id===CUSTOM_ID&&(row.label!=='自訂文字'||row.version!==1))fail('WRITING_METHOD_CORRUPT');
  return row;
 }
@@ -28,16 +33,18 @@ function methodRow(row,options){
  const {text,...ref}=row;reference(ref,options);
  return row;
 }
-async function builtIn(){
+async function builtIn(id=BUILTIN_ID){
+ const builtin=BUILTINS.get(id);if(!builtin)fail('WRITING_METHOD_BUILTIN_UNAVAILABLE');
+ const url=new URL('../runtime-skills/'+builtin.file,import.meta.url);
  let bytes;
  try{
-  const stat=await lstat(BUILTIN_URL);
-  if(!stat.isFile()||stat.isSymbolicLink()||stat.size!==1061)fail('WRITING_METHOD_BUILTIN_CORRUPT');
-  bytes=await readFile(BUILTIN_URL);
+  const stat=await lstat(url);
+  if(!stat.isFile()||stat.isSymbolicLink()||stat.size!==builtin.bytes)fail('WRITING_METHOD_BUILTIN_CORRUPT');
+  bytes=await readFile(url);
  }catch(e){if(e instanceof SceanError)throw e;fail('WRITING_METHOD_BUILTIN_UNAVAILABLE');}
  const text=bytes.toString('utf8');
- if(bytes.length!==1061||Buffer.compare(Buffer.from(text,'utf8'),bytes)!==0||[...text].length!==357||!text.startsWith('\n\n【')||text.endsWith('\n')||text.includes('\r')||hash(text)!==BUILTIN_HASH)fail('WRITING_METHOD_BUILTIN_CORRUPT');
- return {id:BUILTIN_ID,label:BUILTIN_LABEL,version:1,text,sha256:BUILTIN_HASH};
+ if(bytes.length!==builtin.bytes||Buffer.compare(Buffer.from(text,'utf8'),bytes)!==0||[...text].length!==builtin.chars||!text.startsWith('\n\n【')||text.endsWith('\n')||text.includes('\r')||hash(text)!==builtin.sha256)fail('WRITING_METHOD_BUILTIN_CORRUPT');
+ return {id,label:builtin.label,version:1,text,sha256:builtin.sha256};
 }
 const catalogFile=store=>{
  if(!store.root)fail('WRITING_METHOD_STORE_REQUIRED');
@@ -69,7 +76,7 @@ async function readCatalog(store){
 }
 export async function listWritingMethods(store){
  const catalog=await readCatalog(store);
- return {schemaVersion:1,revision:catalog.revision,status:'available',...(catalog.operationId?{operationId:catalog.operationId}:{}),methods:[await builtIn(),...clone(catalog.methods)]};
+ return {schemaVersion:1,revision:catalog.revision,status:'available',...(catalog.operationId?{operationId:catalog.operationId}:{}),methods:[...await Promise.all([...BUILTINS.keys()].map(id=>builtIn(id))),...clone(catalog.methods)]};
 }
 export async function writingMethodLibraryView(store){
  try{return await listWritingMethods(store);}catch(e){return {schemaVersion:1,status:'unavailable',revision:null,methods:[],code:e.code??'WRITING_METHOD_LIBRARY_CORRUPT'};}
@@ -97,7 +104,7 @@ export async function saveWritingMethod(store,{id,label,text,expectedRevision,op
   const next={schemaVersion:1,revision:current.revision+1,methods:[...methods.values()],operationId,fingerprint};
   if(next.methods.length>MAX_METHODS||Buffer.byteLength(JSON.stringify(next,null,2),'utf8')+2>MAX_DOCUMENT)fail('WRITING_METHOD_LIBRARY_LIMIT');
   // Validate the immutable package asset before a durable library write.
-  await builtIn();
+  await Promise.all([...BUILTINS.keys()].map(id=>builtIn(id)));
   try{await store.atomic(catalogFile(store),next,{signal,commit:true});}
   catch(e){let actual;try{actual=await readCatalog(store);}catch{fail('WRITING_METHOD_SAVE_UNKNOWN');}if(actual.operationId!==operationId||actual.fingerprint!==fingerprint)throw e;}
   return listWritingMethods(store);
@@ -137,8 +144,8 @@ export async function readRunWritingMethod(store,run){
  if(current.revision!==0||!store.root)return current;
  const preference=await readDocument(store,path.join(store.root,"settings","writing-method-default.json"),1024,"WRITING_METHOD_DEFAULT_CORRUPT");
  if(preference===null)return current;
- if(!fields(preference,["schemaVersion","methodId","methodVersion","sha256"])||preference.schemaVersion!==1||preference.methodId!==BUILTIN_ID||preference.methodVersion!==1||preference.sha256!==BUILTIN_HASH)fail("WRITING_METHOD_DEFAULT_CORRUPT");
- const method=await builtIn(),operationId="profile-default-narrative-beats-v1";
+ if(!fields(preference,["schemaVersion","methodId","methodVersion","sha256"])||preference.schemaVersion!==1||!BUILTINS.has(preference.methodId)||preference.methodVersion!==1||preference.sha256!==BUILTINS.get(preference.methodId).sha256)fail("WRITING_METHOD_DEFAULT_CORRUPT");
+ const method=await builtIn(preference.methodId),operationId=method.id===BUILTIN_ID?"profile-default-narrative-beats-v1":"profile-default-attention-beats-v1";
  return validateWritingMethodConfig({schemaVersion:1,runId:run.runId,revision:1,selection:"library",method,operationId,fingerprint:configFingerprint(run.runId,1,"library",method,operationId)},run.runId);
 }
 function matches(current,request){
@@ -147,7 +154,7 @@ function matches(current,request){
 }
 export async function saveRunWritingMethod(store,{runId,selection,text,methodId,methodVersion,methodHash,expectedRevision,operationId,expectedLifecycleRevision=0,signal}){
  safeId(runId);requireRevision(expectedRevision,operationId);
- if(!['off','custom','library'].includes(selection)||selection==='custom'&&!validText(text)||selection!=='custom'&&text!==undefined||selection==='library'&&(!(methodId===BUILTIN_ID||validId(methodId))||!sequence(methodVersion)||methodVersion<1||!digest(methodHash))||selection!=='library'&&[methodId,methodVersion,methodHash].some(x=>x!==undefined))fail('WRITING_METHOD_INVALID');
+ if(!['off','custom','library'].includes(selection)||selection==='custom'&&!validText(text)||selection!=='custom'&&text!==undefined||selection==='library'&&(!(BUILTINS.has(methodId)||validId(methodId))||!sequence(methodVersion)||methodVersion<1||!digest(methodHash))||selection!=='library'&&[methodId,methodVersion,methodHash].some(x=>x!==undefined))fail('WRITING_METHOD_INVALID');
  return store.withRunLock(runId,async()=>{
   checkAbort(signal);
   const run=await store.read(runId);
@@ -161,7 +168,7 @@ export async function saveRunWritingMethod(store,{runId,selection,text,methodId,
   let method=null;
   if(selection==='custom')method={id:CUSTOM_ID,label:'自訂文字',version:1,text,sha256:hash(text)};
   if(selection==='library'){
-   method=methodId===BUILTIN_ID?await builtIn():(await readCatalog(store)).methods.find(row=>row.id===methodId);
+   method=BUILTINS.has(methodId)?await builtIn(methodId):(await readCatalog(store)).methods.find(row=>row.id===methodId);
    if(!method||method.version!==methodVersion||method.sha256!==methodHash)fail('WRITING_METHOD_SELECTION_CHANGED');
   }
   const revision=current.revision+1;
@@ -192,5 +199,5 @@ export function writingMethodReference(pin){
 export function applyWritingMethod(system,stage,payload,pin){
  if(stage!=='writer'||pin==null)return system;
  const v=validateWritingMethodPin(pin),text=v.method.text;
- return system+(v.method.id===BUILTIN_ID||text.startsWith('\n\n')?text:'\n\n'+text);
+ return system+(BUILTINS.has(v.method.id)||text.startsWith('\n\n')?text:'\n\n'+text);
 }

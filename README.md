@@ -362,3 +362,9 @@ AI 只能在你授權的範圍內查閱指定演出的正文、設定、世界�
 <p align="center"><sub>SCEAN 舞台 · 布幕已經拉開，故事等你寫下第一句。</sub></p>
 
 > **SCEAN 2.0.3**: https://github.com/zeola0187/scean/releases/tag/v2.0.3
+
+## 2.0.4 主線更新
+
+- Writer 的「本局寫作規則」可選內建「注意力節拍寫作法」，保留原「敘事節拍寫作法」及已儲存、已選用的版本。
+- Director 支援限驗證路由的原生工具續接，預設仍用既有 JSON；[選用與回退](docs/DIRECTOR-NATIVE-CONTINUATION.zh-TW.md)。不改模型或供應商預設。
+- 本頁既有安裝連結仍指向已發布的穩定安裝包；主線更新與 Release 資產分開。

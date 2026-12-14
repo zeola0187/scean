@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import os from 'node:os';import path from 'node:path';
+import {DurableStore} from '../packages/scean/adapters/store.mjs';
+import {listWritingMethods,readRunWritingMethod,saveRunWritingMethod,pinWritingMethod,applyWritingMethod,writingMethodReference,validateWritingMethodReference} from '../packages/scean/core/writing-method.mjs';
+
+test('attention and original both hash pinned; profile default swaps without invalidating prior pins or explicit choices',async t=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'scean-attention-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ class Store extends DurableStore{async read(runId){return {runId};}} const s=new Store(root);
+ const [o,n]= (await listWritingMethods(s)).methods;
+ assert.equal(o.sha256,'0c608cd23980578abf54e32f158aadf5bcc3a44daf2139705fde5ab160f18ef2');
+ assert.equal(n.sha256,'986904d89976d21f829f0febd51fb2d3db49d1d2c94106103250ddc89f87bcb5');
+ assert(n.text.includes('讀者的注意力也有自己的節拍。'));
+ const p=(m)=>({schemaVersion:1,methodId:m.id,methodVersion:m.version,sha256:m.sha256});
+ const selection=(m)=>({selection:'library',methodId:m.id,methodVersion:m.version,methodHash:m.sha256});
+ const f=path.join(root,'settings/writing-method-default.json');await mkdir(path.dirname(f),{recursive:true});await writeFile(f,JSON.stringify(p(o)));
+ const before=await readRunWritingMethod(s,{runId:'a'});let pin=pinWritingMethod(before,{mode:'single_writer'});
+ assert.equal(before.method.sha256,o.sha256);
+ await saveRunWritingMethod(s,{runId:'b',...selection(o),expectedRevision:1,operationId:'test-explicit'});
+ await writeFile(f,JSON.stringify(p(n)));
+ const latest=await readRunWritingMethod(s,{runId:'a'});assert.equal(latest.method.sha256,n.sha256);
+ assert.equal((await readRunWritingMethod(s,{runId:'b'})).method.sha256,o.sha256);
+ assert.equal(applyWritingMethod('sys','writer',{},pin),'sys'+o.text);
+ const next=pinWritingMethod(latest,{mode:'single_writer'});
+ assert.equal(applyWritingMethod('sys','writer',{},next),'sys'+n.text);
+ assert.equal(applyWritingMethod('sys','director',{},next),'sys');
+ assert.deepEqual(validateWritingMethodReference(writingMethodReference(pin)),writingMethodReference(pin));
+ assert.deepEqual(validateWritingMethodReference(writingMethodReference(next)),writingMethodReference(next));
+});

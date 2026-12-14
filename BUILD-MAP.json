@@ -1437,6 +1437,14 @@
     {
       "path": "packages/studio/skills/tavern-card-format-preservation/references/worldbook-and-edits.md",
       "source": "packages/studio/skills/tavern-card-format-preservation/references/worldbook-and-edits.md"
+    },
+    {
+      "path": "packages/scean/plugin/director-session.mjs",
+      "source": "packages/scean/plugin/director-session.mjs"
+    },
+    {
+      "path": "packages/scean/runtime-skills/attention-beats.v1.txt",
+      "source": "packages/scean/runtime-skills/attention-beats.v1.txt"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-scean-suite",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "private": true,
   "type": "module",
   "description": "SCEAN: native Card Studio, dynamic fronts, durable stories and 3+8 chapter memory",
@@ -58,7 +58,7 @@
     "url": "https://github.com/zeola0187/scean/issues"
   },
   "sceanRelease": {
-    "version": "2.0.3",
-    "basis": "2.0.3-rc.remediation.1"
+    "version": "2.0.4",
+    "basis": "Director native continuation + Attention Beats"
   }
 }
